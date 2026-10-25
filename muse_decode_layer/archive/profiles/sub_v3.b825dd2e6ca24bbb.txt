@@ -1,0 +1,227 @@
+okc run b825dd2e6ca24bbb on muse_decode_layer
+submission  /home/ubuntu/okc-work/muse_decode_layer/sub_v3.py
+status      ok
+passed      true
+speedup     1.0947739203405633
+speedup_ci  [1.0783523115354547 1.1111955291456717]
+score_us    20662.074223473697
+tests       13/13 passed
+
+scored shapes (µs; speed of light is the reference's bound)
+case                                                         sglang      yours  speedup        sol  
+batch=1 ctx=80000 dist=soft layer=sliding load=decode 1 page=1     172.22     130.22   1.323x      40.02  
+batch=1 ctx=80000 dist=soft layer=full load=decode 1 page=1     183.54     148.19   1.238x      44.18  
+batch=16 ctx=80000 dist=soft layer=sliding load=decode 16 page=1 spread=agentic     260.94     241.98   1.078x      76.72  
+batch=16 ctx=80000 dist=soft layer=full load=decode 16 page=1 spread=agentic     435.22     331.00   1.315x     137.46  
+batch=32 ctx=80000 dist=soft layer=sliding load=decode 32 page=1 spread=agentic     244.48     295.73   0.827x      84.51  
+batch=32 ctx=80000 dist=soft layer=full load=decode 32 page=1 spread=agentic     612.53     489.01   1.253x     208.10  
+batch=1 ctx=80000 dist=soft layer=sliding load=verify 1 page=1 q_len=8     259.20     202.36   1.281x      62.29  
+batch=1 ctx=80000 dist=soft layer=full load=verify 1 page=1 q_len=8     270.29     210.39   1.285x      66.44  
+batch=16 ctx=80000 dist=soft layer=sliding load=verify 16 page=1 q_len=8 spread=agentic     516.69     537.58   0.961x     126.61  
+batch=16 ctx=80000 dist=soft layer=full load=verify 16 page=1 q_len=8 spread=agentic     694.58     715.76   0.970x     188.68  
+batch=32 ctx=80000 dist=soft layer=sliding load=verify 32 page=1 q_len=8 spread=agentic     698.75     742.67   0.941x     143.81  
+batch=32 ctx=80000 dist=soft layer=full load=verify 32 page=1 q_len=8 spread=agentic    1048.70    1097.45   0.956x     267.18  
+
+profile 0: batch=1 ctx=80000 dist=soft layer=sliding load=decode 1 page=1
+kernel                                                           GPU time  share  calls
+void gemv_kernel<1, 16, 3, 4>(unsigned char const*, __nv_...      49.4 µs  36.1%      4
+void moe_gemv_kernel<true, 16, 2, 4>(unsigned char const*...      29.0 µs  21.2%      1
+void moe_gemv_kernel<false, 16, 2, 4>(unsigned char const...      17.0 µs  12.4%      1
+boundary2_kernel(float const*, int, float const*, float c...       6.2 µs   4.5%      1
+routing_kernel(float const*, float const*, int*, float*, ...       5.9 µs   4.3%      1
+boundary1_kernel(float const*, float const*, float const*...       5.8 µs   4.3%      1
+attn_decode_kernel(AttnParams)                                     5.4 µs   3.9%      1
+moe_finalize_kernel(float const*, int const*, float const...       4.2 µs   3.1%      1
+attn_combine_kernel(float const*, float const*, float con...       4.0 µs   2.9%      1
+silu_mul_kernel(float const*, int const*, int const*, __n...       3.2 µs   2.3%      1
+void at::native::vectorized_elementwise_kernel<4, at::nat...       2.6 µs   1.9%      3
+prenorm_expert_kernel(float const*, float const*, __nv_bf...       2.2 µs   1.6%      1
+... 1 more
+total                                                            136.9 µs
+
+profile 1: batch=1 ctx=80000 dist=soft layer=full load=decode 1 page=1
+kernel                                                           GPU time  share  calls
+void gemv_kernel<1, 16, 3, 4>(unsigned char const*, __nv_...      49.8 µs  32.4%      4
+void moe_gemv_kernel<true, 16, 2, 4>(unsigned char const*...      28.9 µs  18.7%      1
+void moe_gemv_kernel<false, 16, 2, 4>(unsigned char const...      16.9 µs  11.0%      1
+attn_decode_kernel(AttnParams)                                    14.9 µs   9.7%      1
+attn_combine_kernel(float const*, float const*, float con...      12.2 µs   7.9%      1
+boundary2_kernel(float const*, int, float const*, float c...       6.5 µs   4.2%      1
+boundary1_kernel(float const*, float const*, float const*...       5.9 µs   3.8%      1
+routing_kernel(float const*, float const*, int*, float*, ...       5.7 µs   3.7%      1
+moe_finalize_kernel(float const*, int const*, float const...       4.4 µs   2.9%      1
+silu_mul_kernel(float const*, int const*, int const*, __n...       2.9 µs   1.9%      1
+void at::native::vectorized_elementwise_kernel<4, at::nat...       2.7 µs   1.7%      3
+prenorm_expert_kernel(float const*, float const*, __nv_bf...       1.9 µs   1.2%      1
+... 1 more
+total                                                            154.0 µs
+
+profile 2: batch=16 ctx=80000 dist=soft layer=sliding load=decode 16 page=1 spread=agentic
+kernel                                                           GPU time  share  calls
+void moe_gemv_kernel<true, 16, 2, 4>(unsigned char const*...     108.3 µs  36.5%      1
+void gemv_kernel<2, 16, 3, 4>(unsigned char const*, __nv_...      76.6 µs  25.8%      4
+void moe_gemv_kernel<false, 16, 2, 4>(unsigned char const...      57.2 µs  19.3%      1
+attn_decode_kernel(AttnParams)                                    13.1 µs   4.4%      1
+boundary2_kernel(float const*, int, float const*, float c...       7.6 µs   2.6%      1
+boundary1_kernel(float const*, float const*, float const*...       5.8 µs   2.0%      1
+routing_kernel(float const*, float const*, int*, float*, ...       5.7 µs   1.9%      1
+moe_finalize_kernel(float const*, int const*, float const...       5.5 µs   1.9%      1
+silu_mul_kernel(float const*, int const*, int const*, __n...       4.4 µs   1.5%      1
+void at::native::vectorized_elementwise_kernel<4, at::nat...       4.3 µs   1.5%      3
+attn_combine_kernel(float const*, float const*, float con...       4.1 µs   1.4%      1
+qk_prep_kernel(float const*, long const*, long const*, fl...       2.1 µs   0.7%      1
+... 1 more
+total                                                            296.7 µs
+
+profile 3: batch=16 ctx=80000 dist=soft layer=full load=decode 16 page=1 spread=agentic
+kernel                                                           GPU time  share  calls
+attn_decode_kernel(AttnParams)                                   101.7 µs  29.6%      1
+void moe_gemv_kernel<true, 16, 2, 4>(unsigned char const*...      78.7 µs  22.9%      1
+void gemv_kernel<2, 16, 3, 4>(unsigned char const*, __nv_...      78.5 µs  22.9%      4
+void moe_gemv_kernel<false, 16, 2, 4>(unsigned char const...      43.6 µs  12.7%      1
+boundary2_kernel(float const*, int, float const*, float c...       7.3 µs   2.1%      1
+routing_kernel(float const*, float const*, int*, float*, ...       6.0 µs   1.7%      1
+attn_combine_kernel(float const*, float const*, float con...       6.0 µs   1.7%      1
+boundary1_kernel(float const*, float const*, float const*...       5.9 µs   1.7%      1
+moe_finalize_kernel(float const*, int const*, float const...       4.4 µs   1.3%      1
+void at::native::vectorized_elementwise_kernel<4, at::nat...       4.2 µs   1.2%      3
+silu_mul_kernel(float const*, int const*, int const*, __n...       3.8 µs   1.1%      1
+prenorm_expert_kernel(float const*, float const*, __nv_bf...       1.9 µs   0.6%      1
+... 1 more
+total                                                            343.4 µs
+
+profile 4: batch=32 ctx=80000 dist=soft layer=sliding load=decode 32 page=1 spread=agentic
+kernel                                                           GPU time  share  calls
+void gemv_kernel<4, 16, 2, 6>(unsigned char const*, __nv_...     100.8 µs  32.2%      4
+void moe_gemv_kernel<true, 16, 2, 4>(unsigned char const*...      98.2 µs  31.4%      1
+void moe_gemv_kernel<false, 16, 2, 4>(unsigned char const...      55.5 µs  17.7%      1
+attn_decode_kernel(AttnParams)                                    14.5 µs   4.6%      1
+boundary2_kernel(float const*, int, float const*, float c...       7.3 µs   2.3%      1
+boundary1_kernel(float const*, float const*, float const*...       6.3 µs   2.0%      1
+void at::native::vectorized_elementwise_kernel<4, at::nat...       6.2 µs   2.0%      3
+routing_kernel(float const*, float const*, int*, float*, ...       6.0 µs   1.9%      1
+moe_finalize_kernel(float const*, int const*, float const...       5.2 µs   1.7%      1
+attn_combine_kernel(float const*, float const*, float con...       4.4 µs   1.4%      1
+silu_mul_kernel(float const*, int const*, int const*, __n...       4.4 µs   1.4%      1
+prenorm_expert_kernel(float const*, float const*, __nv_bf...       2.0 µs   0.6%      1
+... 1 more
+total                                                            312.7 µs
+
+profile 5: batch=32 ctx=80000 dist=soft layer=full load=decode 32 page=1 spread=agentic
+kernel                                                           GPU time  share  calls
+attn_decode_kernel(AttnParams)                                   188.6 µs  39.0%      1
+void gemv_kernel<4, 16, 2, 6>(unsigned char const*, __nv_...     100.4 µs  20.7%      4
+void moe_gemv_kernel<true, 16, 2, 4>(unsigned char const*...     100.0 µs  20.7%      1
+void moe_gemv_kernel<false, 16, 2, 4>(unsigned char const...      50.6 µs  10.5%      1
+boundary2_kernel(float const*, int, float const*, float c...       7.4 µs   1.5%      1
+boundary1_kernel(float const*, float const*, float const*...       6.3 µs   1.3%      1
+routing_kernel(float const*, float const*, int*, float*, ...       6.2 µs   1.3%      1
+void at::native::vectorized_elementwise_kernel<4, at::nat...       6.1 µs   1.3%      3
+attn_combine_kernel(float const*, float const*, float con...       5.8 µs   1.2%      1
+moe_finalize_kernel(float const*, int const*, float const...       4.9 µs   1.0%      1
+silu_mul_kernel(float const*, int const*, int const*, __n...       4.0 µs   0.8%      1
+prenorm_expert_kernel(float const*, float const*, __nv_bf...       2.0 µs   0.4%      1
+... 1 more
+total                                                            484.0 µs
+
+profile 6: batch=1 ctx=80000 dist=soft layer=sliding load=verify 1 page=1 q_len=8
+kernel                                                           GPU time  share  calls
+void moe_gemv_kernel<true, 16, 2, 4>(unsigned char const*...      61.3 µs  30.1%      1
+void gemv_kernel<1, 16, 3, 4>(unsigned char const*, __nv_...      56.9 µs  28.0%      4
+void moe_gemv_kernel<false, 16, 2, 4>(unsigned char const...      36.0 µs  17.7%      1
+void cutlass::device_kernel<flash::enable_sm90_or_later<f...      10.1 µs   5.0%      1
+boundary2_kernel(float const*, int, float const*, float c...       6.2 µs   3.1%      1
+routing_kernel(float const*, float const*, int*, float*, ...       5.9 µs   2.9%      1
+boundary1_kernel(float const*, float const*, float const*...       5.8 µs   2.8%      1
+void cutlass::device_kernel<flash::FlashAttnFwdCombine<cu...       4.1 µs   2.0%      1
+moe_finalize_kernel(float const*, int const*, float const...       3.7 µs   1.8%      1
+void at::native::vectorized_elementwise_kernel<4, at::nat...       3.3 µs   1.6%      3
+silu_mul_kernel(float const*, int const*, int const*, __n...       3.2 µs   1.6%      1
+void flash::prepare_varlen_num_blocks_kernel<1, false>(in...       2.0 µs   1.0%      1
+... 3 more
+total                                                            203.4 µs
+
+profile 7: batch=1 ctx=80000 dist=soft layer=full load=verify 1 page=1 q_len=8
+kernel                                                           GPU time  share  calls
+void moe_gemv_kernel<true, 16, 2, 4>(unsigned char const*...      69.7 µs  30.8%      1
+void gemv_kernel<1, 16, 3, 4>(unsigned char const*, __nv_...      56.8 µs  25.1%      4
+void moe_gemv_kernel<false, 16, 2, 4>(unsigned char const...      38.4 µs  16.9%      1
+void cutlass::device_kernel<flash::enable_sm90_or_later<f...      18.3 µs   8.1%      1
+void cutlass::device_kernel<flash::FlashAttnFwdCombine<cu...       7.0 µs   3.1%      1
+boundary2_kernel(float const*, int, float const*, float c...       6.4 µs   2.8%      1
+boundary1_kernel(float const*, float const*, float const*...       5.9 µs   2.6%      1
+routing_kernel(float const*, float const*, int*, float*, ...       5.8 µs   2.6%      1
+silu_mul_kernel(float const*, int const*, int const*, __n...       3.8 µs   1.7%      1
+moe_finalize_kernel(float const*, int const*, float const...       3.7 µs   1.6%      1
+void at::native::vectorized_elementwise_kernel<4, at::nat...       3.3 µs   1.4%      3
+void flash::prepare_varlen_num_blocks_kernel<1, true>(int...       3.1 µs   1.4%      1
+... 3 more
+total                                                            226.6 µs
+
+profile 8: batch=16 ctx=80000 dist=soft layer=sliding load=verify 16 page=1 q_len=8 spread=agentic
+kernel                                                           GPU time  share  calls
+void sglang::device::marlin_moe::Marlin<__nv_bfloat16, 56...     387.7 µs  68.4%      2
+nvjet_sm90_tss_128x64_64x8_1x2_h_bz_TNT                           29.4 µs   5.2%      2
+nvjet_sm90_tss_64x64_64x13_2x1_v_bz_TNT                           25.5 µs   4.5%      1
+nvjet_sm90_tss_96x64_64x10_4x2_h_bz_splitK_TNN                    16.3 µs   2.9%      1
+void cutlass::device_kernel<flash::enable_sm90_or_later<f...      15.2 µs   2.7%      1
+nvjet_sm90_tss_64x32_64x16_2x4_h_bz_splitK_TNT                    10.8 µs   1.9%      2
+Memcpy DtoD (Device -> Device)                                    10.3 µs   1.8%      6
+boundary2_kernel(float const*, int, float const*, float c...       9.4 µs   1.7%      1
+boundary1_kernel(float const*, float const*, float const*...       7.5 µs   1.3%      1
+void cublasLt::splitKreduce_kernel<32, 16, int, float, fl...       7.2 µs   1.3%      3
+routing_kernel(float const*, float const*, int*, float*, ...       6.0 µs   1.1%      1
+_post_expert_norm_weighted_sum_kernel                              5.8 µs   1.0%      1
+... 15 more
+total                                                            567.2 µs
+
+profile 9: batch=16 ctx=80000 dist=soft layer=full load=verify 16 page=1 q_len=8 spread=agentic
+kernel                                                           GPU time  share  calls
+void sglang::device::marlin_moe::Marlin<__nv_bfloat16, 56...     372.0 µs  50.8%      2
+void cutlass::device_kernel<flash::enable_sm90_or_later<f...     194.6 µs  26.6%      1
+nvjet_sm90_tss_128x64_64x8_1x2_h_bz_TNT                           29.2 µs   4.0%      2
+nvjet_sm90_tss_64x64_64x13_2x1_v_bz_TNT                           26.5 µs   3.6%      1
+nvjet_sm90_tss_96x64_64x10_4x2_h_bz_splitK_TNN                    16.3 µs   2.2%      1
+nvjet_sm90_tss_64x32_64x16_2x4_h_bz_splitK_TNT                    10.6 µs   1.5%      2
+Memcpy DtoD (Device -> Device)                                    10.1 µs   1.4%      6
+boundary2_kernel(float const*, int, float const*, float c...       8.6 µs   1.2%      1
+boundary1_kernel(float const*, float const*, float const*...       7.8 µs   1.1%      1
+void cublasLt::splitKreduce_kernel<32, 16, int, float, fl...       7.2 µs   1.0%      3
+routing_kernel(float const*, float const*, int*, float*, ...       6.0 µs   0.8%      1
+_post_expert_norm_weighted_sum_kernel                              5.7 µs   0.8%      1
+... 15 more
+total                                                            731.6 µs
+
+profile 10: batch=32 ctx=80000 dist=soft layer=sliding load=verify 32 page=1 q_len=8 spread=agentic
+kernel                                                           GPU time  share  calls
+void sglang::device::marlin_moe::Marlin<__nv_bfloat16, 56...     469.7 µs  66.6%      2
+nvjet_sm90_tss_128x128_64x6_2x1_v_bz_TNT                          36.4 µs   5.2%      2
+nvjet_sm90_tss_128x64_64x8_1x2_h_bz_TNT                           32.6 µs   4.6%      1
+nvjet_sm90_tss_96x64_64x10_2x4_h_bz_TNN                           24.8 µs   3.5%      1
+void cutlass::device_kernel<flash::enable_sm90_or_later<f...      20.8 µs   3.0%      1
+boundary2_kernel(float const*, int, float const*, float c...      16.0 µs   2.3%      1
+nvjet_sm90_tss_64x32_64x16_2x4_h_bz_splitK_TNT                    15.7 µs   2.2%      2
+Memcpy DtoD (Device -> Device)                                    14.6 µs   2.1%      6
+boundary1_kernel(float const*, float const*, float const*...      13.5 µs   1.9%      1
+routing_kernel(float const*, float const*, int*, float*, ...       6.3 µs   0.9%      1
+_post_expert_norm_weighted_sum_kernel                              6.1 µs   0.9%      1
+void at::native::vectorized_elementwise_kernel<4, at::nat...       6.1 µs   0.9%      1
+... 15 more
+total                                                            705.5 µs
+
+profile 11: batch=32 ctx=80000 dist=soft layer=full load=verify 32 page=1 q_len=8 spread=agentic
+kernel                                                           GPU time  share  calls
+void sglang::device::marlin_moe::Marlin<__nv_bfloat16, 56...     574.2 µs  49.4%      2
+void cutlass::device_kernel<flash::enable_sm90_or_later<f...     374.2 µs  32.2%      1
+nvjet_sm90_tss_128x128_64x6_2x1_v_bz_TNT                          35.6 µs   3.1%      2
+nvjet_sm90_tss_128x64_64x8_1x2_h_bz_TNT                           33.0 µs   2.8%      1
+nvjet_sm90_tss_96x64_64x10_2x4_h_bz_TNN                           24.8 µs   2.1%      1
+boundary2_kernel(float const*, int, float const*, float c...      15.8 µs   1.4%      1
+nvjet_sm90_tss_64x32_64x16_2x4_h_bz_splitK_TNT                    15.2 µs   1.3%      2
+Memcpy DtoD (Device -> Device)                                    14.8 µs   1.3%      6
+boundary1_kernel(float const*, float const*, float const*...      13.2 µs   1.1%      1
+routing_kernel(float const*, float const*, int*, float*, ...       6.4 µs   0.5%      1
+void sglang::act_and_mul_kernel<__nv_bfloat16, (sglang::A...       6.4 µs   0.5%      1
+void at::native::vectorized_elementwise_kernel<4, at::nat...       6.0 µs   0.5%      1
+... 15 more
+total                                                           1162.1 µs

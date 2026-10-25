@@ -1,0 +1,692 @@
+# okc: problem=muse_decode_layer
+"""Muse Spark decoder layer, v1: custom GEMV (mma.sync, cp.async.bulk weight streaming, stream-K
+split with fp32 red) for the dense projections at T <= 32, fused glue kernels, FA3 attention and
+SGLang's Marlin experts."""
+
+from typing import TypedDict
+
+import torch
+import torch.nn.functional as F
+from torch.utils.cpp_extension import load_inline
+
+
+class Weights(TypedDict):
+    qkv_gate: torch.Tensor
+    o: torch.Tensor
+    attn_residual_gate: torch.Tensor
+    pre_ffn_norm: torch.Tensor
+    router: torch.Tensor
+    router_bias: torch.Tensor
+    pooler: torch.Tensor
+    pre_expert_norm: torch.Tensor
+    w13: torch.Tensor
+    w13_sf: torch.Tensor
+    w13_gs: torch.Tensor
+    w2: torch.Tensor
+    w2_sf: torch.Tensor
+    w2_gs: torch.Tensor
+    post_expert_norm: torch.Tensor
+    unpooler: torch.Tensor
+    post_ffn_norm: torch.Tensor
+    ffn_residual_gate: torch.Tensor
+    next_pre_attn_norm: torch.Tensor
+
+
+class Config(TypedDict):
+    batch: int
+    q_len: int
+    tokens: int
+    hidden: int
+    num_q_heads: int
+    num_kv_heads: int
+    head_dim: int
+    page_size: int
+    window: int
+    rope_theta: float
+    qk_scale_factor: float
+    sm_scale: float
+    kv_scale: float
+    n_experts: int
+    top_k: int
+    local_experts: int
+
+
+class Inputs(TypedDict):
+    stream: torch.Tensor
+    attn_input: torch.Tensor
+    k_cache: torch.Tensor
+    v_cache: torch.Tensor
+    positions: torch.Tensor
+    cache_loc: torch.Tensor
+    cache_seqlens: torch.Tensor
+    cu_seqlens_q: torch.Tensor
+    scheduler_metadata: torch.Tensor | None
+    k_scale: torch.Tensor
+    v_scale: torch.Tensor
+    page_table: torch.Tensor
+    seq_lens: torch.Tensor
+    local_start: torch.Tensor
+    config: Config
+
+
+HIDDEN = 8192
+D_EXPERT = 4096
+N_EXPERTS = 256
+TOP_K = 8
+LOCAL_EXPERTS = 32
+QKV_N = 2304
+GEMV_MAX_T = 32
+
+CUDA_SRC = r"""
+#include <torch/extension.h>
+#include <ATen/cuda/CUDAContext.h>
+#include <cuda_bf16.h>
+#include <cuda_fp8.h>
+#include <cuda_runtime.h>
+#include <stdint.h>
+
+#define DEV __device__ __forceinline__
+
+DEV uint32_t smem_u32(const void* p) { return (uint32_t)__cvta_generic_to_shared(p); }
+DEV void mbar_init(uint32_t bar, int count) { asm volatile("mbarrier.init.shared.b64 [%0], %1;" :: "r"(bar), "r"(count)); }
+DEV void mbar_expect_tx(uint32_t bar, uint32_t bytes) {
+    asm volatile("mbarrier.arrive.expect_tx.shared.b64 _, [%0], %1;" :: "r"(bar), "r"(bytes) : "memory");
+}
+DEV void mbar_wait(uint32_t bar, uint32_t phase) {
+    asm volatile("{ .reg .pred P; W_%=: mbarrier.try_wait.parity.shared.b64 P, [%0], %1; @!P bra W_%=; }" :: "r"(bar), "r"(phase) : "memory");
+}
+DEV void bulk_g2s(uint32_t dst, const void* src, uint32_t bytes, uint32_t bar) {
+    asm volatile("cp.async.bulk.shared::cluster.global.mbarrier::complete_tx::bytes [%0], [%1], %2, [%3];"
+                 :: "r"(dst), "l"(src), "r"(bytes), "r"(bar) : "memory");
+}
+DEV void mma16816(float* c, const uint4& a, uint32_t b0, uint32_t b1) {
+    asm volatile("mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};"
+                 : "+f"(c[0]), "+f"(c[1]), "+f"(c[2]), "+f"(c[3])
+                 : "r"(a.x), "r"(a.y), "r"(a.z), "r"(a.w), "r"(b0), "r"(b1));
+}
+DEV void red_add(float* p, float v) { asm volatile("red.global.add.f32 [%0], %1;" :: "l"(p), "f"(v) : "memory"); }
+DEV float warp_sum(float v) {
+    #pragma unroll
+    for (int o = 16; o > 0; o >>= 1) v += __shfl_xor_sync(0xffffffffu, v, o);
+    return v;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Skinny GEMM: out += x[T, K] @ W^T, W prepacked [N/16][K/16][32 lanes][16 B] with K permuted
+// inside each 16-step (lane%4 -> k 4q..4q+3). Rows < N0 go to out0[T, N0]; rows >= N0 go to
+// out1[T, N1] at (row - N0) % N1 (used for the router's hi/lo halves summed into one output).
+// ---------------------------------------------------------------------------------------------
+template <int NT, int NW, int S, int UPS>
+__global__ void __launch_bounds__(NW * 32, 1)
+gemv_kernel(const uint8_t* __restrict__ wp, const __nv_bfloat16* __restrict__ x,
+            float* __restrict__ out0, float* __restrict__ out1,
+            int T, int N, int K, int KB, int cpb, int N0, int N1) {
+    extern __shared__ __align__(128) unsigned char smem[];
+    constexpr int SLOT = UPS * 512;
+    const int KS = K / 16, KSB = KB / 16, NS = N / 16;
+    const int band = blockIdx.x / cpb, c = blockIdx.x % cpb;
+    const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
+    const int TR = T < NT * 8 ? T : NT * 8;
+    const int rstride = KB * 2 + 32;
+    unsigned char* ring = smem;
+    uint64_t* bars = (uint64_t*)(smem + NW * S * SLOT);
+    unsigned char* xs = smem + NW * S * SLOT + NW * S * 8 + 128;
+    xs = (unsigned char*)(((uintptr_t)xs + 127) & ~(uintptr_t)127);
+
+    const int ub = NS * KSB;
+    const int cbeg = (int)((long)ub * c / cpb), cend = (int)((long)ub * (c + 1) / cpb);
+    const int wlen = cend - cbeg;
+    const int wbeg = cbeg + (int)((long)wlen * warp / NW), wend = cbeg + (int)((long)wlen * (warp + 1) / NW);
+    const int nst = (wend - wbeg + UPS - 1) / UPS;
+    unsigned char* myring = ring + (size_t)warp * S * SLOT;
+    uint64_t* mybar = bars + warp * S;
+    uint64_t* xbar = bars + NW * S;
+
+    auto issue = [&](int i) {
+        int u0 = wbeg + i * UPS, u1 = min(wend, u0 + UPS);
+        int slot = i % S;
+        uint32_t bar = smem_u32(&mybar[slot]);
+        uint32_t dst = smem_u32(myring + slot * SLOT);
+        mbar_expect_tx(bar, (uint32_t)(u1 - u0) * 512u);
+        int s = u0 / KSB, j = u0 % KSB;
+        while (u0 < u1) {
+            int n = min(u1 - u0, KSB - j);
+            const uint8_t* src = wp + ((size_t)s * KS + (size_t)band * KSB + j) * 512;
+            bulk_g2s(dst, src, (uint32_t)n * 512u, bar);
+            dst += n * 512; u0 += n; ++s; j = 0;
+        }
+    };
+    if (lane == 0) {
+        for (int i = 0; i < S; i++) mbar_init(smem_u32(&mybar[i]), 1);
+        if (warp == 0) mbar_init(smem_u32(xbar), 1);
+        asm volatile("fence.mbarrier_init.release.cluster;" ::: "memory");
+        for (int i = 0; i < S && i < nst; i++) issue(i);
+    }
+    __syncthreads();
+    if (threadIdx.x == 0) {
+        uint32_t xb_ = smem_u32(xbar);
+        mbar_expect_tx(xb_, (uint32_t)TR * KB * 2);
+        for (int n = 0; n < TR; n++)
+            bulk_g2s(smem_u32(xs + (size_t)n * rstride), x + (size_t)n * K + (size_t)band * KB, (uint32_t)KB * 2, xb_);
+    }
+    mbar_wait(smem_u32(xbar), 0);
+
+    float acc[NT][4];
+    #pragma unroll
+    for (int t = 0; t < NT; t++) acc[t][0] = acc[t][1] = acc[t][2] = acc[t][3] = 0.f;
+    const int tok = lane >> 2;
+    const unsigned char* xb = xs + (size_t)tok * rstride + (lane & 3) * 8;
+    int cur = wbeg / KSB, j = wbeg % KSB;
+    auto flush = [&](int slab) {
+        int r = lane >> 2, cc = (lane & 3) * 2;
+        int row = slab * 16 + r;
+        float* o; int ld, rr;
+        if (row < N0) { o = out0; ld = N0; rr = row; } else { o = out1; ld = N1; rr = (row - N0) % N1; }
+        #pragma unroll
+        for (int t = 0; t < NT; t++) {
+            int n = t * 8 + cc;
+            if (n < T) { red_add(o + (size_t)n * ld + rr, acc[t][0]); red_add(o + (size_t)n * ld + rr + 8, acc[t][2]); }
+            if (n + 1 < T) { red_add(o + (size_t)(n + 1) * ld + rr, acc[t][1]); red_add(o + (size_t)(n + 1) * ld + rr + 8, acc[t][3]); }
+            acc[t][0] = acc[t][1] = acc[t][2] = acc[t][3] = 0.f;
+        }
+    };
+    for (int i = 0; i < nst; i++) {
+        int slot = i % S;
+        mbar_wait(smem_u32(&mybar[slot]), (i / S) & 1);
+        const unsigned char* sp = myring + slot * SLOT + lane * 16;
+        int nu = min(UPS, wend - (wbeg + i * UPS));
+        #pragma unroll 4
+        for (int u = 0; u < nu; u++) {
+            uint4 a = *(const uint4*)(sp + u * 512);
+            #pragma unroll
+            for (int t = 0; t < NT; t++) {
+                uint32_t b0 = 0, b1 = 0;
+                if (t * 8 + tok < T) {
+                    uint2 bb = *(const uint2*)(xb + (size_t)t * 8 * rstride + j * 32);
+                    b0 = bb.x; b1 = bb.y;
+                }
+                mma16816(acc[t], a, b0, b1);
+            }
+            if (++j == KSB) { j = 0; flush(cur); ++cur; }
+        }
+        __syncwarp();
+        if (lane == 0 && i + S < nst) {
+            asm volatile("fence.proxy.async.shared::cta;" ::: "memory");
+            issue(i + S);
+        }
+    }
+    if (j != 0) flush(cur);
+}
+
+void gemv(torch::Tensor wp, torch::Tensor x, torch::Tensor out0, torch::Tensor out1, int64_t N, int64_t N0, int64_t N1) {
+    int T = x.size(0), K = x.size(1);
+    int KB = K;
+    while ((long)T * KB * 2 > 131072 && KB > 512) KB /= 2;
+    int nb = K / KB;
+    int cpb = 132 / nb;
+    int NT = (T + 7) / 8; if (NT == 3) NT = 4;
+    int TR = T < NT * 8 ? T : NT * 8;
+    auto st = at::cuda::getCurrentCUDAStream();
+    #define GEMV_LAUNCH(NTV, NW, S, UPS) { auto k = gemv_kernel<NTV, NW, S, UPS>; \
+        size_t sm = (size_t)NW * S * UPS * 512 + NW * S * 8 + 8 + 256 + (size_t)TR * (KB * 2 + 32); \
+        cudaFuncSetAttribute(k, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)sm); \
+        k<<<nb * cpb, NW * 32, sm, st>>>((const uint8_t*)wp.data_ptr(), (const __nv_bfloat16*)x.data_ptr(), \
+            out0.data_ptr<float>(), out1.data_ptr<float>(), T, (int)N, K, KB, cpb, (int)N0, (int)N1); }
+    if (NT == 1) GEMV_LAUNCH(1, 16, 3, 4)
+    else if (NT == 2) GEMV_LAUNCH(2, 16, 3, 4)
+    else GEMV_LAUNCH(4, 16, 2, 6)
+}
+
+// ---------------------------------------------------------------------------------------------
+// QK-norm, RoPE (interleaved), FP8 queries, cache store. One block per token: 20 warps (16 q
+// heads, 2 k heads, 2 v heads); lane l owns dims 2l, 2l+1 (one RoPE pair).
+// ---------------------------------------------------------------------------------------------
+__global__ void qk_prep_kernel(const float* __restrict__ qkv, const int64_t* __restrict__ positions,
+                               const int64_t* __restrict__ cache_loc, const float* __restrict__ inv_freq,
+                               const float* __restrict__ k_scale, const float* __restrict__ v_scale,
+                               __nv_fp8_e4m3* __restrict__ q_out, __nv_fp8_e4m3* __restrict__ k_cache,
+                               __nv_fp8_e4m3* __restrict__ v_cache, int rope) {
+    const int t = blockIdx.x, warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
+    const float* row = qkv + (size_t)t * 2304;
+    int off = warp < 16 ? warp * 64 : warp < 18 ? 1024 + (warp - 16) * 64 : 1152 + (warp - 18) * 64;
+    float2 v = *(const float2*)(row + off + 2 * lane);
+    if (warp < 18) {
+        float ss = warp_sum(v.x * v.x + v.y * v.y);
+        float r = rsqrtf(ss * (1.f / 64.f) + 1e-5f);
+        v.x *= r; v.y *= r;
+        if (rope) {
+            float ang = (float)positions[t] * inv_freq[lane];
+            float sn, cs;
+            sincosf(ang, &sn, &cs);
+            float e = v.x * cs - v.y * sn, o = v.x * sn + v.y * cs;
+            v.x = e; v.y = o;
+        }
+    }
+    if (warp < 16) {
+        __nv_fp8x2_e4m3 q2(v);
+        *(__nv_fp8x2_e4m3*)(q_out + ((size_t)t * 16 + warp) * 64 + 2 * lane) = q2;
+    } else {
+        float inv = warp < 18 ? 1.f / k_scale[0] : 1.f / v_scale[0];
+        v.x *= inv; v.y *= inv;
+        __nv_fp8x2_e4m3 c2(v);
+        int h = (warp - 16) & 1;
+        __nv_fp8_e4m3* dst = (warp < 18 ? k_cache : v_cache) + ((size_t)cache_loc[t] * 2 + h) * 64 + 2 * lane;
+        *(__nv_fp8x2_e4m3*)dst = c2;
+    }
+}
+
+// rmsnorm(attention out per head) * sigmoid(gate) -> bf16 [T, 1024]. One warp per (token, head).
+__global__ void norm_gate_kernel(const __nv_bfloat16* __restrict__ attn, const float* __restrict__ qkv,
+                                 __nv_bfloat16* __restrict__ out, int T) {
+    int gw = (blockIdx.x * blockDim.x + threadIdx.x) >> 5, lane = threadIdx.x & 31;
+    if (gw >= T * 16) return;
+    int t = gw >> 4, h = gw & 15;
+    __nv_bfloat162 a2 = *(const __nv_bfloat162*)(attn + (size_t)gw * 64 + 2 * lane);
+    float2 a = __bfloat1622float2(a2);
+    float ss = warp_sum(a.x * a.x + a.y * a.y);
+    float r = rsqrtf(ss * (1.f / 64.f) + 1e-5f);
+    float2 g = *(const float2*)(qkv + (size_t)t * 2304 + 1280 + h * 64 + 2 * lane);
+    float o0 = a.x * r / (1.f + __expf(-g.x)), o1 = a.y * r / (1.f + __expf(-g.y));
+    *(__nv_bfloat162*)(out + (size_t)gw * 64 + 2 * lane) = __floats2bfloat162_rn(o0, o1);
+}
+
+// Block-wide sum for 1024 threads.
+DEV float block_sum(float v, float* sh) {
+    v = warp_sum(v);
+    int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
+    __syncthreads();
+    if (lane == 0) sh[warp] = v;
+    __syncthreads();
+    float r = lane < (int)(blockDim.x >> 5) ? sh[lane] : 0.f;
+    return warp_sum(r);
+}
+
+// Post-attention boundary: stream1 = a1*s + b1*rms(a, 1e-8); h = rms(stream1)*(1+w) -> bf16.
+// One block (1024 threads) per token, 8 elements per thread.
+__global__ void boundary1_kernel(const float* __restrict__ a, const float* __restrict__ s,
+                                 const float* __restrict__ alpha, const float* __restrict__ beta,
+                                 const float* __restrict__ gain, float* __restrict__ s_out,
+                                 __nv_bfloat16* __restrict__ h_out) {
+    __shared__ float sh[32];
+    const int t = blockIdx.x;
+    const int i0 = threadIdx.x * 8;
+    const float* ar = a + (size_t)t * 8192 + i0;
+    const float* sr = s + (size_t)t * 8192 + i0;
+    float av[8], sv[8];
+    *(float4*)&av[0] = *(const float4*)ar; *(float4*)&av[4] = *(const float4*)(ar + 4);
+    *(float4*)&sv[0] = *(const float4*)sr; *(float4*)&sv[4] = *(const float4*)(sr + 4);
+    float ss = 0.f;
+    #pragma unroll
+    for (int k = 0; k < 8; k++) ss += av[k] * av[k];
+    float ra = rsqrtf(block_sum(ss, sh) * (1.f / 8192.f) + 1e-8f);
+    float ss2 = 0.f;
+    #pragma unroll
+    for (int k = 0; k < 8; k++) {
+        sv[k] = alpha[i0 + k] * sv[k] + beta[i0 + k] * (av[k] * ra);
+        ss2 += sv[k] * sv[k];
+    }
+    float rs = rsqrtf(block_sum(ss2, sh) * (1.f / 8192.f) + 1e-5f);
+    float* so = s_out + (size_t)t * 8192 + i0;
+    *(float4*)so = *(float4*)&sv[0]; *(float4*)(so + 4) = *(float4*)&sv[4];
+    __align__(16) __nv_bfloat162 hv[4];
+    #pragma unroll
+    for (int k = 0; k < 4; k++) hv[k] = __floats2bfloat162_rn(sv[2 * k] * rs * gain[i0 + 2 * k], sv[2 * k + 1] * rs * gain[i0 + 2 * k + 1]);
+    *(uint4*)(h_out + (size_t)t * 8192 + i0) = *(uint4*)hv;
+}
+
+// FFN boundary: f' = f*(1+w_pf) (zeros past nf); stream2 = a2*s1 + b2*rms(f', 1e-8);
+// hidden = rms(stream2)*(1+w_next) -> bf16.
+__global__ void boundary2_kernel(const float* __restrict__ f, int nf, const float* __restrict__ s,
+                                 const float* __restrict__ alpha, const float* __restrict__ beta,
+                                 const float* __restrict__ gain_f, const float* __restrict__ gain_n,
+                                 float* __restrict__ s_out, __nv_bfloat16* __restrict__ h_out) {
+    __shared__ float sh[32];
+    const int t = blockIdx.x;
+    const int i0 = threadIdx.x * 8;
+    float fv[8], sv[8];
+    if (i0 < nf) {
+        const float* fr = f + (size_t)t * nf + i0;
+        *(float4*)&fv[0] = *(const float4*)fr; *(float4*)&fv[4] = *(const float4*)(fr + 4);
+        #pragma unroll
+        for (int k = 0; k < 8; k++) fv[k] *= gain_f[i0 + k];
+    } else {
+        #pragma unroll
+        for (int k = 0; k < 8; k++) fv[k] = 0.f;
+    }
+    const float* sr = s + (size_t)t * 8192 + i0;
+    *(float4*)&sv[0] = *(const float4*)sr; *(float4*)&sv[4] = *(const float4*)(sr + 4);
+    float ss = 0.f;
+    #pragma unroll
+    for (int k = 0; k < 8; k++) ss += fv[k] * fv[k];
+    float rf = rsqrtf(block_sum(ss, sh) * (1.f / 8192.f) + 1e-8f);
+    float ss2 = 0.f;
+    #pragma unroll
+    for (int k = 0; k < 8; k++) {
+        sv[k] = alpha[i0 + k] * sv[k] + beta[i0 + k] * (fv[k] * rf);
+        ss2 += sv[k] * sv[k];
+    }
+    float rs = rsqrtf(block_sum(ss2, sh) * (1.f / 8192.f) + 1e-5f);
+    float* so = s_out + (size_t)t * 8192 + i0;
+    *(float4*)so = *(float4*)&sv[0]; *(float4*)(so + 4) = *(float4*)&sv[4];
+    __align__(16) __nv_bfloat162 hv[4];
+    #pragma unroll
+    for (int k = 0; k < 4; k++) hv[k] = __floats2bfloat162_rn(sv[2 * k] * rs * gain_n[i0 + 2 * k], sv[2 * k + 1] * rs * gain_n[i0 + 2 * k + 1]);
+    *(uint4*)(h_out + (size_t)t * 8192 + i0) = *(uint4*)hv;
+}
+
+// rms(p)*(1+w) over 4096 -> bf16. One block (512 threads) per token.
+__global__ void prenorm_expert_kernel(const float* __restrict__ p, const float* __restrict__ gain,
+                                      __nv_bfloat16* __restrict__ out) {
+    __shared__ float sh[32];
+    const int t = blockIdx.x, i0 = threadIdx.x * 8;
+    float v[8];
+    const float* pr = p + (size_t)t * 4096 + i0;
+    *(float4*)&v[0] = *(const float4*)pr; *(float4*)&v[4] = *(const float4*)(pr + 4);
+    float ss = 0.f;
+    #pragma unroll
+    for (int k = 0; k < 8; k++) ss += v[k] * v[k];
+    float r = rsqrtf(block_sum(ss, sh) * (1.f / 4096.f) + 1e-5f);
+    __align__(16) __nv_bfloat162 hv[4];
+    #pragma unroll
+    for (int k = 0; k < 4; k++) hv[k] = __floats2bfloat162_rn(v[2 * k] * r * gain[i0 + 2 * k], v[2 * k + 1] * r * gain[i0 + 2 * k + 1]);
+    *(uint4*)(out + (size_t)t * 4096 + i0) = *(uint4*)hv;
+}
+
+// Routing: sigmoid(logit * m); top-8 of (score + bias); weights = score / sum. One warp per token.
+__global__ void routing_kernel(const float* __restrict__ logits, const float* __restrict__ bias,
+                               int* __restrict__ ids, float* __restrict__ wts, int T) {
+    int gw = (blockIdx.x * blockDim.x + threadIdx.x) >> 5, lane = threadIdx.x & 31;
+    if (gw >= T) return;
+    float sc[8], bs[8];
+    #pragma unroll
+    for (int k = 0; k < 8; k++) {
+        int e = k * 32 + lane;
+        float l = logits[(size_t)gw * 256 + e] * 0.1767766952966369f;
+        sc[k] = 1.f / (1.f + expf(-l));
+        bs[k] = sc[k] + bias[e];
+    }
+    float sel_s[8]; int sel_e[8];
+    float tot = 0.f;
+    #pragma unroll
+    for (int r = 0; r < 8; r++) {
+        float best = -1e30f; int be = 1 << 30;
+        #pragma unroll
+        for (int k = 0; k < 8; k++) {
+            int e = k * 32 + lane;
+            if (bs[k] > best || (bs[k] == best && e < be)) { best = bs[k]; be = e; }
+        }
+        #pragma unroll
+        for (int o = 16; o > 0; o >>= 1) {
+            float ob = __shfl_xor_sync(0xffffffffu, best, o);
+            int oe = __shfl_xor_sync(0xffffffffu, be, o);
+            if (ob > best || (ob == best && oe < be)) { best = ob; be = oe; }
+        }
+        float s = 0.f;
+        #pragma unroll
+        for (int k = 0; k < 8; k++) {
+            if (k * 32 + lane == be) { s = sc[k]; bs[k] = -1e30f; }
+        }
+        s = __shfl_sync(0xffffffffu, s, be & 31);
+        sel_s[r] = s; sel_e[r] = be; tot += s;
+    }
+    if (lane < 8) {
+        float s = 0.f; int e = 0;
+        #pragma unroll
+        for (int r = 0; r < 8; r++) if (r == lane) { s = sel_s[r]; e = sel_e[r]; }
+        ids[gw * 8 + lane] = e;
+        wts[gw * 8 + lane] = s / (tot + 1e-15f);
+    }
+}
+
+void qk_prep(torch::Tensor qkv, torch::Tensor positions, torch::Tensor cache_loc, torch::Tensor inv_freq,
+             torch::Tensor k_scale, torch::Tensor v_scale, torch::Tensor q_out, torch::Tensor k_cache,
+             torch::Tensor v_cache, int64_t rope) {
+    int T = qkv.size(0);
+    qk_prep_kernel<<<T, 640, 0, at::cuda::getCurrentCUDAStream()>>>(
+        qkv.data_ptr<float>(), positions.data_ptr<int64_t>(), cache_loc.data_ptr<int64_t>(), inv_freq.data_ptr<float>(),
+        k_scale.data_ptr<float>(), v_scale.data_ptr<float>(), (__nv_fp8_e4m3*)q_out.data_ptr(),
+        (__nv_fp8_e4m3*)k_cache.data_ptr(), (__nv_fp8_e4m3*)v_cache.data_ptr(), (int)rope);
+}
+void norm_gate(torch::Tensor attn, torch::Tensor qkv, torch::Tensor out) {
+    int T = qkv.size(0);
+    int warps = T * 16;
+    norm_gate_kernel<<<(warps + 7) / 8, 256, 0, at::cuda::getCurrentCUDAStream()>>>(
+        (const __nv_bfloat16*)attn.data_ptr(), qkv.data_ptr<float>(), (__nv_bfloat16*)out.data_ptr(), T);
+}
+void boundary1(torch::Tensor a, torch::Tensor s, torch::Tensor alpha, torch::Tensor beta, torch::Tensor gain,
+               torch::Tensor s_out, torch::Tensor h_out) {
+    int T = a.size(0);
+    boundary1_kernel<<<T, 1024, 0, at::cuda::getCurrentCUDAStream()>>>(
+        a.data_ptr<float>(), s.data_ptr<float>(), alpha.data_ptr<float>(), beta.data_ptr<float>(), gain.data_ptr<float>(),
+        s_out.data_ptr<float>(), (__nv_bfloat16*)h_out.data_ptr());
+}
+void boundary2(torch::Tensor f, torch::Tensor s, torch::Tensor alpha, torch::Tensor beta, torch::Tensor gain_f,
+               torch::Tensor gain_n, torch::Tensor s_out, torch::Tensor h_out) {
+    int T = s.size(0);
+    boundary2_kernel<<<T, 1024, 0, at::cuda::getCurrentCUDAStream()>>>(
+        f.data_ptr<float>(), (int)f.size(1), s.data_ptr<float>(), alpha.data_ptr<float>(), beta.data_ptr<float>(),
+        gain_f.data_ptr<float>(), gain_n.data_ptr<float>(), s_out.data_ptr<float>(), (__nv_bfloat16*)h_out.data_ptr());
+}
+void prenorm_expert(torch::Tensor p, torch::Tensor gain, torch::Tensor out) {
+    int T = p.size(0);
+    prenorm_expert_kernel<<<T, 512, 0, at::cuda::getCurrentCUDAStream()>>>(
+        p.data_ptr<float>(), gain.data_ptr<float>(), (__nv_bfloat16*)out.data_ptr());
+}
+void routing(torch::Tensor logits, torch::Tensor bias, torch::Tensor ids, torch::Tensor wts) {
+    int T = logits.size(0);
+    routing_kernel<<<(T + 7) / 8, 256, 0, at::cuda::getCurrentCUDAStream()>>>(
+        logits.data_ptr<float>(), bias.data_ptr<float>(), ids.data_ptr<int>(), wts.data_ptr<float>(), T);
+}
+"""
+
+CPP_SRC = """
+void gemv(torch::Tensor wp, torch::Tensor x, torch::Tensor out0, torch::Tensor out1, int64_t N, int64_t N0, int64_t N1);
+void qk_prep(torch::Tensor qkv, torch::Tensor positions, torch::Tensor cache_loc, torch::Tensor inv_freq,
+             torch::Tensor k_scale, torch::Tensor v_scale, torch::Tensor q_out, torch::Tensor k_cache,
+             torch::Tensor v_cache, int64_t rope);
+void norm_gate(torch::Tensor attn, torch::Tensor qkv, torch::Tensor out);
+void boundary1(torch::Tensor a, torch::Tensor s, torch::Tensor alpha, torch::Tensor beta, torch::Tensor gain,
+               torch::Tensor s_out, torch::Tensor h_out);
+void boundary2(torch::Tensor f, torch::Tensor s, torch::Tensor alpha, torch::Tensor beta, torch::Tensor gain_f,
+               torch::Tensor gain_n, torch::Tensor s_out, torch::Tensor h_out);
+void prenorm_expert(torch::Tensor p, torch::Tensor gain, torch::Tensor out);
+void routing(torch::Tensor logits, torch::Tensor bias, torch::Tensor ids, torch::Tensor wts);
+"""
+
+_ext = None
+
+
+def _load():
+    global _ext
+    if _ext is None:
+        _ext = load_inline("muse_layer_v1", cpp_sources=CPP_SRC, cuda_sources=CUDA_SRC,
+                           functions=["gemv", "qk_prep", "norm_gate", "boundary1", "boundary2", "prenorm_expert", "routing"],
+                           extra_cuda_cflags=["-O3", "-arch=sm_90a"], verbose=False)
+    return _ext
+
+
+# --- SGLang's Marlin W4A16 experts (as baseline.py runs them); replaced in later versions ---
+BLOCK_SIZE_M_CANDIDATES = (8, 16, 32, 48, 64)
+
+
+def _marlin_bank(weights):
+    import types
+    from sglang.srt.layers.quantization.marlin_utils import marlin_make_workspace
+    from sglang.srt.layers.quantization.marlin_utils_fp4 import prepare_moe_nvfp4_layer_for_marlin
+    device = weights["w13"].device
+    layer = types.SimpleNamespace(
+        quant_config=types.SimpleNamespace(group_size=16),
+        moe_runner_config=types.SimpleNamespace(is_gated=True),
+        intermediate_size_per_partition=weights["w13"].shape[1] // 2,
+        params_dtype=torch.bfloat16,
+        w13_weight=weights["w13"].contiguous().clone(),
+        w2_weight=weights["w2"].contiguous().clone(),
+        w13_weight_scale=weights["w13_sf"].contiguous().clone(),
+        w2_weight_scale=weights["w2_sf"].contiguous().clone(),
+        w13_weight_scale_2=weights["w13_gs"].contiguous().clone(),
+        w2_weight_scale_2=weights["w2_gs"].contiguous().clone(),
+    )
+    prepare_moe_nvfp4_layer_for_marlin(layer)
+    expert_map = torch.full((N_EXPERTS,), -1, dtype=torch.int32, device=device)
+    expert_map[:LOCAL_EXPERTS] = torch.arange(LOCAL_EXPERTS, dtype=torch.int32, device=device)
+    return {
+        "w13": layer.w13_weight.data, "w13_s": layer.w13_weight_scale.data, "w13_gs": layer.w13_weight_scale_2.data,
+        "w2": layer.w2_weight.data, "w2_s": layer.w2_weight_scale.data, "w2_gs": layer.w2_weight_scale_2.data,
+        "expert_map": expert_map, "size_n": layer.intermediate_size_per_partition,
+        "workspace": marlin_make_workspace(device, max_blocks_per_sm=4),
+    }
+
+
+def _marlin_experts(x, topk_weights, topk_ids, bank, post_w):
+    from sgl_kernel.scalar_type import scalar_types
+    from sglang.kernels.ops.activation.activation import silu_and_mul
+    from sglang.kernels.ops.moe.moe_wna16_marlin import moe_wna16_marlin_gemm
+    from sglang.kernels.ops.muse_spark_v12.fused_post_expert_norm_weighted_sum_triton import (
+        fused_post_expert_norm_weighted_sum,
+    )
+    from sglang.srt.layers.moe.fused_moe_triton import moe_align_block_size
+    num_tokens, size_k = x.shape
+    size_n = bank["size_n"]
+    gemm1_n = 2 * size_n
+    local_ids = bank["expert_map"][topk_ids].contiguous()
+    topk_weights = topk_weights.to(torch.float32).contiguous()
+    for block_size_m in BLOCK_SIZE_M_CANDIDATES:
+        if num_tokens * TOP_K / LOCAL_EXPERTS / block_size_m < 0.9:
+            break
+    sorted_ids, block_experts, n_padded = moe_align_block_size(local_ids, block_size_m, N_EXPERTS)
+    cache2 = torch.empty((num_tokens * TOP_K, size_n), device=x.device, dtype=x.dtype)
+    cache13 = torch.empty((num_tokens * TOP_K * max(gemm1_n, size_k),), device=x.device, dtype=x.dtype)
+    cache1 = cache13[: num_tokens * TOP_K * gemm1_n].view(-1, gemm1_n)
+    cache3 = cache13[: num_tokens * TOP_K * size_k].view(-1, size_k)
+    common = dict(moe_block_size=block_size_m, mul_topk_weights=False, is_ep=True,
+                  b_q_type=scalar_types.float4_e2m1f, is_k_full=True, use_atomic_add=False,
+                  use_fp32_reduce=True, is_zp_float=False)
+    ws = bank["workspace"]
+    cache1 = moe_wna16_marlin_gemm(
+        x, cache1, bank["w13"], None, bank["w13_s"], bank["w13_gs"], None, None, None, ws,
+        sorted_ids, block_experts, n_padded, topk_weights, top_k=TOP_K,
+        size_m=num_tokens, size_n=gemm1_n, size_k=size_k, **common)
+    silu_and_mul(cache1.view(-1, gemm1_n), cache2, expert_ids=local_ids.view(-1), expert_step=1)
+    y = moe_wna16_marlin_gemm(
+        cache2, cache3, bank["w2"], None, bank["w2_s"], bank["w2_gs"], None, None, None, ws,
+        sorted_ids, block_experts, n_padded, topk_weights, top_k=1,
+        size_m=num_tokens * TOP_K, size_n=size_k, size_k=size_n, **common).view(num_tokens, TOP_K, size_k)
+    return fused_post_expert_norm_weighted_sum(
+        y, topk_weights, norm_weight=post_w, eps=1e-8, weight_first=True, slot_expert_ids=local_ids)
+
+
+def _pack(w):
+    """W [N, K] bf16 -> [N/16, K/16, 32 lanes, 8 bf16]: mma A fragments, K permuted in each 16-step."""
+    N, K = w.shape
+    t = w.view(N // 16, 16, K // 16, 16)
+    lane = torch.arange(32, device=w.device)
+    r = lane // 4
+    q4 = (lane % 4) * 4
+    rows = torch.stack([r, r, r + 8, r + 8, r, r, r + 8, r + 8], 1)
+    cols = torch.stack([q4, q4 + 1, q4, q4 + 1, q4 + 2, q4 + 3, q4 + 2, q4 + 3], 1)
+    out = t[:, rows, :, cols]
+    return out.permute(2, 3, 0, 1).contiguous()
+
+
+def _residual_coefficients(gate):
+    w = gate.float() / 0.3
+    beta = torch.sigmoid(w)
+    alpha = torch.sqrt(torch.clamp(torch.sigmoid(-w) * (1.0 + beta), min=1e-3))
+    return alpha.contiguous(), beta.contiguous()
+
+
+def prepare(weights):
+    ext = _load()
+    dev = weights["qkv_gate"].device
+    router = weights["router"].float()
+    hi = router.to(torch.bfloat16)
+    lo = (router - hi.float()).to(torch.bfloat16)
+    st = {
+        "qkv_p": _pack(weights["qkv_gate"].contiguous()),
+        "o_p": _pack(weights["o"].contiguous()),
+        "pr_p": _pack(torch.cat([weights["pooler"], hi, lo], 0).contiguous()),
+        "unpooler_p": _pack(weights["unpooler"].contiguous()),
+        "qkv": weights["qkv_gate"].contiguous(),
+        "o": weights["o"].contiguous(),
+        "pooler": weights["pooler"].contiguous(),
+        "unpooler": weights["unpooler"].contiguous(),
+        "router_hi": hi.contiguous(),
+        "router_lo": lo.contiguous(),
+        "router_bias": weights["router_bias"].float().contiguous(),
+        "inv_freq": (1.0 / (500000.0 ** (torch.arange(0, 64, 2, device=dev).float() / 64))).contiguous(),
+        "g_preffn": (1.0 + weights["pre_ffn_norm"].float()).contiguous(),
+        "g_preexp": (1.0 + weights["pre_expert_norm"].float()).contiguous(),
+        "g_postffn": (1.0 + weights["post_ffn_norm"].float()).contiguous(),
+        "g_next": (1.0 + weights["next_pre_attn_norm"].float()).contiguous(),
+    }
+    st["a1"], st["b1"] = _residual_coefficients(weights["attn_residual_gate"])
+    st["a2"], st["b2"] = _residual_coefficients(weights["ffn_residual_gate"])
+    st["marlin"] = _marlin_bank(weights)
+    # MuseSpark1xFp4Experts binds the post-expert norm's effective (1 + w) weight, in BF16.
+    st["post_w"] = (1.0 + weights["post_expert_norm"].float()).to(torch.bfloat16).contiguous()
+    torch.cuda.synchronize()
+    return st
+
+
+def _dense(ext, st, name, x, out, N, N0=None, N1=1):
+    """out (zeroed fp32 [T, N0]) += x @ W^T."""
+    T = x.shape[0]
+    if T <= GEMV_MAX_T:
+        ext.gemv(st[name + "_p"], x, out, out, N, N if N0 is None else N0, N1)
+    else:
+        out.copy_(torch.mm(x, st[name][:out.shape[1]].t(), out_dtype=torch.float32))
+
+
+def kernel_fn(data, st):
+    from sgl_kernel.flash_attn import flash_attn_with_kvcache
+    ext = _load()
+    cfg = data["config"]
+    B, L, T = cfg["batch"], cfg["q_len"], cfg["tokens"]
+    dev = data["stream"].device
+    nf = 1024 if T <= 8 else HIDDEN
+    # one workspace, zeroed once: qkv | a | pooler | logits | f
+    sizes = [T * QKV_N, T * HIDDEN, T * D_EXPERT, T * N_EXPERTS, T * nf]
+    ws = torch.zeros(sum(sizes), device=dev, dtype=torch.float32)
+    qkv, a, p, logits, f = (t.view(T, -1) for t in torch.split(ws, sizes))
+
+    _dense(ext, st, "qkv", data["attn_input"], qkv, QKV_N)
+    q8 = torch.empty((T, 16, 64), device=dev, dtype=torch.float8_e4m3fn)
+    ext.qk_prep(qkv, data["positions"], data["cache_loc"], st["inv_freq"], data["k_scale"], data["v_scale"],
+                q8, data["k_cache"], data["v_cache"], 1 if cfg["rope_theta"] else 0)
+    window = cfg["window"]
+    descale = {}
+    if cfg["kv_scale"] != 1.0:
+        descale = dict(k_descale=data["k_scale"].reshape(1, 1).expand(B, 2),
+                       v_descale=data["v_scale"].reshape(1, 1).expand(B, 2))
+    out = flash_attn_with_kvcache(
+        q=q8, k_cache=data["k_cache"], v_cache=data["v_cache"], page_table=data["page_table"],
+        cache_seqlens=data["cache_seqlens"], cu_seqlens_q=data["cu_seqlens_q"], max_seqlen_q=L,
+        softmax_scale=cfg["sm_scale"] * cfg["qk_scale_factor"], causal=True,
+        window_size=(window - 1, 0) if window else (-1, -1), scheduler_metadata=data["scheduler_metadata"], **descale)
+    if isinstance(out, tuple):
+        out = out[0]
+    og = torch.empty((T, 1024), device=dev, dtype=torch.bfloat16)
+    ext.norm_gate(out.reshape(T, 16, 64), qkv, og)
+    _dense(ext, st, "o", og, a, HIDDEN)
+
+    s1 = torch.empty((T, HIDDEN), device=dev, dtype=torch.float32)
+    h = torch.empty((T, HIDDEN), device=dev, dtype=torch.bfloat16)
+    ext.boundary1(a, data["stream"], st["a1"], st["b1"], st["g_preffn"], s1, h)
+    if T <= GEMV_MAX_T:
+        ext.gemv(st["pr_p"], h, p, logits, D_EXPERT + 2 * N_EXPERTS, D_EXPERT, N_EXPERTS)
+    else:
+        p.copy_(torch.mm(h, st["pooler"].t(), out_dtype=torch.float32))
+        logits.copy_(torch.mm(h, st["router_hi"].t(), out_dtype=torch.float32))
+        logits.add_(torch.mm(h, st["router_lo"].t(), out_dtype=torch.float32))
+    ids = torch.empty((T, TOP_K), device=dev, dtype=torch.int32)
+    wts = torch.empty((T, TOP_K), device=dev, dtype=torch.float32)
+    ext.routing(logits, st["router_bias"], ids, wts)
+    pn = torch.empty((T, D_EXPERT), device=dev, dtype=torch.bfloat16)
+    ext.prenorm_expert(p, st["g_preexp"], pn)
+    local_ids = (ids - data["local_start"]) % N_EXPERTS
+    moe = _marlin_experts(pn, wts, local_ids, st["marlin"], st["post_w"])
+    _dense(ext, st, "unpooler", moe, f, nf)
+    s2 = torch.empty((T, HIDDEN), device=dev, dtype=torch.float32)
+    hid = torch.empty((T, HIDDEN), device=dev, dtype=torch.bfloat16)
+    ext.boundary2(f, s1, st["a2"], st["b2"], st["g_postffn"], st["g_next"], s2, hid)
+    return hid, s2, ids
