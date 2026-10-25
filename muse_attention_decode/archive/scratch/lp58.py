@@ -1,0 +1,22 @@
+import sys, json, importlib.util, torch
+sys.path.insert(0, "/work/muse_attention_decode")
+spec = importlib.util.spec_from_file_location("reference", "/work/muse_attention_decode/reference.py")
+ref = importlib.util.module_from_spec(spec); sys.modules["reference"] = ref; spec.loader.exec_module(ref)
+spec = importlib.util.spec_from_file_location("impl", sys.argv[1])
+impl = importlib.util.module_from_spec(spec); spec.loader.exec_module(impl)
+case = json.load(open("/work/muse_attention_decode/cases.json"))["benchmarks"][int(sys.argv[2])]
+data = ref.generate_input(**case, device="cuda")
+if len(sys.argv) > 3:
+    pt = data["page_table"]; data["page_table"] = torch.where(pt >= 0, pt % int(sys.argv[3]), pt)
+flush = torch.ones(64 << 20, dtype=torch.float32, device="cuda")
+for _ in range(3):
+    impl.DBG.zero_()
+    if len(sys.argv) <= 3: flush.sum()
+    torch.cuda.synchronize(); impl.kernel_fn(data); torch.cuda.synchronize()
+d = impl.DBG.view(-1, 3, 12).double().cpu()
+for role, names in ((0, ["cp_wait", "named_bar", "empty wait", "transpose", "arrive+issue"]), (1, ["pre/rescale", "PV issue", "QK issue(+full wait)", "softmax", "wg_wait", "arrive+rescale"])):
+    x = d[:, role, :] if role == 0 else torch.cat([d[:, 1, :], d[:, 2, :]])
+    x = x[x[:, 11] > 0]
+    n = x[:, 11].sum()
+    print(f"{'producer' if role == 0 else 'consumer'}: steps/CTA {x[:,11].mean():.0f}  total {x[:, :9].sum() / n:.0f} cyc/step")
+    for i, nm in enumerate(names): print(f"   {nm:22s} {x[:, i].sum() / n:7.0f}")

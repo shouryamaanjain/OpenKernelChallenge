@@ -1,0 +1,17 @@
+import sys, json, importlib.util, torch
+sys.path.insert(0, "/work/muse_attention_decode")
+spec = importlib.util.spec_from_file_location("reference", "/work/muse_attention_decode/reference.py")
+ref = importlib.util.module_from_spec(spec); sys.modules["reference"] = ref; spec.loader.exec_module(ref)
+spec = importlib.util.spec_from_file_location("impl", sys.argv[1])
+impl = importlib.util.module_from_spec(spec); spec.loader.exec_module(impl)
+case = json.load(open("/work/muse_attention_decode/cases.json"))["tests"][12]
+impl.SPLIT = (1, 1)
+data = ref.generate_input(**case, seed=9012, device="cuda")
+out = impl.kernel_fn(data); torch.cuda.synchronize()
+S = impl.DBG[4096:4096 + 128 * 32].view(torch.float32).view(128, 32)
+print("S nan per thread (first 32 thr):", torch.isnan(S).sum(1)[:32].tolist())
+print("S sample thread 0:", S[0, :8].tolist())
+kt = impl.DBG[8192:8192 + 1024].view(torch.uint8).view(64, 64)
+kf = kt.view(torch.float8_e4m3fn).float()
+print("K stage1 head0 nan rows:", torch.isnan(kf).any(1).nonzero().flatten().tolist()[:20])
+print("K row0 bytes:", kt[0, :16].tolist())
