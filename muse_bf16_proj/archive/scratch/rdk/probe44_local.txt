@@ -1,0 +1,51 @@
+TL GPU NVIDIA H100 80GB HBM3 compiled 77s
+TL failed name 'perm_lane_elem' is not defined
+submission prepare: 77.0s
+test PASS {'m': 1, 'layer': 'qkv_gate'}: relative L2 error 8.785e-05 (worst row 8.785e-05)
+test PASS {'m': 7, 'layer': 'pooler'}: relative L2 error 1.098e-04 (worst row 1.383e-04); 2 probe rows exact to 0.0e+00
+test PASS {'m': 33, 'layer': 'o'}: relative L2 error 3.846e-05 (worst row 1.662e-04); 5 probe rows exact to 0.0e+00
+test PASS {'m': 130, 'layer': 'unpooler'}: relative L2 error 1.420e-04 (worst row 2.963e-04); 17 probe rows exact to 0.0e+00
+test PASS {'m': 5, 'layer': 'unpooler'}: relative L2 error 2.759e-05 (worst row 6.045e-05)
+test PASS {'m': 8, 'layer': 'router'}: relative L2 error 2.683e-06 (worst row 2.901e-06); 2 probe rows exact to 2.5e-06
+test PASS {'m': 9, 'layer': 'router', 'dist': 'outliers'}: relative L2 error 2.950e-06 (worst row 3.288e-06); 5 probe rows exact to 3.0e-06
+test PASS {'m': 512, 'layer': 'qkv_gate', 'dist': 'outliers'}: relative L2 error 2.221e-04 (worst row 5.532e-04); 86 probe rows exact to 0.0e+00
+test PASS {'m': 1000, 'layer': 'unpooler', 'dist': 'outliers'}: relative L2 error 1.576e-04 (worst row 3.774e-04); 135 probe rows exact to 0.0e+00
+(waited 1345s for the GPU lock)
+graph fixed cost 4.80 us (subtracted)
+  decode 1 | m=1 layer=qkv_gate                                                     | sglang      15.0 us | sub      15.7 us |  0.958x
+  decode 1 | m=1 layer=o                                                            | sglang       6.6 us | sub       5.8 us |  1.129x
+  decode 1 | m=1 layer=pooler                                                       | sglang      25.6 us | sub      25.8 us |  0.992x
+  decode 1 | m=1 layer=unpooler                                                     | sglang       5.7 us | sub       6.5 us |  0.882x
+  decode 1 | m=1 layer=router                                                       | sglang       9.8 us | sub      14.7 us |  0.666x
+ decode 16 | m=16 layer=qkv_gate                                                    | sglang      16.0 us | sub      16.5 us |  0.965x
+ decode 16 | m=16 layer=o                                                           | sglang       5.6 us | sub       5.9 us |  0.947x
+ decode 16 | m=16 layer=pooler                                                      | sglang      24.8 us | sub      25.5 us |  0.972x
+ decode 16 | m=16 layer=unpooler                                                    | sglang      22.9 us | sub      22.3 us |  1.026x
+ decode 16 | m=16 layer=router                                                      | sglang      14.3 us | sub      16.0 us |  0.890x
+ decode 32 | m=32 layer=qkv_gate                                                    | sglang      16.3 us | sub      16.8 us |  0.971x
+ decode 32 | m=32 layer=o                                                           | sglang       5.8 us | sub       6.2 us |  0.940x
+ decode 32 | m=32 layer=pooler                                                      | sglang      26.1 us | sub      26.0 us |  1.005x
+ decode 32 | m=32 layer=unpooler                                                    | sglang      22.6 us | sub      23.5 us |  0.960x
+ decode 32 | m=32 layer=router                                                      | sglang      15.9 us | sub      17.0 us |  0.937x
+  verify 1 | m=8 layer=qkv_gate                                                     | sglang      15.3 us | sub      15.8 us |  0.968x
+  verify 1 | m=8 layer=o                                                            | sglang       6.5 us | sub       6.0 us |  1.095x
+  verify 1 | m=8 layer=pooler                                                       | sglang      25.4 us | sub      25.0 us |  1.018x
+  verify 1 | m=8 layer=unpooler                                                     | sglang       6.7 us | sub       7.5 us |  0.894x
+  verify 1 | m=8 layer=router                                                       | sglang      24.9 us | sub      15.4 us |  1.616x
+ verify 16 | m=128 layer=qkv_gate                                                   | sglang      17.7 us | sub      18.5 us |  0.959x
+ verify 16 | m=128 layer=o                                                          | sglang       7.7 us | sub       7.8 us |  0.980x
+ verify 16 | m=128 layer=pooler                                                     | sglang      25.0 us | sub      25.2 us |  0.990x
+ verify 16 | m=128 layer=unpooler                                                   | sglang      24.4 us | sub      24.0 us |  1.013x
+ verify 16 | m=128 layer=router                                                     | sglang      15.7 us | sub      17.4 us |  0.900x
+ verify 32 | m=256 layer=qkv_gate                                                   | sglang      18.2 us | sub      19.3 us |  0.942x
+ verify 32 | m=256 layer=o                                                          | sglang       8.0 us | sub       8.2 us |  0.976x
+ verify 32 | m=256 layer=pooler                                                     | sglang      32.0 us | sub      32.0 us |  1.000x
+ verify 32 | m=256 layer=unpooler                                                   | sglang      25.2 us | sub      25.0 us |  1.011x
+ verify 32 | m=256 layer=router                                                     | sglang      16.7 us | sub      17.8 us |  0.935x
+load     decode 1: sglang     3886.7 us  sub     4245.1 us  speedup  0.916x
+load    decode 16: sglang     5182.2 us  sub     5354.6 us  speedup  0.968x
+load    decode 32: sglang     5374.7 us  sub     5544.5 us  speedup  0.969x
+load     verify 1: sglang     4890.6 us  sub     4318.0 us  speedup  1.133x
+load    verify 16: sglang     5606.8 us  sub     5768.5 us  speedup  0.972x
+load    verify 32: sglang     6206.0 us  sub     6340.8 us  speedup  0.979x
+GEOMEAN SPEEDUP 0.9872x over 6 loads

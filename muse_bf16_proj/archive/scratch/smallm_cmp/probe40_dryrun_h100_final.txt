@@ -1,0 +1,88 @@
+P40 GPU NVIDIA H100 80GB HBM3 sms=132 build 0s (15 theirs + 53 rd instances)
+P40 anchors built 0s
+P40 o m=8 fixed=4.64 11x61 t=1-1461s
+P40 o 8 T_o8_wr4                  4.70 [4.26-4.96] r49 o1
+P40 o 8 T_o8                      4.80 [4.54-5.12] r48 o5
+P40 o 8 T_o8_opt7                 4.99 [4.10-5.12] r48 o5
+P40 o 8 rd_s2w8_occ               5.02 [4.61-5.54] r62/0 c4
+P40 o 8 rd_s2w8_occ_noop_late     5.09 [4.61-5.22] r63/0 c4
+P40 o 8 rd_wr2_s2w8_noop          5.12 [4.70-5.50] r61/0 c2
+P40 o 8 rd_s2w8_occ_noop_xj2      5.18 [5.06-5.63] r62/0 c4
+P40 o 8 T_o8_dup                  5.18 [4.77-5.31] r48 o5
+P40 o 8 rd_s2w8_occ_noop          5.38 [4.90-5.47] r63/0 c4
+P40 o 8 rd_s1w4_occ               5.50 [4.48-5.57] r63/0 c8
+P40 o 8 rd_wr4_s2w8_noop          5.63 [5.25-5.66] r61/0 c1
+P40 o 8 rd_s1w16_occ_noop         5.63 [4.96-5.66] r55/0 c2
+P40 o 8 T_o8_opt4                 5.63 [5.50-5.95] r62 o4
+P40 o 8 T_o8_opt2                 5.89 [5.47-5.98] r50 o4
+P40 o 8 cublas                    7.01 [6.53-7.10] 
+P40 budget exhausted
+P40 done 1461s
+submission prepare: 1460.6s
+test PASS {'m': 1, 'layer': 'qkv_gate'}: relative L2 error 8.785e-05 (worst row 8.785e-05)
+test PASS {'m': 7, 'layer': 'pooler'}: relative L2 error 1.098e-04 (worst row 1.383e-04); 2 probe rows exact to 0.0e+00
+test PASS {'m': 33, 'layer': 'o'}: relative L2 error 3.846e-05 (worst row 1.662e-04); 5 probe rows exact to 0.0e+00
+test PASS {'m': 130, 'layer': 'unpooler'}: relative L2 error 1.420e-04 (worst row 2.963e-04); 17 probe rows exact to 0.0e+00
+test PASS {'m': 5, 'layer': 'unpooler'}: relative L2 error 2.759e-05 (worst row 6.045e-05)
+test PASS {'m': 8, 'layer': 'router'}: relative L2 error 2.683e-06 (worst row 2.901e-06); 2 probe rows exact to 2.5e-06
+test PASS {'m': 9, 'layer': 'router', 'dist': 'outliers'}: relative L2 error 2.950e-06 (worst row 3.288e-06); 5 probe rows exact to 3.0e-06
+test PASS {'m': 512, 'layer': 'qkv_gate', 'dist': 'outliers'}: relative L2 error 2.221e-04 (worst row 5.532e-04); 86 probe rows exact to 0.0e+00
+test PASS {'m': 1000, 'layer': 'unpooler', 'dist': 'outliers'}: relative L2 error 1.576e-04 (worst row 3.774e-04); 135 probe rows exact to 0.0e+00
+graph fixed cost 4.90 us (subtracted)
+  decode 1 | m=1 layer=qkv_gate                                                     | sglang      14.5 us | sub      15.1 us |  0.965x
+  decode 1 | m=1 layer=o                                                            | sglang       5.7 us | sub       6.1 us |  0.933x
+  decode 1 | m=1 layer=pooler                                                       | sglang      24.8 us | sub      25.3 us |  0.980x
+  decode 1 | m=1 layer=unpooler                                                     | sglang       5.3 us | sub       5.7 us |  0.921x
+  decode 1 | m=1 layer=router                                                       | sglang       9.5 us | sub      15.5 us |  0.614x
+ decode 16 | m=16 layer=qkv_gate                                                    | sglang      16.1 us | sub      15.3 us |  1.052x
+ decode 16 | m=16 layer=o                                                           | sglang       5.8 us | sub       6.2 us |  0.928x
+ decode 16 | m=16 layer=pooler                                                      | sglang      24.9 us | sub      25.3 us |  0.983x
+ decode 16 | m=16 layer=unpooler                                                    | sglang      23.1 us | sub      22.8 us |  1.013x
+ decode 16 | m=16 layer=router                                                      | sglang      15.3 us | sub      15.4 us |  0.994x
+ decode 32 | m=32 layer=qkv_gate                                                    | sglang      15.4 us | sub      16.7 us |  0.925x
+ decode 32 | m=32 layer=o                                                           | sglang       6.5 us | sub       6.5 us |  1.000x
+ decode 32 | m=32 layer=pooler                                                      | sglang      25.0 us | sub      26.6 us |  0.937x
+ decode 32 | m=32 layer=unpooler                                                    | sglang      22.5 us | sub      23.8 us |  0.945x
+ decode 32 | m=32 layer=router                                                      | sglang      15.0 us | sub      16.2 us |  0.926x
+  verify 1 | m=8 layer=qkv_gate                                                     | sglang      16.0 us | sub      15.8 us |  1.014x
+  verify 1 | m=8 layer=o                                                            | sglang       5.7 us | sub       6.0 us |  0.955x
+  verify 1 | m=8 layer=pooler                                                       | sglang      25.9 us | sub      25.4 us |  1.021x
+  verify 1 | m=8 layer=unpooler                                                     | sglang       6.2 us | sub       6.2 us |  1.000x
+  verify 1 | m=8 layer=router                                                       | sglang      25.2 us | sub      16.2 us |  1.555x
+ verify 16 | m=128 layer=qkv_gate                                                   | sglang      18.0 us | sub      18.2 us |  0.986x
+ verify 16 | m=128 layer=o                                                          | sglang       7.5 us | sub       7.6 us |  0.992x
+ verify 16 | m=128 layer=pooler                                                     | sglang      24.2 us | sub      23.7 us |  1.022x
+ verify 16 | m=128 layer=unpooler                                                   | sglang      24.2 us | sub      24.1 us |  1.001x
+Traceback (most recent call last):
+  File "/work/harness/run.py", line 244, in <module>
+    main()
+  File "/work/harness/run.py", line 180, in main
+    bench(args, ref, cases, weights, impls, ok_all)
+  File "/work/harness/run.py", line 204, in bench
+    times = time_pair(graphs, args.reps, fixed)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/harness/run.py", line 113, in time_pair
+    torch.cuda.synchronize()
+  File "/opt/sglang/lib/python3.12/site-packages/torch/cuda/__init__.py", line 1281, in synchronize
+    return torch._C._cuda_synchronize()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.AcceleratorError: CUDA error: an illegal memory access was encountered
+Search for `cudaErrorIllegalAddress' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1
+The CUDA driver logged these messages, which may provide useful details:
+Returning 700 (CUDA_ERROR_ILLEGAL_ADDRESS) from cuCtxSynchronize_v2
+
+
+[W1026 09:15:27.260760063 CUDAEvent.h:57] Warning: CUDA warning: an illegal memory access was encountered (function ~CUDAEvent)
+[W1026 09:15:27.260791864 CUDAEvent.h:57] Warning: CUDA warning: an illegal memory access was encountered (function ~CUDAEvent)
+[W1026 09:15:27.260797234 CUDAEvent.h:57] Warning: CUDA warning: an illegal memory access was encountered (function ~CUDAEvent)
+[W1026 09:15:27.260801564 CUDAEvent.h:57] Warning: CUDA warning: an illegal memory access was encountered (function ~CUDAEvent)
+[W1026 09:15:27.260806234 CUDAEvent.h:57] Warning: CUDA warning: an illegal memory access was encountered (function ~CUDAEvent)
+[W1026 09:15:27.260810424 CUDAEvent.h:57] Warning: CUDA warning: an illegal memory access was encountered (function ~CUDAEvent)
+[W1026 09:15:27.260814764 CUDAEvent.h:57] Warning: CUDA warning: an illegal memory access was encountered (function ~CUDAEvent)
+[W1026 09:15:27.260818974 CUDAEvent.h:57] Warning: CUDA warning: an illegal memory access was encountered (function ~CUDAEvent)
+[W1026 09:15:27.260823865 CUDAEvent.h:57] Warning: CUDA warning: an illegal memory access was encountered (function ~CUDAEvent)
+[W1026 09:15:27.260827774 CUDAEvent.h:57] Warning: CUDA warning: an illegal memory access was encountered (function ~CUDAEvent)
+[W1026 09:15:27.260832214 CUDAEvent.h:57] Warning: CUDA warning: an illegal memory access was encountered (function ~CUDAEvent)
+[W1026 09:15:27.260836335 CUDAEvent.h:57] Warning: CUDA warning: an illegal memory access was encountered (function ~CUDAEvent)

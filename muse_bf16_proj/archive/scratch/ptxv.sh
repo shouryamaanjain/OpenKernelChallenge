@@ -1,0 +1,4 @@
+#!/bin/bash
+# usage: scratch/ptxv.sh file.cu [extra nvcc flags] -> ptxas -v summary + warnings (container okc)
+f=$1; shift
+docker exec okc bash -lc "cd /tmp && /usr/local/cuda/bin/nvcc -DD9_LAYOUT $* -DTORCH_EXTENSION_NAME=x -DTORCH_API_INCLUDE_EXTENSION_H -isystem /opt/sglang/lib/python3.12/site-packages/torch/include -isystem /opt/sglang/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -isystem /usr/local/cuda/include -isystem /usr/include/python3.12 -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options -fPIC -O3 -gencode=arch=compute_90a,code=sm_90a -std=c++20 -Xptxas -v -c /work/muse_bf16_proj/$f -o /tmp/ptxv.o 2>&1" | grep -E "error|warn|Compiling entry|registers|spill" | sed -E 's/ptxas info\s*://g' | cut -c1-260
