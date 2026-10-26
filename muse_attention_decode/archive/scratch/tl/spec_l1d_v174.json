@@ -1,0 +1,92 @@
+[
+[
+"0",
+"threadIdx.x == 0",
+"  const size_t tok0 = (size_t)b * L;\n",
+"after"
+],
+[
+"1",
+"threadIdx.x == 0",
+"  cp_wait<1>();\n  __syncthreads();\n",
+"after"
+],
+[
+"2",
+"threadIdx.x == 0",
+"  // the first tiles' gathers fly while the query/key/value rows are prepared\n",
+"before"
+],
+[
+"10",
+"threadIdx.x == 0",
+"  for (int tl = 0; tl < STAGES - 1; tl++) { issue_gather(tl, false); cp_commit(); }\n",
+"after"
+],
+[
+"16",
+"threadIdx.x == 0",
+"  for (int k = tid; k < nmine * 32; k += NTHR) {   // gates",
+"before"
+],
+[
+"3",
+"threadIdx.x == 0",
+"  Acc1 a1;\n",
+"before"
+],
+[
+"13",
+"threadIdx.x == 0",
+"  if (L == 1 && p.window != 0 && STAGES >= 3 && ntiles <= 2) {\n    cp_wait<0>();\n    __syncthreads();\n",
+"after"
+],
+[
+"17",
+"threadIdx.x == 0",
+"      tile_l1<4>(tiles + (tl % STAGES) * TILE * 256, pos0, p0, p1, need_mask, qb, a1, cs, h, 0, g, t);\n",
+"after"
+],
+[
+"18",
+"threadIdx.x == 96",
+"      tile_l1<4>(tiles + (tl % STAGES) * TILE * 256, pos0, p0, p1, need_mask, qb, a1, cs, h, 0, g, t);\n",
+"after"
+],
+[
+"4",
+"threadIdx.x == 0",
+"  // ---- 4. push this warp's partial rows to the CTAs that merge them\n",
+"before"
+],
+[
+"5",
+"threadIdx.x == 0",
+"  const uint32_t rx_base = smem_u32(RX), bar_base = smem_u32(rxbar);\n",
+"after"
+],
+[
+"19",
+"threadIdx.x == 0",
+"      if (g == 0) st_async_v2(dst + 32 * 4, a1.m[c], l, bar);\n    }\n",
+"after"
+],
+[
+"6",
+"threadIdx.x == 0",
+"  mbar_wait(smem_u32(rxbar), 0);\n  {\n    const int d4 = lane & 15, k2 = lane >> 4;\n",
+"after"
+],
+[
+"21",
+"threadIdx.x == 0",
+"      ls += __shfl_xor_sync(0xffffffffu, ls, 16);\n",
+"after"
+],
+[
+"7",
+"threadIdx.x == 0",
+"  if (p.K == 1) return;\n  __syncthreads();\n  if (tid == 0) s_flag[0] = arrive_last(",
+"before"
+]
+]

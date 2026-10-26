@@ -1,0 +1,110 @@
+[
+[
+"0",
+"threadIdx.x == 0",
+"  const uint32_t vlfree0 = smem_u32(vlfree_bar);\n",
+"after"
+],
+[
+"1",
+"threadIdx.x == 0",
+"asm volatile(\"bar.sync 4, 128;\\n\" ::: \"memory\");   // every producer thread's page-table entries landed",
+"after"
+],
+[
+"2",
+"threadIdx.x == 0",
+"for (int tl = 0; tl < H_PD; tl++) { issue_gather(tl, false); cp_commit(); }",
+"after"
+],
+[
+"3",
+"threadIdx.x == 128",
+"named_bar(2, NTG - 128);   // the prologue rows landed",
+"after"
+],
+[
+"4",
+"threadIdx.x == 256",
+"  const int safe_lo = p.window ? (s + L - p.window) : -2147483647;",
+"before"
+],
+[
+"5 + wg - 2",
+"(threadIdx.x & 127) == 0",
+"    issue_qk(cw);\n    wg_commit();\n    wg_wait0();\n",
+"after"
+],
+[
+"7 + wg - 2",
+"(threadIdx.x & 127) == 0",
+"    // ---- 4c. consumer 1 hands its partial to consumer 0",
+"before"
+],
+[
+"9",
+"threadIdx.x == 0",
+"  mbar_wait(rxbar, 0);\n  if (C > 4) {",
+"after"
+],
+[
+"10",
+"threadIdx.x == 0",
+"  if (p.K == 1) return;\n  __syncthreads();\n  if (tid == 0) s_flag[0] = arrive_last(p.counter + (b * p.Hkv + hkv) * C + rank, p.K);",
+"before"
+],
+[
+"11",
+"threadIdx.x == 0",
+"  if (s_flag[0] == 0) return;\n",
+"after"
+],
+[
+"12",
+"threadIdx.x == 0",
+"      finalize_row8s(p, lt, o, vs, gv, tok0 + (row >> 3), hkv * 8 + (row & 7), d8, act);\n",
+"after"
+],
+[
+"13",
+"threadIdx.x == 0",
+"      issue_idx(it + 2 * H_PD);\n      cp_commit();\n    }\n    cp_wait<0>();",
+"after"
+],
+[
+"14",
+"threadIdx.x == 128",
+"  } else {\n    // ---- 3c. consumers: warpgroup cw takes tiles cw, cw + 2",
+"before"
+],
+[
+"15 + wg - 2",
+"(threadIdx.x & 127) == 0 && it == cw",
+"      if (wtid == 0) mbar_arrive(empty0 + 8 * (it % H_ST));\n    }\n",
+"before"
+],
+[
+"17 + wg - 2",
+"(threadIdx.x & 127) == 0 && it == cw + 8",
+"      if (wtid == 0) mbar_arrive(empty0 + 8 * (it % H_ST));\n    }\n",
+"before"
+],
+[
+"19",
+"threadIdx.x == 256",
+"  if (wg == 0 || wg == 1 || wg == 3) cluster_wait();",
+"before"
+],
+[
+"20",
+"threadIdx.x == 0 && it + H_PD == 8",
+"      issue_gather(it + H_PD, true);\n      issue_idx(it + 2 * H_PD);",
+"before"
+],
+[
+"21",
+"threadIdx.x == 0 && it + H_PD == ntiles - 1",
+"      issue_gather(it + H_PD, true);\n      issue_idx(it + 2 * H_PD);",
+"before"
+]
+]

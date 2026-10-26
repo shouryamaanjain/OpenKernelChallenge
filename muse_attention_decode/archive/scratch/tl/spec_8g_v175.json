@@ -1,0 +1,80 @@
+[
+[
+"0",
+"threadIdx.x == 0",
+"  const uint32_t vlfree0 = smem_u32(vlfree_bar);\n",
+"after"
+],
+[
+"2",
+"threadIdx.x == 0",
+"for (int tl = 0; tl < H_PD; tl++) { issue_gather(tl, false); cp_commit(); }",
+"after"
+],
+[
+"4",
+"threadIdx.x == 256",
+"  const int safe_lo = p.window ? (s + L - p.window) : -2147483647;",
+"before"
+],
+[
+"5 + wg - 2",
+"(threadIdx.x & 127) == 0",
+"    issue_qk(cw, sha);\n    issue_qk(cw + 2, shb);\n    wg_commit();\n    wg_wait0();\n",
+"after"
+],
+[
+"7 + wg - 2",
+"(threadIdx.x & 127) == 0",
+"      softmax(cw, sha, pa, alpha0);\n    }\n",
+"after"
+],
+[
+"9 + wg - 2",
+"(threadIdx.x & 127) == 0 && it == cw",
+"      issue_pv(it, pcur);\n      issue_qk(it + 4, sfree);\n      wg_commit();\n",
+"after"
+],
+[
+"11 + wg - 2",
+"(threadIdx.x & 127) == 0 && it == cw",
+"      float alpha[2];\n      softmax(it + 2, snext, pnext, alpha);\n",
+"after"
+],
+[
+"13 + wg - 2",
+"(threadIdx.x & 127) == 0 && it == cw",
+"      wg_wait0();\n      fence_f(o);\n      fence_u16(sfree);\n",
+"after"
+],
+[
+"15 + wg - 2",
+"(threadIdx.x & 127) == 0",
+"    float m[2] = {R[0] * 0.125f, R[1] * 0.125f};",
+"before"
+],
+[
+"17",
+"threadIdx.x == 128",
+"      if (lane == 0) { mbar_arrive(vtfull0 + 8 * (it % H_NVT)); mbar_arrive(vlfree0 + 8 * (it % H_NVL)); }\n",
+"after"
+],
+[
+"18",
+"threadIdx.x == 0",
+"    cp_wait<0>();\n  } else if (wg == 1) {",
+"before"
+],
+[
+"19",
+"threadIdx.x == 256",
+"  if (wg == 0 || wg == 1 || wg == 3) cluster_wait();",
+"before"
+],
+[
+"20",
+"threadIdx.x == 0",
+"  mbar_wait(rxbar, 0);\n  if (C > 4) {",
+"after"
+]
+]

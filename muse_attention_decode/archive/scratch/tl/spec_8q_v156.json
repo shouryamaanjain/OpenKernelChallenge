@@ -1,0 +1,98 @@
+[
+[
+"0",
+"threadIdx.x == 0",
+"  const uint32_t idxb0 = smem_u32(idx_bar);\n",
+"after"
+],
+[
+"1",
+"threadIdx.x == 512",
+"      if (tl < ntiles && fast_tile(tl)) cp_async_arrive(full0 + 8 * (tl % QS));\n    }\n",
+"after"
+],
+[
+"2",
+"threadIdx.x == 0",
+"  const int safe_lo = p.window ? (s + L - p.window) : -2147483647;",
+"before"
+],
+[
+"3 + (threadIdx.x >> 7)",
+"(threadIdx.x & 127) == 0",
+"    issue_qk(par);\n    wg_commit();\n    wg_wait0();\n",
+"after"
+],
+[
+"7 + (threadIdx.x >> 7)",
+"(threadIdx.x & 127) == 0",
+"    // ---- 4c. push partial rows",
+"before"
+],
+[
+"11",
+"threadIdx.x == 512",
+"    named_bar(14, NTQ);   // re-grow only after every consumer grew its registers (else a deadlock)",
+"before"
+],
+[
+"12",
+"threadIdx.x == 0",
+"  // ---- 5. merge this CTA's rows; K > 1: then across the request's clusters\n  mbar_wait(rxbar, 0);",
+"after"
+],
+[
+"13",
+"threadIdx.x == 0",
+"  if (p.K == 1) return;\n  __syncthreads();\n  if (tid == 0) s_flag[0] = arrive_last(p.counter + (b * p.ngrp + grp) * C + rank, p.K);",
+"before"
+],
+[
+"14",
+"threadIdx.x == 0",
+"  if (s_flag[0] == 0) return;\n",
+"after"
+],
+[
+"16 + (threadIdx.x >> 7)",
+"(threadIdx.x & 127) == 0 && it == par",
+"      fence_f(sa);\n      fence_u4(pr[0]); fence_u4(pr[1]);\n",
+"after"
+],
+[
+"20 + (threadIdx.x >> 7)",
+"(threadIdx.x & 127) == 0 && it == par + 4",
+"      fence_f(sa);\n      fence_u4(pr[0]); fence_u4(pr[1]);\n",
+"after"
+],
+[
+"24",
+"threadIdx.x == 512 && tl == 6",
+"      const bool fast = fast_tile(tl);\n      issue_gather(tl, true);",
+"before"
+],
+[
+"25",
+"threadIdx.x == 512 && tl == ntiles - 1",
+"      const bool fast = fast_tile(tl);\n      issue_gather(tl, true);",
+"before"
+],
+[
+"26",
+"threadIdx.x == 0",
+"  if (is_gather) cluster_wait();\n",
+"after"
+],
+[
+"15",
+"threadIdx.x == 0",
+"    finalize_row8(p, lt, o, vs, gv, tok0 + (row >> 4), grp * 16 + (row & 15), d8, act);\n",
+"after"
+],
+[
+"30",
+"threadIdx.x == 0",
+"  if (p.K == 1) return;\n  __syncthreads();\n",
+"after"
+]
+]

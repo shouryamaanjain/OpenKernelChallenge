@@ -1,0 +1,19 @@
+[
+ ["0", "threadIdx.x == 0", "  const uint32_t full0 = smem_u32(bars), empty0 = smem_u32(bars + G4S), rxbar = smem_u32(bars + 2 * G4S);\n", "after"],
+ ["17", "threadIdx.x == 512", "  const int s = __ldg(p.seq_lens + b);\n", "before"],
+ ["18", "threadIdx.x == 512", "    for (int tl = 0; tl < G4PD; tl++) issue_idx(tl);\n    cp_commit();\n", "before"],
+ ["19", "threadIdx.x == 512", "    for (int tl = 0; tl < G4PD; tl++) mbar_arrive(idxb0 + 8 * (tl % (2 * G4S)));   // one phase per tile, also the prologue's\n", "before"],
+ ["1", "threadIdx.x == 512", "    cp_wait<G4PD>();\n", "before"],
+ ["20", "threadIdx.x == 0", "    named_bar(5, 512);   // the consumers' prologue rows landed\n", "after"],
+ ["2", "threadIdx.x == 0", "  named_bar(1, NTQ);   // the q staging (in the V^T buffers) is consumed\n", "after"],
+ ["21", "threadIdx.x == 0", "    named_arrive(14, NTQ);\n", "after"],
+ ["22", "threadIdx.x == 512", "    if (has_new) {   // the new rows of the tiles gathered before the prologue produced them\n", "before"],
+ ["3 + (threadIdx.x >> 7)", "(threadIdx.x & 127) == 0", "    issue_qk(w);\n    wg_commit();\n    wg_wait0();\n", "after"],
+ ["7 + (threadIdx.x >> 7)", "(threadIdx.x & 127) == 0", "    // ---- 4c. the four partials meet in the (free) ring", "before"],
+ ["11", "threadIdx.x == 0", "      // push: row (token 2*cwp + hf, head g) -> CTA row % C", "before"],
+ ["12", "threadIdx.x == 0", "    asm volatile(\"setmaxnreg.dec.sync.aligned.u32 96;\\n\" ::: \"memory\");\n  }\n  if (!(tid < 128)) cluster_wait();", "before"],
+ ["13", "threadIdx.x == 0", "  mbar_wait(rxbar, 0);\n  if (C > 4) {\n", "after"],
+ ["23", "threadIdx.x == 0", "  mbar_wait(rxbar, 0);\n", "after"],
+ ["14", "threadIdx.x == 0", "  if (p.K == 1) return;\n  __syncthreads();\n  if (tid == 0) s_flag[0] = arrive_last(p.counter + (b * p.Hkv + hkv) * C + rank, p.K);", "before"],
+ ["16", "threadIdx.x == 0", "  if (s_flag[0] == 0) return;\n", "after"]
+]

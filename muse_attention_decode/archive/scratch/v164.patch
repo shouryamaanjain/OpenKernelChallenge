@@ -1,0 +1,138 @@
+--- /dev/fd/63	2026-10-26 19:43:02.854098579 +0000
++++ /dev/fd/62	2026-10-26 19:43:02.854098579 +0000
+@@ -2830,17 +2830,22 @@
+   __shared__ __align__(8) uint64_t idx_bar[2 * QS];   // page-table entries of tile tl landed (slot tl % (2*QS))
+   const uint32_t idxb0 = smem_u32(idx_bar);
+ 
+-  // ---- 1. independent loads, barriers
+-  const int s = __ldg(p.seq_lens + b);
+-  const float ks = __ldg(p.k_scale), vs = __ldg(p.v_scale);
+-  if (tid == 0) {
+-    for (int i = 0; i < QS; i++) { mbar_init(full0 + 8 * i, 128); mbar_init(empty0 + 8 * i, 2); }
+-    for (int i = 0; i < 2 * QS; i++) mbar_init(idxb0 + 8 * i, 128);
++  // ---- 1. barriers (the gatherer warpgroup's first thread, before any load: CTA-local barriers need no cluster
++  // fence, only the transaction barrier the cluster pushes to), independent loads
++  if (tid == 512) {
++    for (int i = 0; i < QS; i++) {
++      asm volatile("mbarrier.init.shared::cta.b64 [%0], %1;\n" :: "r"(full0 + 8 * i), "r"(128) : "memory");
++      asm volatile("mbarrier.init.shared::cta.b64 [%0], %1;\n" :: "r"(empty0 + 8 * i), "r"(2) : "memory");
++    }
++    for (int i = 0; i < 2 * QS; i++) asm volatile("mbarrier.init.shared::cta.b64 [%0], %1;\n" :: "r"(idxb0 + 8 * i), "r"(128) : "memory");
+     mbar_init(rxbar, 1);
+     mbar_arrive_expect_tx(rxbar, (uint32_t)(nmine * 2 * C * 136));
+   }
++  const int s = __ldg(p.seq_lens + b);
++  const float ks = __ldg(p.k_scale), vs = __ldg(p.v_scale);
+   cluster_arrive();
+-  for (int k = tid; k < (NQ + NKV) * 8; k += NTQ) {
++  if (tid < 512)   // the consumers load the query/key/value rows (the gatherer's copy groups hold only its own loads)
++  for (int k = tid; k < (NQ + NKV) * 8; k += 512) {
+     const int r = k >> 3, c = k & 7;
+     if (r < NQ) {
+       const int j = r >> 4, qq = r & 15;
+@@ -2853,7 +2858,8 @@
+   }
+   if (tid < L) cp_async8(smem_u32(scl + tid), p.cache_loc + tok0 + tid);
+   if (p.rope && tid >= 32 && tid < 40) cp_async16(smem_u32(sinv + 4 * (tid - 32)), p.inv_freq + 4 * (tid - 32), 16);
+-  for (int k = tid; k < nmine * 8; k += NTQ) {
++  if (tid < 512)
++  for (int k = tid; k < nmine * 8; k += 512) {
+     const int ri = k >> 3, c = k & 7, row = rank + C * ri;
+     const int j = row >> 4, qh = grp * 16 + (row & 15);
+     cp_async16(smem_u32(gs + ri * 128 + c * 16), p.qkv + (tok0 + j) * p.qkv_stride + (p.qkv_stride - p.Hq * 64) + qh * 64 + c * 8, 16);
+@@ -2952,22 +2958,26 @@
+   // page-table entries run QIDX tiles ahead of the prologue's gathers and QIDX - QPD tiles ahead in the loop: an
+   // asynchronous arrival counts every earlier copy of the thread, so the entries must trail the gathers by far
+   constexpr int QIDX = 14;
+-  if (is_gather) {
+-    for (int tl = 0; tl < QIDX; tl++) issue_idx(tl);
+-  }
+-  cp_commit();
+   const float cs = p.qk_scale * ks * 1.4426950408889634f;
+   if (p.window == 0) {
+     p1 = min(p0 + chunk, s + L);
+     ntiles = min(ntiles, (max(0, p1 - p0) + TILE - 1) / TILE);
+   }
+   const bool has_new = p1 > s;
+-  cp_wait<1>();
+-  __syncthreads();
+   if (is_gather) {
+-    cp_wait<0>();
++    // shrink before the first copy: setmaxnreg waits for the warp's outstanding copies, and the consumers' grow
++    // waits for this shrink (after the prologue's gathers it held the consumers back ~3 us)
++    if (CREG == 112) asm volatile("setmaxnreg.dec.sync.aligned.u32 32;\n" ::: "memory");   // 128 x 32 + 512 x 112 = the pool
++    else asm volatile("setmaxnreg.dec.sync.aligned.u32 40;\n" ::: "memory");
++    // group A: entries of the first QPD tiles; group B: the rest of the QIDX prologue tiles
++    asm volatile("bar.sync 4, 128;\n" ::: "memory");   // barrier inits (thread 512) seen by the warpgroup
++    for (int tl = 0; tl < QPD; tl++) issue_idx(tl);
++    cp_commit();
++    for (int tl = QPD; tl < QIDX; tl++) issue_idx(tl);
++    cp_commit();
++    cp_wait<1>();
+     __syncwarp();
+-    for (int tl = 0; tl < QIDX; tl++) mbar_arrive(idxb0 + 8 * (tl % (2 * QS)));   // one phase per tile, also the prologue's
++    for (int tl = 0; tl < QPD; tl++) mbar_arrive(idxb0 + 8 * (tl % (2 * QS)));   // one phase per tile, also the prologue's
+     // a tile of only cached keys is released as soon as its own copies land (an asynchronous arrival waits for
+     // every earlier copy of the thread, so arrive right after each tile's copies, not after all of them)
+     for (int tl = 0; tl < QPD; tl++) {
+@@ -2975,7 +2985,12 @@
+       cp_commit();
+       if (tl < ntiles && fast_tile(tl)) cp_async_arrive(full0 + 8 * (tl % QS));
+     }
++    cp_wait<QPD>();   // group B (issued before the gathers)
++    __syncwarp();
++    for (int tl = QPD; tl < QIDX; tl++) mbar_arrive(idxb0 + 8 * (tl % (2 * QS)));
+   } else {
++    cp_wait<0>();
++    named_bar(5, 512);   // the consumers' prologue rows landed
+   if (p.rope) {
+     for (int k = tid; k < L * 32; k += 512) {
+       const int j = k >> 5, i = k & 31;
+@@ -3044,9 +3059,6 @@
+   const int safe_lo = p.window ? (s + L - p.window) : -2147483647;
+   const int safe_hi = min(p1, s + 1);
+   if (is_gather) {
+-    // pool: 640 x 96 at launch; gatherers 96 -> 40 (or 24) free enough for the consumers' 96 -> 104 (or 112)
+-    if (CREG == 112) asm volatile("setmaxnreg.dec.sync.aligned.u32 24;\n" ::: "memory");
+-    else asm volatile("setmaxnreg.dec.sync.aligned.u32 40;\n" ::: "memory");
+     // ---- 3g. gatherers: tile it + QPD reuses the slot of tile it + QPD - QS (released by both heads' consumers)
+     if (has_new) {   // the new rows of the tiles gathered before the prologue produced them
+       #pragma unroll 1
+@@ -4722,6 +4734,10 @@
+ 
+ MAX_CLUSTERS_L1 = {16: 14, 12: 16, 8: 30, 7: 32, 6: 39, 5: 47, 4: 62, 3: 79, 2: 132, 1: 264}   # q_len 1 kernel, 2 CTAs/SM
+ SLIDE1_SINGLE = True
++# single-value tuning knobs (None = the default choice): cluster size of the q_len-1 / q_len-8 sliding kernels and
++# (K, C) of the full-attention kernels, per batch size
++SL1_C16 = None; SL1_C32 = None; SL8_C16 = None; SL8_C32 = None
++F1_K16 = None; F1_C16 = None; F1_K32 = None; F1_C32 = None; F8_K16 = None; F8_C16 = None; F8_K32 = None; F8_C32 = None
+ 
+ 
+ def _split1_sliding(batch, ngrp, keys):
+@@ -4771,7 +4787,25 @@
+     max_pages = data["page_table"].shape[1]
+     ngrp = hkv // 2
+     occ, headf = 0, False
+-    if length == 8 and cfg["window"] and batch in SLIDE8_C and SPLIT is None:
++    if SPLIT is not None and False:
++        pass
++    elif length == 1 and cfg["window"] and batch == 16 and SL1_C16:
++        K, C = 1, SL1_C16
++    elif length == 1 and cfg["window"] and batch == 32 and SL1_C32:
++        K, C = 1, SL1_C32
++    elif length == 8 and cfg["window"] and batch == 16 and SL8_C16:
++        K, C, occ = 1, SL8_C16, 1
++    elif length == 8 and cfg["window"] and batch == 32 and SL8_C32:
++        K, C, occ = 1, SL8_C32, 1
++    elif length == 1 and not cfg["window"] and batch == 16 and F1_K16:
++        K, C = F1_K16, F1_C16
++    elif length == 1 and not cfg["window"] and batch == 32 and F1_K32:
++        K, C = F1_K32, F1_C32
++    elif length == 8 and not cfg["window"] and batch == 16 and F8_K16:
++        K, C = F8_K16, F8_C16
++    elif length == 8 and not cfg["window"] and batch == 32 and F8_K32:
++        K, C = F8_K32, F8_C32
++    elif length == 8 and cfg["window"] and batch in SLIDE8_C and SPLIT is None:
+         K, C, occ = 1, SLIDE8_C[batch], 1
+     elif length == 8 and cfg["window"]:
+         K, C, occ = _split8h(batch, hkv, cfg["window"] + length - 1)

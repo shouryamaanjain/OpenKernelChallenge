@@ -1,0 +1,11 @@
+--- 63	2026-10-26 21:17:49.067889145 +0000
++++ 62	2026-10-26 21:17:49.067889145 +0000
+@@ -5229,7 +5722,7 @@
+                   (1 if (cfg["window"] and batch * ngrp <= 2 and length == 1) else 0) | (2 if occ == 1 else 0)
+                   | (64 if (length == 8 and (cfg["window"] or headf) and batch >= GATHER2_MIN_BATCH) else 0)
+                   | (32 if headf else 0)
+-                  | ((65536 | (131072 if Q_CREG == 112 else 0) if ATTN8Q else 32768) if (length == 8 and not cfg["window"] and batch in SPLITPROD_BATCHES) else 0)
++                  | ((65536 | (131072 if Q_CREG == 112 else 0) | (524288 if ATTN8Q2 else 0) if ATTN8Q else 32768) if (length == 8 and not cfg["window"] and batch in SPLITPROD_BATCHES) else 0)
+                   | (1024 if (length == 1 and not cfg["window"] and SHALLOW_L1) else 0)
+                   | (8192 if (length == 1 and not cfg["window"] and batch in L1_RING2) else 0)
+                   | (2048 if (headf and DEEP_HEADF) else 0),

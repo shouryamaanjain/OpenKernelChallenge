@@ -1,0 +1,14 @@
+[
+ ["0", "threadIdx.x == 0", "  const uint32_t full0 = smem_u32(bars), empty0 = smem_u32(bars + QS);\n", "after"],
+ ["1", "threadIdx.x == 512", "    cp_wait<QPD>();\n    __syncwarp();\n", "after"],
+ ["2", "threadIdx.x == 0", "  named_bar(1, NTQ);    // the segment-0 q staging (in the V^T buffers) is consumed\n", "after"],
+ ["3 + (threadIdx.x >> 7)", "(threadIdx.x & 127) == 0", "  issue_qk(par);\n  wg_commit();\n  wg_wait0();\n", "after"],
+ ["7 + (threadIdx.x >> 7)", "(threadIdx.x & 127) == 0", "  if (ntiles > par) { push_seg(cur, had); pushed |= 1u << cur; }\n", "before"],
+ ["11", "threadIdx.x == 512", "    cp_wait<0>();\n    named_bar(14, NTQ);\n", "before"],
+ ["16 + (threadIdx.x >> 7)", "(threadIdx.x & 127) == 0 && it == par", "    fence_f(sa);\n    fence_u4(pr[0]); fence_u4(pr[1]);\n  }\n", "before"],
+ ["20 + (threadIdx.x >> 7)", "(threadIdx.x & 127) == 0 && it == par + 8", "    fence_f(sa);\n    fence_u4(pr[0]); fence_u4(pr[1]);\n  }\n", "before"],
+ ["24 + (threadIdx.x >> 7)", "(threadIdx.x & 127) == 0 && it == par + 40", "    fence_f(sa);\n    fence_u4(pr[0]); fence_u4(pr[1]);\n  }\n", "before"],
+ ["28 + (threadIdx.x >> 7)", "(threadIdx.x & 127) == 0", "  asm volatile(\"setmaxnreg.dec.sync.aligned.u32 96;\\n\" ::: \"memory\");\n}\n", "before"],
+ ["32", "threadIdx.x == 512 && tl == 40", "      const bool fast = fast_tile(tl);\n      issue_gather(tl, true);", "before"],
+ ["33", "threadIdx.x == 512 && tl == ntiles - 1", "      const bool fast = fast_tile(tl);\n      issue_gather(tl, true);", "before"]
+]

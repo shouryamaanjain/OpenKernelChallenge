@@ -1,0 +1,13 @@
+--- 63	2026-10-26 21:10:56.954182197 +0000
++++ 62	2026-10-26 21:10:56.954182197 +0000
+@@ -4276,6 +4310,10 @@
+       wg_fence();
+       wgmma_ss_n64(sa, dq, dk, 0);
+       wgmma_ss_n64(sa, dq + 2, dk + 2, 1);
++      if (PQ) {   // low query plane (+ 64 * 64 bytes = 256 descriptor units)
++        wgmma_ss_n64(sa, dq + 256, dk, 1);
++        wgmma_ss_n64(sa, dq + 258, dk + 2, 1);
++      }
+     };
+     auto issue_pv = [&](int it) {
+       mbar_wait_cta(vtfull0 + 8 * (it % H_NVT), (it / H_NVT) & 1);
