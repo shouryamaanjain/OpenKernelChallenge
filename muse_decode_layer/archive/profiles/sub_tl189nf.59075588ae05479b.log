@@ -1,0 +1,22 @@
+[pj] qkv m=1: ('sk18', 4) 13.2 | ('sk16', 8, 2, 4, 16) 13.3 -> ('sk18', 4)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 14.7 | ('mk', 16, 4, 3, 4) 14.9 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 16.0 | ('mk', 32, 4, 3, 4) 16.4 -> ('mke', 32, 4, 3, 4)
+lt qkv T=128: cuBLAS 21.3 us, chosen 1 19.5 us
+lt qkv T=256: cuBLAS 23.5 us, chosen 2 21.2 us
+lt o T=128: cuBLAS 11.2 us, chosen 1 10.7 us
+lt o T=256: cuBLAS 13.0 us, chosen 1 12.6 us
+lt unp T=128: cuBLAS 23.7 us, chosen 3 22.1 us
+lt unp T=256: cuBLAS 28.3 us, chosen 3 27.9 us
+lt pr T=128: cuBLAS 27.8 us, chosen cuBLAS 27.8 us
+lt pr T=256: cuBLAS 33.4 us, chosen 2 31.4 us
+TL   d1  sliding span   70.3 | sk18::kern 0.0/9.7 (+9.7) | attn_kernel 8.9/15.5 (+5.8) | wgemm_kernel 11.4/19.7 (+4.3) | bnd4_kernel 16.5/21.6 (+1.9) | wgemmc_kerne 20.4/38.0 (+16.4) | moeprep_kern 23.9/40.0 (+2.0) | m8::moe8_ker 39.0/59.7 (+19.7) | wgemm_kernel 52.1/64.1 (+4.4) | bnd4_kernel 63.0/67.3 (+3.2) | Memset  69.2/70.3 (+3.0)
+TLnf d1  sliding span   68.0 | sk18::kern 0.0/8.9 (+8.9) | attn_kernel 8.0/14.4 (+5.5) | wgemm_kernel 10.4/18.3 (+4.0) | bnd4_kernel 15.3/20.3 (+2.0) | wgemmc_kerne 18.8/35.9 (+15.6) | moeprep_kern 21.9/37.9 (+1.9) | m8::moe8_ker 36.7/57.2 (+19.4) | wgemm_kernel 49.7/61.6 (+4.3) | bnd4_kernel 60.4/64.6 (+3.1) | Memset  67.3/68.0 (+3.4)
+TL   d1  full    span   86.0 | sk18::kern 0.0/9.8 (+9.8) | attn_kernel 9.0/22.7 (+12.9) | wgemm_kernel 13.3/28.3 (+5.6) | bnd4_kernel 24.1/30.1 (+1.8) | wgemmc_kerne 29.0/46.3 (+16.2) | moeprep_kern 32.9/48.3 (+2.0) | m8::moe8_ker 47.1/74.9 (+26.6) | wgemm_kernel 66.7/79.3 (+4.4) | bnd4_kernel 78.1/82.4 (+3.1) | Memset  85.1/86.0 (+3.5)
+TLnf d1  full    span   85.3 | sk18::kern 0.0/10.1 (+10.1) | attn_kernel 8.6/23.3 (+13.2) | wgemm_kernel 13.3/28.1 (+4.9) | bnd4_kernel 24.3/30.0 (+1.8) | wgemmc_kerne 28.7/45.7 (+15.8) | moeprep_kern 32.6/47.7 (+2.0) | m8::moe8_ker 46.6/74.5 (+26.8) | wgemm_kernel 66.2/78.5 (+4.0) | bnd4_kernel 77.5/82.0 (+3.5) | Memset  84.5/85.3 (+3.3)
+TL   d16 sliding span  132.5 | mk::kern 0.0/11.4 (+11.4) | attn_kernel 1.4/21.1 (+9.7) | wgemm_kernel 14.2/25.7 (+4.7) | bnd4_kernel 21.8/27.8 (+2.1) | wgemmc_kerne 26.3/45.3 (+17.5) | moeprep_kern 30.2/47.6 (+2.2) | moe_kernel 46.0/111.7 (+64.1) | rd::kern 99.8/126.3 (+14.7) | bnd4_kernel 124.2/129.2 (+2.8) | Memset  131.7/132.5 (+3.4)
+TLnf d16 sliding span  131.5 | mk::kern 0.0/11.4 (+11.4) | attn_kernel 1.2/20.8 (+9.5) | wgemm_kernel 14.3/25.8 (+5.0) | bnd4_kernel 22.0/27.8 (+2.0) | wgemmc_kerne 26.4/45.0 (+17.2) | moeprep_kern 30.4/47.5 (+2.5) | moe_kernel 45.9/111.7 (+64.2) | rd::kern 99.6/125.4 (+13.7) | bnd4_kernel 123.5/128.1 (+2.7) | Memset  130.7/131.5 (+3.4)
+TL   d32 sliding span  157.3 | mk::kern 0.0/12.1 (+12.1) | attn_kernel 1.2/25.5 (+13.4) | wgemm_kernel 16.1/31.5 (+6.0) | bnd4_kernel 26.2/34.7 (+3.2) | wgemmc_kerne 32.2/53.3 (+18.7) | moeprep_kern 36.3/55.6 (+2.3) | moe_kernel 54.2/138.5 (+82.8) | wq::kern 132.2/151.6 (+13.1) | bnd4_kernel 139.1/154.1 (+2.5) | Memset  156.5/157.3 (+3.2)
+TLnf d32 sliding span  158.7 | mk::kern 0.0/12.6 (+12.6) | attn_kernel 1.4/27.1 (+14.6) | wgemm_kernel 17.3/33.1 (+5.9) | bnd4_kernel 28.0/36.4 (+3.3) | wgemmc_kerne 33.7/54.8 (+18.4) | moeprep_kern 37.6/57.0 (+2.2) | moe_kernel 55.4/140.6 (+83.6) | wq::kern 134.2/152.8 (+12.2) | bnd4_kernel 141.2/155.2 (+2.4) | Memset  157.9/158.7 (+3.5)
+TL   v1  sliding span  101.6 | sk16::kern 0.0/9.9 (+9.9) | attn8g_kerne 8.7/17.0 (+7.1) | wgemm_kernel 9.9/21.4 (+4.4) | bnd4_kernel 18.0/24.5 (+3.1) | wgemmc_kerne 22.0/40.0 (+15.5) | moeprep_kern 26.2/42.1 (+2.1) | m8::moe8_ker 40.6/89.2 (+47.1) | m8::moe8c_ke 79.7/93.2 (+4.1) | wgemm_kernel 81.7/96.2 (+3.0) | bnd4_kernel 93.9/98.2 (+2.0) | Memset  100.8/101.6 (+3.4)
+TLnf v1  sliding span  101.7 | sk16::kern 0.0/10.0 (+10.0) | attn8g_kerne 8.9/17.5 (+7.6) | wgemm_kernel 9.9/22.1 (+4.6) | bnd4_kernel 18.4/25.1 (+3.0) | wgemmc_kerne 22.5/40.6 (+15.6) | moeprep_kern 26.4/42.6 (+2.0) | m8::moe8_ker 41.2/89.6 (+47.0) | m8::moe8c_ke 79.8/93.5 (+3.9) | wgemm_kernel 81.6/96.6 (+3.0) | bnd4_kernel 94.2/98.5 (+1.9) | Memset  100.8/101.7 (+3.2)
+TL done (1 s)

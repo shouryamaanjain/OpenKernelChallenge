@@ -1,0 +1,35 @@
+--- /home/ubuntu/okc-work/muse_attention_decode/sub_v193.py	2026-10-27 00:09:36.380713824 +0000
++++ /home/ubuntu/okc-work/muse_attention_decode/scratch/sub_v193pq.py	2026-10-27 06:01:03.286244875 +0000
+@@ -63,7 +63,7 @@
+ namespace {
+ 
+ #ifndef PQ
+-#define PQ 0   // 1: q_len-8 FP8 kernels use Q = e4m3(q) + e4m3(q - e4m3(q)), two Q.K^T products (~2^-8 relative, like BF16)
++#define PQ 1   // 1: q_len-8 FP8 kernels use Q = e4m3(q) + e4m3(q - e4m3(q)), two Q.K^T products (~2^-8 relative, like BF16)
+ #endif
+ constexpr int QPL = PQ ? 2 : 1;   // query planes in shared memory
+ #ifndef QRS
+@@ -3167,9 +3167,13 @@
+       fence_u16(sh);
+       fence_u4(qf[0]); fence_u4(qf[1]);
+       wg_fence();
+-      if (QRS && !PQ) {
++      if (QRS) {   // high query plane from registers; PQ: low plane (+ 2 * 64 * 64 bytes = 512 descriptor units) from shared memory
+         wgmma_rs_n64h(sh, qf[0], dk, 0);
+         wgmma_rs_n64h(sh, qf[1], dk + 2, 1);
++        if (PQ) {
++          wgmma_ss_n64h(sh, dq + 512, dk, 1);
++          wgmma_ss_n64h(sh, dq + 514, dk + 2, 1);
++        }
+       } else {
+         wgmma_ss_n64h(sh, dq, dk, 0);
+         wgmma_ss_n64h(sh, dq + 2, dk + 2, 1);
+@@ -5362,7 +5366,7 @@
+ def _module():
+     global _mod
+     if _mod is None:
+-        _mod = load_inline("muse_attn_v193" + ("_pq" if PQ_BUILD else ""), cpp_sources=CPP_SRC, cuda_sources=CUDA_SRC, functions=["run"],
++        _mod = load_inline("muse_attn_v193pq" + ("_pq" if PQ_BUILD else ""), cpp_sources=CPP_SRC, cuda_sources=CUDA_SRC, functions=["run"],
+                            extra_cuda_cflags=["-O3", "-gencode=arch=compute_90a,code=sm_90a"] + (["-DPQ=1"] if PQ_BUILD else []), verbose=False)
+     return _mod
+ 
