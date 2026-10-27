@@ -1,0 +1,147 @@
+// r8: skinny GEMV (m <= 8) on 8-row strips, so that small layers get one CTA per strip over the whole K with no
+// cross-CTA reduction (the unpooler slice: 1024 rows = 128 strips, every CTA a whole row range).
+// mma.sync m16n8k16 with the operands swapped: A = x (rows = tokens 0..7, rows 8..15 zero), B = W^T (n = the strip's
+// 8 rows). Units are the 12-bit units of the other kernels (1536 B: low bytes plane 0 / plane 1, code plane 2) with
+// the two "row halves" g / g + 8 replaced by two consecutive k-blocks of the same row, so the decoder is unchanged:
+// lane (g, c) holds W[row g][kb * 64 + 16 c .. 16 c + 15] of k-block kb = 2 u (planes 0 + low code nibbles) and
+// kb = 2 u + 1 (plane 1 + high nibbles). The k order inside a k-block is permuted (A and B alike) so that lane c's
+// x data is x[token g][kb * 64 + 16 c .. + 15]: k16 step s uses positions 4 s .. 4 s + 3 of that run.
+// CTA = NW warps on one strip; warp w handles units [w KU, (w + 1) KU), all loaded at t = 0. Escapes: the true high
+// byte replaces the decoded one (per-warp records, seq = local unit index). The NW partial sums meet in shared memory.
+#include <torch/extension.h>
+#include <ATen/cuda/CUDAContext.h>
+#include <cuda_bf16.h>
+#include <stdint.h>
+#ifndef MUSE_HG2
+#define MUSE_HG2
+#ifdef D9_LAYOUT
+#define HG2(X, B, HG, HG8) const uint32_t HG = ((X) & 0x87878787u) + (B); \
+                           const uint32_t HG8 = (__funnelshift_r((X), (X), 4) & 0x87878787u) + (B);
+#else
+#define HG2(X, B, HG, HG8) const uint32_t HG = ((X) & 0x07070707u) + (B) + (((X) & 0x08080808u) << 4); \
+                           const uint32_t HG8 = (((X) >> 4) & 0x07070707u) + (B) + ((X) & 0x80808080u);
+#endif
+#endif
+#ifndef R8_ESR
+#define R8_ESR 16       // escape-record slots per warp
+#endif
+
+namespace r8 {
+#define DEV __device__ __forceinline__
+DEV uint4 ldw(const void* p) {
+  uint4 v; asm volatile("ld.global.nc.L1::no_allocate.v4.u32 {%0,%1,%2,%3}, [%4];" : "=r"(v.x), "=r"(v.y), "=r"(v.z), "=r"(v.w) : "l"(p));
+  return v;
+}
+DEV uint4 ldx(const void* p) {
+  uint4 v; asm volatile("ld.global.nc.v4.u32 {%0,%1,%2,%3}, [%4];" : "=r"(v.x), "=r"(v.y), "=r"(v.z), "=r"(v.w) : "l"(p));
+  return v;
+}
+DEV uint32_t prmt(uint32_t a, uint32_t b, uint32_t s) { uint32_t r; asm("prmt.b32 %0, %1, %2, %3;" : "=r"(r) : "r"(a), "r"(b), "r"(s)); return r; }
+// d += A (x: a0 = rows 0..7, a2 = rows 0..7 at k + 8; rows 8..15 zero) * B (w: b0, b1)
+DEV void mma(float* d, uint32_t a0, uint32_t a2, uint32_t b0, uint32_t b1) {
+  asm("mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};"
+      : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]) : "r"(a0), "r"(0u), "r"(a2), "r"(0u), "r"(b0), "r"(b1));
+}
+
+// w: units [S8][KB / 2][1536]; x: bf16 [m][K]; out: bf16 [m][N]; esc: [S8 * NW][R8_ESR] word0 records
+template <int NW, int KU, int OB>
+__global__ void __launch_bounds__(NW * 32, OB) kern(const uint8_t* __restrict__ w, const __nv_bfloat16* __restrict__ x,
+                                                   __nv_bfloat16* __restrict__ out, const uint32_t* __restrict__ esc,
+                                                   int m, int N, int K, uint32_t base4) {
+  __shared__ __align__(16) float2 red[NW][32];
+  const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31, g = lane >> 2, c = lane & 3;
+  const int strip = blockIdx.x;
+  const int KH = K / 128;                                     // units (k-block pairs) per strip
+  const uint8_t* wl = w + ((size_t)strip * KH + warp * KU) * 1536 + lane * 16;
+  // escape records first (one word per lane), then every unit and its x at t = 0
+  uint32_t er = 0xFFFFFFFFu;
+  if (lane < R8_ESR) asm volatile("ld.global.nc.u32 %0, [%1];" : "=r"(er) : "l"(esc + ((size_t)strip * NW + warp) * R8_ESR + lane));
+  uint4 wv[KU][3];
+#pragma unroll
+  for (int u = 0; u < KU; u++) {
+    const uint8_t* p = wl + (size_t)u * 1536;
+    wv[u][0] = ldw(p); wv[u][1] = ldw(p + 512); wv[u][2] = ldw(p + 1024);
+  }
+  uint4 xv[KU][4];
+  const bool xt = g < m;
+  const __nv_bfloat16* xl = x + (size_t)(xt ? g : 0) * K + (size_t)warp * KU * 128 + c * 16;
+#pragma unroll
+  for (int u = 0; u < KU; u++) {
+    if (xt) {
+      const __nv_bfloat16* q = xl + u * 128;
+      xv[u][0] = ldx(q); xv[u][1] = ldx(q + 8); xv[u][2] = ldx(q + 64); xv[u][3] = ldx(q + 72);
+    } else {
+      xv[u][0] = xv[u][1] = xv[u][2] = xv[u][3] = make_uint4(0, 0, 0, 0);
+    }
+  }
+  float acc[4] = {0.f, 0.f, 0.f, 0.f};
+  uint32_t rnext = __shfl_sync(0xffffffffu, er, 0);
+  int eidx = 0;
+#pragma unroll
+  for (int u = 0; u < KU; u++) {
+    const uint32_t lg[4] = {wv[u][0].x, wv[u][0].y, wv[u][0].z, wv[u][0].w};
+    const uint32_t lg8[4] = {wv[u][1].x, wv[u][1].y, wv[u][1].z, wv[u][1].w};
+    const uint32_t cw[4] = {wv[u][2].x, wv[u][2].y, wv[u][2].z, wv[u][2].w};
+    uint32_t b[16];   // b[4 s + 0/2]: k-block 2u step s (b0, b1); b[4 s + 1/3]: k-block 2u + 1 step s
+#pragma unroll
+    for (int s = 0; s < 4; s++) {
+      HG2(cw[s], base4, hg, hg8)
+      b[4 * s + 0] = prmt(lg[s], hg, 0x5140);
+      b[4 * s + 1] = prmt(lg8[s], hg8, 0x5140);
+      b[4 * s + 2] = prmt(lg[s], hg, 0x7362);
+      b[4 * s + 3] = prmt(lg8[s], hg8, 0x7362);
+    }
+    while ((rnext & 0xFFu) == (uint32_t)u) {    // this unit's escapes: lane L, element e (register e >> 1, half e & 1)
+      const int L = (rnext >> 8) & 31, e = (rnext >> 13) & 31;
+      const uint32_t hbv = (rnext >> 18) & 0xFFu;
+      if (lane == L) {
+#pragma unroll
+        for (int q = 0; q < 16; q++)
+          if (q == (e >> 1)) b[q] = (e & 1) ? ((b[q] & 0x00FFFFFFu) | (hbv << 24)) : ((b[q] & 0xFFFF00FFu) | (hbv << 8));
+      }
+      eidx++;
+      rnext = eidx < R8_ESR ? __shfl_sync(0xffffffffu, er, eidx & 31) : 0xFFFFFFFFu;
+    }
+    // x: xv[u][0..1] = x[g][kb0 64 + 16 c .. + 15], xv[u][2..3] = k-block kb0 + 1; step s: positions 4 s .. 4 s + 3
+    const uint32_t xa[8] = {xv[u][0].x, xv[u][0].y, xv[u][0].z, xv[u][0].w, xv[u][1].x, xv[u][1].y, xv[u][1].z, xv[u][1].w};
+    const uint32_t xb[8] = {xv[u][2].x, xv[u][2].y, xv[u][2].z, xv[u][2].w, xv[u][3].x, xv[u][3].y, xv[u][3].z, xv[u][3].w};
+#pragma unroll
+    for (int s = 0; s < 4; s++) {
+      mma(acc, xa[2 * s], xa[2 * s + 1], b[4 * s + 0], b[4 * s + 2]);
+      mma(acc, xb[2 * s], xb[2 * s + 1], b[4 * s + 1], b[4 * s + 3]);
+    }
+  }
+  // acc[0] = D[token g][row 2 c], acc[1] = D[g][2 c + 1] (acc[2..3]: tokens 8..15, zero)
+  red[warp][lane] = make_float2(acc[0], acc[1]);
+  __syncthreads();
+  if (warp == 0) {
+    float2 v = red[0][lane];
+#pragma unroll
+    for (int q = 1; q < NW; q++) { const float2 t = red[q][lane]; v.x += t.x; v.y += t.y; }
+    if (g < m) {
+      const __nv_bfloat162 o = __floats2bfloat162_rn(v.x, v.y);
+      *(__nv_bfloat162*)(out + (size_t)g * N + strip * 8 + 2 * c) = o;
+    }
+  }
+}
+}  // namespace r8
+
+#ifndef R8_LIST
+#define R8_LIST(X) X(8, 4, 1) X(16, 2, 1) X(32, 1, 1) X(8, 4, 2)
+#endif
+
+void r8_run(torch::Tensor w, torch::Tensor x, torch::Tensor out, torch::Tensor esc, int64_t base, int64_t NW, int64_t OB) {
+  const int m = x.size(0), K = x.size(1), N = out.size(1);
+  TORCH_CHECK(m <= 8 && N % 8 == 0 && K % 128 == 0, "r8: shape");
+  const int KH = K / 128;
+  auto st = at::cuda::getCurrentCUDAStream();
+  const uint32_t b4 = (uint32_t)base * 0x01010101u;
+#define R8X(nw, ku, ob)                                                                                              \
+  if (NW == nw && KH == nw * ku && OB == ob) {                                                                       \
+    r8::kern<nw, ku, ob><<<N / 8, nw * 32, 0, st>>>((const uint8_t*)w.data_ptr(), (const __nv_bfloat16*)x.data_ptr(), \
+        (__nv_bfloat16*)out.data_ptr(), (const uint32_t*)esc.data_ptr(), m, N, K, b4);                               \
+    return;                                                                                                          \
+  }
+  R8_LIST(R8X)
+  TORCH_CHECK(false, "r8: no instantiation NW=", NW, " K=", K, " OB=", OB);
+}
