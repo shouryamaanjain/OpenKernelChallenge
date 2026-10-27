@@ -1,0 +1,80 @@
+[
+[
+"0",
+"threadIdx.x == 0",
+"  const uint32_t idxb0 = smem_u32(idx_bar);\n",
+"after"
+],
+[
+"1",
+"threadIdx.x == 384",
+"    for (int tl = G3PD; tl < G3IDX; tl++) issue_idx(tl);\n    cp_commit();\n    if constexpr (FULL) clip();\n",
+"after"
+],
+[
+"2",
+"threadIdx.x == 384",
+"    asm volatile(\"bar.sync 4, 128;\\n\" ::: \"memory\");   // the first tiles' entries landed in every producer thread\n",
+"after"
+],
+[
+"3",
+"threadIdx.x == 384",
+"    cp_wait<G3PD>();\n",
+"before"
+],
+[
+"4",
+"threadIdx.x == 0",
+"    named_bar(5, 384);   // the consumers' prologue rows landed\n",
+"after"
+],
+[
+"5",
+"threadIdx.x == 0",
+"  const int safe_lo = window ? (s + L - window) : -2147483647;",
+"before"
+],
+[
+"6 + (threadIdx.x >> 7)",
+"(threadIdx.x & 127) == 0 && threadIdx.x < 384",
+"    issue_qk(w);\n    wg_commit();\n    wg_wait0();\n",
+"after"
+],
+[
+"9 + (threadIdx.x >> 7)",
+"(threadIdx.x & 127) == 0 && threadIdx.x < 384",
+"    float m[2] = {R[0] * 0.125f, R[1] * 0.125f};",
+"before"
+],
+[
+"12",
+"threadIdx.x == 384",
+"    cp_wait<0>();\n  } else {\n    // ---- 3c. consumers",
+"before"
+],
+[
+"13",
+"threadIdx.x == 0",
+"  if (!(tid < 128)) cluster_wait();   // consumer 0 waited before its push\n",
+"before"
+],
+[
+"14",
+"threadIdx.x == 0",
+"  if (C > 4) {\n  // ---- 5. merge this CTA's rows: one warp per row",
+"before"
+],
+[
+"15",
+"threadIdx.x == 0",
+"  if (p.K == 1) return;\n  __syncthreads();\n  if (tid == 0) s_flag[0] = arrive_last(p.counter + (b * p.Hkv + hkv)",
+"before"
+],
+[
+"16",
+"threadIdx.x == 0",
+"  {   // the request's last cluster: its rows' accumulated (sum w O, sum w l), 8 lanes per row",
+"before"
+]
+]
