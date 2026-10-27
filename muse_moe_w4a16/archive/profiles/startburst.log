@@ -1,0 +1,33 @@
+== contiguous
+stage 0 only            : stage 0 lands  2.98 / p90  3.23 us | stage 1 lands - us
+both at t0              : stage 0 lands  3.33 / p90  4.00 us | stage 1 lands  4.67 / p90  4.86 us
+stage 1 +0.5us          : stage 0 lands  3.17 / p90  3.84 us | stage 1 lands  4.70 / p90  4.90 us
+stage 1 +1us            : stage 0 lands  3.10 / p90  3.74 us | stage 1 lands  4.70 / p90  4.86 us
+stage 1 +2us            : stage 0 lands  3.07 / p90  3.51 us | stage 1 lands  4.74 / p90  4.90 us
+stage 1 after 0 lands   : stage 0 lands  2.98 / p90  3.26 us | stage 1 lands  4.80 / p90  5.12 us
+== strided 6 MB
+stage 0 only            : stage 0 lands  3.14 / p90  3.49 us | stage 1 lands - us
+both at t0              : stage 0 lands  3.74 / p90  4.54 us | stage 1 lands  5.12 / p90  5.56 us
+stage 1 +0.5us          : stage 0 lands  3.58 / p90  4.35 us | stage 1 lands  5.09 / p90  5.50 us
+stage 1 +1us            : stage 0 lands  3.58 / p90  4.42 us | stage 1 lands  5.09 / p90  5.50 us
+stage 1 +2us            : stage 0 lands  3.26 / p90  4.19 us | stage 1 lands  5.12 / p90  5.47 us
+stage 1 after 0 lands   : stage 0 lands  3.17 / p90  3.90 us | stage 1 lands  4.74 / p90  5.54 us
+== strided + pretouch
+Traceback (most recent call last):
+  File "/work/muse_moe_w4a16/bench/startburst.py", line 78, in <module>
+    rs = [go(mode, delay) for _ in range(9)]
+          ^^^^^^^^^^^^^^^
+  File "/work/muse_moe_w4a16/bench/startburst.py", line 71, in go
+    o = m.run(mode, delay, G, src, CUR[0], CUR[1]); torch.cuda.synchronize()
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/cuda/__init__.py", line 1281, in synchronize
+    return torch._C._cuda_synchronize()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.AcceleratorError: CUDA error: an illegal memory access was encountered
+Search for `cudaErrorIllegalAddress' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1
+The CUDA driver logged these messages, which may provide useful details:
+Returning 700 (CUDA_ERROR_ILLEGAL_ADDRESS) from cuCtxSynchronize_v2
+
+
