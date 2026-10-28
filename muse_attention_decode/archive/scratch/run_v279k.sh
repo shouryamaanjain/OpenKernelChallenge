@@ -1,0 +1,6 @@
+#!/bin/bash
+cd /work/muse_attention_decode
+flock /work/.gpu.lock timeout 400 python scratch/vtest.py sub_v279k.py 9,11 2>&1 | cut -c1-90
+flock /work/.gpu.lock timeout 900 python scratch/abtime.py 9,11,9,11 sub_v276.py sub_v279k.py 2>&1 | grep -v Warn | tail -4
+flock /work/.gpu.lock timeout 900 python scratch/l2proxy.py 9,11 150000 sub_v276.py sub_v279k.py 2>&1 | grep -v Warn | tail -2
+echo DONE

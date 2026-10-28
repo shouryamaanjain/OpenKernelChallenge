@@ -1,0 +1,44 @@
+[
+[
+"32 + (threadIdx.x >> 7) * 6 + 0",
+"(threadIdx.x & 127) == 0 && threadIdx.x < 512 && it == par + 40",
+"      // V tile (64 keys x 64 dims) of head h -> V^T (64 dim rows x 64 keys, K-major), keys in the S accumulator order:",
+"before"
+],
+[
+"32 + (threadIdx.x >> 7) * 6 + 1",
+"(threadIdx.x & 127) == 0 && threadIdx.x < 512 && it == par + 40",
+"      softmax_h(sh, R, cs8, a8, pr, alpha);\n",
+"after"
+],
+[
+"32 + (threadIdx.x >> 7) * 6 + 2",
+"(threadIdx.x & 127) == 0 && threadIdx.x < 512 && it == par + 40",
+"                     :: \"r\"(vtw + (sto0 ^ (16 * ui))), \"r\"(e0), \"r\"(o0), \"r\"(e1), \"r\"(o1) : \"memory\");\n      }\n",
+"after"
+],
+[
+"32 + (threadIdx.x >> 7) * 6 + 3",
+"(threadIdx.x & 127) == 0 && threadIdx.x < 512 && it == par + 40",
+"      if (it + 2 < ntiles) mbar_wait_cta(full0 + 8 * sl2, ((it + 2) / QS) & 1);   // tile it + 2 landed\n",
+"after"
+],
+[
+"32 + (threadIdx.x >> 7) * 6 + 4",
+"(threadIdx.x & 127) == 0 && threadIdx.x < 512 && it == par + 40",
+"      named_bar(8 + w, 128);       // whole warpgroup: V^T complete, the slot's V reads done\n",
+"after"
+],
+[
+"32 + (threadIdx.x >> 7) * 6 + 5",
+"(threadIdx.x & 127) == 0 && threadIdx.x < 512 && it == par + 40",
+"      wg_wait0();\n      fence_f(o);\n      fence_u16(sh);\n",
+"after"
+],
+[
+"0",
+"threadIdx.x == 0",
+"  const uint32_t idxb0 = smem_u32(idx_bar);\n",
+"after"
+]
+]

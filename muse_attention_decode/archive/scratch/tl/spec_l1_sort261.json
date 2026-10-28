@@ -1,0 +1,122 @@
+[
+[
+"0",
+"threadIdx.x == 0",
+"  const size_t tok0 = (size_t)b * L;\n",
+"after"
+],
+[
+"1",
+"threadIdx.x == 0",
+"  if (srt) cp_wait<4>(); else cp_wait<1>();\n  __syncthreads();\n",
+"after"
+],
+[
+"2",
+"threadIdx.x == 0",
+"  // the first tiles' gathers fly while the query/key/value rows are prepared\n",
+"before"
+],
+[
+"10",
+"threadIdx.x == 0",
+"  for (int tl = 0; tl < STAGES - 1; tl++) { issue_gather(tl, false); cp_commit(); }\n",
+"after"
+],
+[
+"3",
+"threadIdx.x == 0",
+"  Acc1 a1;\n",
+"before"
+],
+[
+"13",
+"threadIdx.x == 0",
+"  if (L == 1 && p.window != 0 && STAGES >= 3 && ntiles <= 2) {\n    cp_wait<0>();\n    __syncthreads();\n",
+"after"
+],
+[
+"14",
+"threadIdx.x == 0 && it == 0",
+"    cp_wait<STAGES - 2>();\n    __syncthreads();   // tile it landed everywhere; everyone is done with tile it - 1, whose slot is refilled\n",
+"after"
+],
+[
+"15",
+"threadIdx.x == 0 && it == ntiles - 1",
+"    cp_wait<STAGES - 2>();\n    __syncthreads();   // tile it landed everywhere; everyone is done with tile it - 1, whose slot is refilled\n",
+"after"
+],
+[
+"4",
+"threadIdx.x == 0",
+"  // ---- 4. push this warp's partial rows to the CTAs that merge them\n",
+"before"
+],
+[
+"5",
+"threadIdx.x == 0",
+"  const uint32_t rx_base = smem_u32(RX), bar_base = smem_u32(rxbar);\n",
+"after"
+],
+[
+"7",
+"threadIdx.x == 0",
+"  if (p.K == 1) return;\n  __syncthreads();\n  if (tid == 0) s_flag[0] = arrive_last(",
+"before"
+],
+[
+"8",
+"threadIdx.x == 0",
+"  if (s_flag[0] == 0) return;\n",
+"after"
+],
+[
+"9",
+"threadIdx.x == 0",
+"    finalize_row_s(p, a, vs, gv, tok0 + j, qh, d4, act);\n  }\n",
+"after"
+],
+[
+"23",
+"threadIdx.x == 0",
+"  if (L == 1) {\n    // normalized partial rows in f16",
+"before"
+],
+[
+"6",
+"threadIdx.x == 0",
+"      mbar_wait(smem_u32(rxbar), 0);\n      float2 ml[NU];\n",
+"before"
+],
+[
+"24",
+"threadIdx.x == 0",
+"      mbar_wait(smem_u32(rxbar), 0);\n      float2 ml[NU];\n",
+"after"
+],
+[
+"21",
+"threadIdx.x == 0",
+"      if (ws != 0 || !rowok) return;\n",
+"before"
+],
+[
+"22",
+"threadIdx.x == 0",
+"        *reinterpret_cast<uint2*>(op) = ov;\n",
+"before"
+],
+[
+"11",
+"threadIdx.x == 0",
+"    cp_wait<0>(); count(3 * nrj / 4, nrj);\n",
+"after"
+],
+[
+"12",
+"threadIdx.x == 0",
+"      sbuf[bs + __popc(me & below)] = e;\n      off += __popc(m);\n    }\n",
+"after"
+]
+]
