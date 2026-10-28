@@ -1,0 +1,35 @@
+qkv_gate m=1:  11.55 us [11.42..12.03]  fl(16, 1, 2, 2, 2, 12, 0, 2, 1)
+qkv_gate m=1:  11.07 us [10.75..11.46]  fl(16, 1, 2, 2, 3, 12, 0, 2, 1)
+qkv_gate m=1:  11.71 us [11.30..12.32]  fl(16, 1, 2, 2, 2, 12, 1, 2, 1)
+qkv_gate m=1:  10.91 us [10.85..11.04]  fl(16, 1, 1, 4, 2, 12, 1, 2)
+qkv_gate m=1:  10.85 us [10.78..11.17]  fl(16, 1, 1, 3, 2, 12, 0, 2)
+qkv_gate m=1:   9.95 us [9.70..10.21]  rd(1, 1, 16, 1, 8389349)
+qkv_gate m=1:   9.18 us [9.12..9.60]  ringtma(49152, 2, 16, 144, 4, 1) 28.3MB
+qkv_gate m=8:  13.06 us [12.67..13.22]  fl(16, 1, 2, 2, 2, 12, 0, 2, 1)
+qkv_gate m=8:  13.50 us [13.18..13.82]  fl(16, 1, 2, 2, 3, 12, 0, 2, 1)
+qkv_gate m=8:  12.80 us [12.16..12.99]  fl(16, 1, 2, 2, 2, 12, 1, 2, 1)
+qkv_gate m=8:  11.68 us [11.39..11.87]  fl(16, 1, 1, 4, 2, 12, 1, 2)
+qkv_gate m=8:  11.36 us [11.23..11.94]  fl(16, 1, 1, 3, 2, 12, 0, 2)
+qkv_gate m=8:   9.89 us [9.28..10.11]  rd(1, 1, 16, 1, 8389349)
+pooler m=1:  17.22 us [16.93..17.44]  fl(16, 2, 2, 2, 2, 12, 0, 1, 1)
+pooler m=1:  17.15 us [17.02..17.28]  fl(16, 2, 2, 2, 3, 12, 0, 1, 1)
+pooler m=1:  16.90 us [16.80..16.96]  fl(16, 2, 2, 2, 3, 12, 1, 1, 1)
+pooler m=1:  17.38 us [17.34..17.50]  fl(16, 2, 2, 3, 3, 12, 0, 1, 1)
+pooler m=1:  18.02 us [17.82..18.08]  fl(16, 2, 2, 3, 2, 12, 0, 1, 1)
+pooler m=1:  16.99 us [16.38..17.09]  rd(1, 1, 16, 1, 8389349)
+pooler m=1:  15.94 us [15.90..16.00]  ringtma(49152, 2, 16, 128, 8, 1) 50.3MB
+pooler m=1:  16.06 us [16.03..16.16]  ringtma(49152, 3, 16, 128, 8, 1) 50.3MB
+Traceback (most recent call last):
+  File "/work/muse_bf16_proj/scratch/agent_fl/ringref.py", line 100, in <module>
+    gs.append(graph(lambda fn=fn, out=out: fn(x, out)))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/muse_bf16_proj/scratch/agent_fl/ringref.py", line 64, in graph
+    with torch.cuda.stream(s): fn(); fn()
+                               ^^^^
+  File "/work/muse_bf16_proj/scratch/agent_fl/ringref.py", line 100, in <lambda>
+    gs.append(graph(lambda fn=fn, out=out: fn(x, out)))
+                                           ^^^^^^^^^^
+  File "/work/muse_bf16_proj/scratch/agent_fl/ringref.py", line 87, in <lambda>
+    fns.append((f"fl{c}", lambda x, out, st_=st_, cfg=fl_cfg(*c), b=comp["base"]: flext.fl_run(st_, x, out, b, cfg)))
+                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: fl: shared memory 279552 > 227 KB (smem x needs m K 2 bytes)
