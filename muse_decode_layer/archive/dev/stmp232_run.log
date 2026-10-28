@@ -1,0 +1,73 @@
+[pj] qkv m=1: ('sk18', 4) 16.2 | ('sk16', 8, 2, 4, 16) 18.0 -> ('sk18', 4)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.6 | ('mk', 16, 4, 3, 4) 17.5 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.8 | ('mk', 32, 4, 3, 4) 18.5 -> ('mk', 32, 4, 3, 4)
+lt qkv T=128: cuBLAS 23.3 us, chosen 1 19.6 us
+lt qkv T=256: cuBLAS 24.5 us, chosen 0 23.1 us
+lt o T=128: cuBLAS 12.6 us, chosen 2 11.9 us
+lt o T=256: cuBLAS 13.2 us, chosen 1 12.7 us
+lt unp T=128: cuBLAS 29.5 us, chosen 1 28.5 us
+lt unp T=256: cuBLAS 31.4 us, chosen 3 28.9 us
+lt pr T=128: cuBLAS 33.1 us, chosen 3 32.5 us
+lt pr T=256: cuBLAS 35.9 us, chosen cuBLAS 35.9 us
+(waited 753s for the GPU lock)
+== decode 1 sliding (T 1)
+  qkv rd/wq     144 CTAs | entry    0.00    0.03    0.10 | exit    9.76   10.14   10.72
+  attn_kernel    16 CTAs | entry   10.91   10.94   10.94 | exit   16.26   16.38   16.38
+  wgemm         132 CTAs | entry   13.31   13.47   13.60 | exit   21.57   22.40   23.10
+  bnd4            4 CTAs | entry   19.49   19.49   19.49 | exit   26.27   26.27   26.30
+  wgemmc        132 CTAs | entry   20.48   22.94   26.94 | exit   41.95   43.71   44.93
+  moeprep         2 CTAs | entry   28.83   28.96   28.96 | exit   46.88   47.20   47.20
+  moe8          132 CTAs | entry   42.94   44.38   47.90 | exit   63.58   70.40   72.35
+  wgemm         132 CTAs | entry   66.72   70.91   73.12 | exit   76.67   76.96   77.41
+  bnd4            4 CTAs | entry   77.38   77.38   77.38 | exit   80.42   80.48   80.48
+== decode 16 sliding (T 16)
+  qkv rd/wq     576 CTAs | entry    0.00    0.10    0.19 | exit   10.78   11.20   11.71
+  attn_kernel   256 CTAs | entry    2.56   12.26   12.45 | exit   16.70   21.02   23.04
+  wgemm         132 CTAs | entry   17.79   21.66   23.68 | exit   28.10   29.22   30.21
+  bnd4           64 CTAs | entry   25.66   25.70   25.76 | exit   32.42   32.51   32.61
+  wgemmc        132 CTAs | entry   31.71   31.87   31.94 | exit   50.91   53.95   55.17
+  moeprep        17 CTAs | entry   36.35   36.45   38.21 | exit   57.22   57.38   58.02
+  moe(sib)      132 CTAs | entry   56.58   56.67   58.53 | exit  125.28  126.75  129.70
+  qkv rd/wq     512 CTAs | entry  126.14  127.23  128.93 | exit  145.02  148.42  150.78
+  bnd4           64 CTAs | entry  147.04  147.65  148.16 | exit  152.58  153.41  154.08
+== decode 32 sliding (T 32)
+  qkv pj        108 CTAs | entry    0.00    0.13    0.16 | exit   12.61   13.47   15.01
+  attn_kernel   256 CTAs | entry    0.83   14.18   15.58 | exit   21.98   25.34   28.74
+  wgemm         132 CTAs | entry   20.26   25.57   29.12 | exit   33.18   34.14   35.74
+  bnd4          128 CTAs | entry   30.53   30.59   30.69 | exit   38.02   38.27   39.04
+  wgemmc        132 CTAs | entry   37.28   37.50   40.03 | exit   57.98   61.06   62.46
+  moeprep        34 CTAs | entry   44.26   44.45   44.74 | exit   64.48   64.64   65.31
+  moe(sib)      132 CTAs | entry   63.87   64.03   66.05 | exit  168.90  170.85  174.59
+  qkv rd/wq     128 CTAs | entry  169.95  171.49  174.53 | exit  190.62  191.49  192.19
+  bnd4          128 CTAs | entry  176.96  177.02  191.62 | exit  193.98  194.05  194.53
+== verify 1 sliding (T 8)
+  qkv rd/wq     144 CTAs | entry    0.00    0.03    0.06 | exit   10.08   10.24   10.91
+  attn8g         24 CTAs | entry   11.14   11.14   11.17 | exit   20.42   20.42   20.45
+  wgemm         132 CTAs | entry   11.87   12.10   12.26 | exit   24.54   25.28   26.14
+  bnd4           32 CTAs | entry   22.27   22.27   22.30 | exit   30.34   30.82   31.14
+  wgemmc        132 CTAs | entry   23.84   25.89   31.71 | exit   46.08   48.74   50.14
+  moeprep         9 CTAs | entry   33.57   33.60   33.70 | exit   52.13   52.32   52.35
+  moe(sib)      132 CTAs | entry   51.52   51.58   53.02 | exit  109.50  110.98  115.33
+  wgemm         132 CTAs | entry  110.50  110.85  111.52 | exit  118.18  118.50  118.94
+  bnd4           32 CTAs | entry  116.58  116.61  116.64 | exit  120.86  120.96  120.96
+== decode 1 full (T 1)
+  qkv rd/wq     144 CTAs | entry    0.00    0.06    0.10 | exit    9.66   10.11   10.88
+  attn_kernel   224 CTAs | entry   10.94   11.23   11.33 | exit   23.55   24.22   24.99
+  wgemm         132 CTAs | entry   15.74   24.67   24.86 | exit   29.47   31.90   34.21
+  bnd4            4 CTAs | entry   27.36   27.36   27.36 | exit   36.51   36.51   36.51
+  wgemmc        132 CTAs | entry   29.12   30.69   37.25 | exit   52.80   54.94   55.87
+  moeprep         2 CTAs | entry   39.07   39.10   39.10 | exit   57.95   58.11   58.11
+  moe8          132 CTAs | entry   54.14   55.62   58.82 | exit   73.82   81.34   83.87
+  wgemm         132 CTAs | entry   78.27   81.92   84.38 | exit   87.30   87.62   88.06
+  bnd4            4 CTAs | entry   88.03   88.03   88.03 | exit   91.01   91.10   91.10
+== decode 16 full (T 16)
+  qkv rd/wq     576 CTAs | entry    0.00    0.10    0.19 | exit   10.78   11.23   11.71
+  attn_kernel   256 CTAs | entry    2.30   12.26   12.48 | exit   19.78  129.06  137.06
+  wgemm         132 CTAs | entry  117.70  129.70  137.47 | exit  141.02  141.73  142.82
+  bnd4           64 CTAs | entry  138.88  138.94  139.01 | exit  144.99  145.25  145.34
+  wgemmc        132 CTAs | entry  144.42  144.58  144.64 | exit  163.97  166.62  168.29
+  moeprep        17 CTAs | entry  149.86  150.21  151.20 | exit  170.24  170.43  171.10
+  moe(sib)      132 CTAs | entry  169.66  169.82  171.65 | exit  263.78  265.18  268.48
+  qkv rd/wq     512 CTAs | entry  264.70  265.70  267.97 | exit  284.96  288.67  289.92
+  bnd4           64 CTAs | entry  286.85  287.62  288.13 | exit  292.13  292.86  293.38
+291.97

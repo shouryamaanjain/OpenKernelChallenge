@@ -1,0 +1,34 @@
+[pj] qkv m=1: ('sk18', 4) 15.7 | ('sk16', 8, 2, 4, 16) 15.0 -> ('sk16', 8, 2, 4, 16)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.2 | ('mk', 16, 4, 3, 4) 17.3 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.3 | ('mk', 32, 4, 3, 4) 17.9 -> ('mk', 32, 4, 3, 4)
+lt qkv T=128: cuBLAS 24.0 us, chosen 1 19.8 us
+lt qkv T=256: cuBLAS 24.7 us, chosen 0 23.3 us
+lt o T=128: cuBLAS 12.3 us, chosen 1 12.0 us
+lt o T=256: cuBLAS 13.4 us, chosen 1 12.6 us
+lt unp T=128: cuBLAS 29.9 us, chosen 3 28.3 us
+lt unp T=256: cuBLAS 31.7 us, chosen 1 29.1 us
+lt pr T=128: cuBLAS 33.2 us, chosen 3 32.6 us
+lt pr T=256: cuBLAS 36.0 us, chosen 2 35.7 us
+eager ok (False, 'routing: token 234 routed to an expert whose biased score is 8.64e-01 below its 8th best (> 0.05)')
+Traceback (most recent call last):
+  File "/work/muse_decode_layer/dev/cap_debug.py", line 28, in <module>
+    L.kernel_fn(data, st)
+  File "/work/muse_decode_layer/sub_v228.py", line 17898, in kernel_fn
+    a = _gemm(st, "o", og, torch.empty((T, HIDDEN), device=dev, dtype=_LT_ODT["o"]))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: info.status != cudaStreamCaptureStatusInvalidated INTERNAL ASSERT FAILED at "/__w/pytorch/pytorch/c10/cuda/CUDACachingAllocator.cpp":2214, please report a bug to PyTorch. Invalid stream capture status
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/work/muse_decode_layer/dev/cap_debug.py", line 27, in <module>
+    with torch.cuda.graph(g):
+  File "/opt/sglang/lib/python3.12/site-packages/torch/cuda/graphs.py", line 1210, in __exit__
+    self.cuda_graph.capture_end()
+  File "/opt/sglang/lib/python3.12/site-packages/torch/cuda/graphs.py", line 649, in capture_end
+    self.capture_end_pre()
+  File "/opt/sglang/lib/python3.12/site-packages/torch/cuda/graphs.py", line 630, in capture_end_pre
+    super().capture_end_pre()
+torch.AcceleratorError: CUDA error: operation failed due to a previous error during capture
+Search for `cudaErrorStreamCaptureInvalidated' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+

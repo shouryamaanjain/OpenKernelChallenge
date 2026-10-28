@@ -1,0 +1,47 @@
+Traceback (most recent call last):
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2906, in _run_ninja_build
+    subprocess.run(
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['ninja', '-v']' returned non-zero exit status 1.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/work/muse_decode_layer/dev/moeh/trace.py", line 19, in <module>
+    exec(compile(src, "test.py", "exec"), g)
+  File "test.py", line 23, in <module>
+    mh = load_inline("moeh_dev_" + os.environ.get("TAG", "a"), cpp_sources=moeh_src.MOEH_CPP, cuda_sources=moeh_src.MOEH_SRC,
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2295, in load_inline
+    return _jit_compile(
+           ^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2398, in _jit_compile
+    _write_ninja_file_and_build_library(
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2555, in _write_ninja_file_and_build_library
+    _run_ninja_build(
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2923, in _run_ninja_build
+    raise RuntimeError(message) from e
+RuntimeError: Error building extension 'moeh_dev_tr': [1/3] ccache c++ -MMD -MF main.o.d -DTORCH_EXTENSION_NAME=moeh_dev_tr -DTORCH_API_INCLUDE_EXTENSION_H -isystem /opt/sglang/lib/python3.12/site-packages/torch/include -isystem /opt/sglang/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -isystem /usr/local/cuda/include -isystem /usr/include/python3.12 -fPIC -std=c++20 -c /root/.cache/torch_extensions/py312_cu130/moeh_dev_tr/main.cpp -o main.o 
+FAILED: [code=1] main.o 
+ccache c++ -MMD -MF main.o.d -DTORCH_EXTENSION_NAME=moeh_dev_tr -DTORCH_API_INCLUDE_EXTENSION_H -isystem /opt/sglang/lib/python3.12/site-packages/torch/include -isystem /opt/sglang/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -isystem /usr/local/cuda/include -isystem /usr/include/python3.12 -fPIC -std=c++20 -c /root/.cache/torch_extensions/py312_cu130/moeh_dev_tr/main.cpp -o main.o 
+/root/.cache/torch_extensions/py312_cu130/moeh_dev_tr/main.cpp: In function ‘void pybind11_init_moeh_dev_tr(pybind11::module_&)’:
+/root/.cache/torch_extensions/py312_cu130/moeh_dev_tr/main.cpp:5:49: error: ‘moeh_trace’ was not declared in this scope
+    5 | m.def("moeh_trace", torch::wrap_pybind_function(moeh_trace), "moeh_trace");
+      |                                                 ^~~~~~~~~~
+[2/3] ccache /usr/local/cuda/bin/nvcc -MD -MF cuda.cuda.o.d -DTORCH_EXTENSION_NAME=moeh_dev_tr -DTORCH_API_INCLUDE_EXTENSION_H -isystem /opt/sglang/lib/python3.12/site-packages/torch/include -isystem /opt/sglang/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -isystem /usr/local/cuda/include -isystem /usr/include/python3.12 -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options '-fPIC' -O3 -gencode=arch=compute_90a,code=sm_90a --use_fast_math -DMH_TRACE -std=c++20 -c /root/.cache/torch_extensions/py312_cu130/moeh_dev_tr/cuda.cu -o cuda.cuda.o 
+/root/.cache/torch_extensions/py312_cu130/moeh_dev_tr/cuda.cu(20): warning #177-D: variable "mh::W_HELP" was declared but never referenced
+  constexpr int NCW = 8, W_PROD = 8, W_HELP = 9, NTHREADS = 320;
+                                     ^
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+/root/.cache/torch_extensions/py312_cu130/moeh_dev_tr/cuda.cu: In function ‘void moeh_forward(at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, int64_t)’:
+/root/.cache/torch_extensions/py312_cu130/moeh_dev_tr/cuda.cu:684:24: warning: ‘cudaError_t cudaGetDriverEntryPoint(const char*, void**, long long unsigned int, cudaDriverEntryPointQueryResult*)’ is deprecated [-Wdeprecated-declarations]
+  684 |     cudaGetDriverEntryPoint("cuTensorMapEncodeTiled", (void**)&enc, cudaEnableDefault, &q);
+      |     ~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/local/cuda/include/cuda_runtime_api.h:13101:46: note: declared here
+13101 | extern __CUDA_DEPRECATED __host__ cudaError_t CUDARTAPI cudaGetDriverEntryPoint(const char *symbol, void **funcPtr, unsigned long long flags, enum cudaDriverEntryPointQueryResult *driverStatus = NULL);
+      |                                              ^~~~~~~~~~~~~~~~~~~~~~~
+ninja: build stopped: subcommand failed.
+

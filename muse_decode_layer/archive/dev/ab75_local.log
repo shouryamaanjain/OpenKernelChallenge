@@ -1,0 +1,31 @@
+(waited 30s for the GPU lock)
+[pj] qkv m=1: ('sk18', 4) 15.5 | ('sk16', 8, 2, 4, 16) 14.8 -> ('sk16', 8, 2, 4, 16)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.4 | ('mk', 16, 4, 3, 4) 17.6 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.1 | ('mk', 32, 4, 3, 4) 18.3 -> ('mke', 32, 4, 3, 4)
+lt qkv T=128: cuBLAS 23.9 us, chosen 1 20.0 us
+lt qkv T=256: cuBLAS 24.3 us, chosen 0 23.0 us
+lt o T=128: cuBLAS 12.5 us, chosen 1 11.8 us
+lt o T=256: cuBLAS 13.5 us, chosen 1 12.7 us
+lt unp T=128: cuBLAS 29.5 us, chosen 3 28.5 us
+lt unp T=256: cuBLAS 31.5 us, chosen 1 29.4 us
+lt pr T=128: cuBLAS 33.6 us, chosen 1 32.5 us
+lt pr T=256: cuBLAS 35.8 us, chosen 2 35.3 us
+AB decode 1  sliding: A    82.3  B    82.2 (1.0021)  B58o    80.5 (0.9825)  BQ    83.6 (1.0160)  BQo    82.5 (1.0062)  BQ6    82.0 (0.9990)  A2    82.3 (0.9979)
+AB decode 1  full   : A    91.8  B    91.9 (0.9991)  B58o    91.1 (0.9912)  BQ    93.8 (1.0183)  BQo    93.6 (1.0165)  BQ6    92.3 (1.0058)  A2    92.0 (1.0005)
+AB decode 16 sliding: A   152.7  B   153.0 (1.0027)  B58o   151.9 (0.9952)  BQ   152.6 (1.0001)  BQo   152.4 (1.0002)  BQ6   152.8 (1.0015)  A2   152.9 (0.9991)
+AB decode 16 full   : A   247.9  B   247.8 (0.9994)  B58o   246.7 (0.9941)  BQ   247.5 (0.9989)  BQo   247.9 (0.9974)  BQ6   247.9 (1.0001)  A2   247.7 (0.9957)
+AB decode 32 sliding: A   177.1  B   176.8 (0.9965)  B58o   176.9 (0.9977)  BQ   177.2 (1.0002)  BQo   177.2 (1.0014)  BQ6   176.8 (0.9972)  A2   177.5 (1.0022)
+AB decode 32 full   : A   409.3  B   410.1 (0.9999)  B58o   409.1 (0.9979)  BQ   410.1 (1.0015)  BQo   408.7 (0.9983)  BQ6   408.9 (0.9985)  A2   409.5 (0.9995)
+AB verify 1  sliding: A   120.0  B   119.5 (0.9964)  B58o   119.2 (0.9957)  BQ   122.7 (1.0258)  BQo   123.2 (1.0270)  BQ6   123.3 (1.0264)  A2   120.2 (1.0003)
+AB verify 1  full   : A   118.7  B   118.8 (1.0008)  B58o   119.2 (1.0031)  BQ   122.5 (1.0315)  BQo   122.7 (1.0347)  BQ6   122.5 (1.0327)  A2   118.7 (1.0014)
+AB verify 16 sliding: A   282.4  B   281.0 (0.9952)  B58o   281.9 (0.9968)  BQ   281.8 (0.9984)  BQo   281.6 (0.9971)  BQ6   282.4 (1.0004)  A2   281.4 (0.9977)
+AB verify 16 full   : A   398.0  B   397.2 (0.9983)  B58o   398.2 (1.0012)  BQ   397.0 (0.9992)  BQo   398.6 (1.0019)  BQ6   397.4 (1.0003)  A2   397.4 (1.0006)
+AB verify 32 sliding: A   369.1  B   369.8 (1.0012)  B58o   369.6 (1.0010)  BQ   369.5 (0.9996)  BQo   369.3 (1.0004)  BQ6   368.7 (0.9994)  A2   368.8 (0.9981)
+AB verify 32 full   : A   625.9  B   625.2 (0.9984)  B58o   626.0 (1.0003)  BQ   625.4 (0.9999)  BQo   625.1 (0.9985)  BQ6   626.4 (0.9992)  A2   625.9 (1.0014)
+AB speedup B over A: decode 1 0.9987, decode 16 0.9985, decode 32 1.0020, verify 1 1.0025, verify 16 1.0038, verify 32 0.9998 | geomean 1.0009
+AB speedup B58o over A: decode 1 1.0153, decode 16 1.0052, decode 32 1.0022, verify 1 1.0024, verify 16 1.0017, verify 32 0.9993 | geomean 1.0043
+AB speedup BQ over A: decode 1 0.9836, decode 16 1.0003, decode 32 0.9992, verify 1 0.9734, verify 16 1.0014, verify 32 1.0003 | geomean 0.9930
+AB speedup BQo over A: decode 1 0.9910, decode 16 1.0008, decode 32 1.0000, verify 1 0.9718, verify 16 1.0013, verify 32 1.0003 | geomean 0.9941
+AB speedup BQ6 over A: decode 1 0.9991, decode 16 0.9990, decode 32 1.0022, verify 1 0.9727, verify 16 0.9996, verify 32 1.0007 | geomean 0.9955
+AB speedup A2 over A: decode 1 1.0014, decode 16 1.0021, decode 32 0.9990, verify 1 0.9995, verify 16 1.0013, verify 32 1.0007 | geomean 1.0007
+AB done (1 s)

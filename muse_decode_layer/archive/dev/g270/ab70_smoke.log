@@ -1,0 +1,32 @@
+[pj] qkv m=1: ('sk18', 4) 15.4 | ('sk16', 8, 2, 4, 16) 15.4 -> ('sk16', 8, 2, 4, 16)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.2 | ('mk', 16, 4, 3, 4) 17.7 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.6 | ('mk', 32, 4, 3, 4) 18.9 -> ('mke', 32, 4, 3, 4)
+lt qkv T=128: cuBLAS 23.9 us, chosen 1 20.2 us
+lt qkv T=256: cuBLAS 24.8 us, chosen 0 23.0 us
+lt o T=128: cuBLAS 12.5 us, chosen 1 11.9 us
+lt o T=256: cuBLAS 13.6 us, chosen 1 13.2 us
+lt unp T=128: cuBLAS 30.1 us, chosen 3 28.7 us
+lt unp T=256: cuBLAS 31.3 us, chosen 1 29.4 us
+lt pr T=128: cuBLAS 34.0 us, chosen 1 32.3 us
+lt pr T=256: cuBLAS 36.1 us, chosen cuBLAS 36.1 us
+GB cutlass modules ['n_c128x128x64', 'n_c128x128x64f', 's_c128x128x64f', 's_c128x64x128'] ready at +25 s
+cudnn_handle created for device_id = 0
+
+GB qkv T=128 cudnn failed RuntimeError('Boolean value of Tensor with more than one value is ambiguous')
+GB qkv T=128: pin3:15 20.2  pin1:15 20.6  deepgemm 24.1  s_c128x64x128:n3 29.0  s_c128x64x128:hn 30.4  s_c128x64x128:kn 30.4  s_c128x64x128:s2 31.2  n_c128x128x64:kn 32.0
+GB qkv T=256 cudnn failed RuntimeError('Boolean value of Tensor with more than one value is ambiguous')
+GB qkv T=256: pin2:124 23.6  pin0:124 23.7  deepgemm 25.0  n_c128x128x64:kn 34.8  n_c128x128x64:hn 35.4  n_c128x128x64:n3 37.6  s_c128x64x128:kn 37.8  s_c128x64x128:n3 40.9
+GB o T=128 cudnn failed RuntimeError('Boolean value of Tensor with more than one value is ambiguous')
+GB o T=128: pin2:15 12.4  pin1:17 12.8  pin0:28 12.9  deepgemm 13.3  s_c128x64x128:d 14.7  s_c128x64x128:hn 14.8  s_c128x64x128:kn 14.9  n_c128x128x64:d 16.8
+GB o T=256 cudnn failed RuntimeError('Boolean value of Tensor with more than one value is ambiguous')
+GB o T=256: pin3:17 13.8  pin1:17 13.9  pin3:18 14.1  deepgemm 14.3  n_c128x128x64:d 17.3  n_c128x128x64:hn 17.9  n_c128x128x64:kn 19.2  s_c128x64x128:d 20.2
+GB unp T=128 cudnn failed RuntimeError('Boolean value of Tensor with more than one value is ambiguous')
+GB unp T=128: pin3:17 28.7  pin1:18 29.0  deepgemm 30.4  s_c128x64x128:d 32.5  s_c128x64x128:hn 33.3  s_c128x64x128:kn 36.5  s_c128x64x128:s2 37.9  n_c128x128x64:s2 38.1
+GB unp T=256 cudnn failed RuntimeError('Boolean value of Tensor with more than one value is ambiguous')
+GB unp T=256: pin3:20 29.5  pin1:20 30.1  deepgemm 32.1  n_c128x128x64:d 39.6  n_c128x128x64:hn 40.0  n_c128x128x64:kn 45.0  s_c128x64x128:d 47.8  s_c128x64x128:hn 47.9
+GB pr T=128 cudnn failed RuntimeError('Boolean value of Tensor with more than one value is ambiguous')
+GB pr T=128: pin3:18 33.2  pin1:17 33.2  deepgemm 34.0  pin3:105 34.1  s_c128x128x64f:s2 44.6  n_c128x128x64f:n3 44.7  s_c128x128x64f:n3 44.8  n_c128x128x64f:kn 44.9
+GB pr T=256 cudnn failed RuntimeError('Boolean value of Tensor with more than one value is ambiguous')
+GB pr T=256: pin2:183 36.0  pin0:183 36.2  deepgemm 36.6  pin0:125 38.0  n_c128x128x64f:kn 49.5  s_c128x128x64f:kn 50.1  n_c128x128x64f:n3 59.4  s_c128x128x64f:n3 59.9
+GB done (27 s)
+submission prepare: 116.1s

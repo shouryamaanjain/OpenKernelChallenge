@@ -1,0 +1,31 @@
+[pj] qkv m=1: ('sk18', 4) 15.6 | ('sk16', 8, 2, 4, 16) 14.8 -> ('sk16', 8, 2, 4, 16)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.3 | ('mk', 16, 4, 3, 4) 17.6 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.0 | ('mk', 32, 4, 3, 4) 18.1 -> ('mke', 32, 4, 3, 4)
+lt qkv T=128: cuBLAS 23.7 us, chosen 3 19.9 us
+lt qkv T=256: cuBLAS 24.4 us, chosen 0 23.3 us
+lt o T=128: cuBLAS 12.5 us, chosen cuBLAS 12.5 us
+lt o T=256: cuBLAS 13.6 us, chosen 1 13.0 us
+lt unp T=128: cuBLAS 29.6 us, chosen 3 28.3 us
+lt unp T=256: cuBLAS 31.7 us, chosen 1 29.1 us
+lt pr T=128: cuBLAS 33.2 us, chosen 1 32.3 us
+lt pr T=256: cuBLAS 36.4 us, chosen 0 36.0 us
+AB decode 1  sliding: A    82.4  B    82.5 (1.0021)  Pall    82.3 (0.9988)  Po    82.8 (1.0043)  Pu    82.4 (1.0025)  Pq    82.4 (1.0008)  Pp    82.4 (1.0012)
+AB decode 1  full   : A    91.4  B    91.7 (1.0023)  Pall    91.6 (1.0002)  Po    91.4 (0.9986)  Pu    91.7 (1.0017)  Pq    91.5 (0.9997)  Pp    91.8 (1.0044)
+AB decode 16 sliding: A   142.1  B   142.7 (1.0070)  Pall   142.7 (1.0027)  Po   142.5 (1.0055)  Pu   142.4 (1.0008)  Pq   142.7 (1.0027)  Pp   142.2 (0.9999)
+AB decode 16 full   : A   238.3  B   238.6 (1.0020)  Pall   238.4 (0.9999)  Po   238.0 (0.9996)  Pu   238.3 (1.0009)  Pq   239.2 (1.0039)  Pp   238.2 (1.0004)
+AB decode 32 sliding: A   176.8  B   176.5 (0.9968)  Pall   177.1 (1.0011)  Po   176.2 (0.9944)  Pu   177.3 (1.0014)  Pq   176.7 (0.9986)  Pp   177.9 (1.0037)
+AB decode 32 full   : A   436.4  B   437.2 (1.0023)  Pall   437.9 (1.0036)  Po   437.1 (0.9995)  Pu   437.3 (1.0006)  Pq   436.6 (0.9993)  Pp   437.5 (1.0029)
+AB verify 1  sliding: A   128.5  B   128.3 (0.9989)  Pall   128.3 (1.0001)  Po   128.3 (1.0002)  Pu   128.1 (0.9963)  Pq   128.7 (1.0006)  Pp   127.7 (0.9963)
+AB verify 1  full   : A   136.4  B   136.6 (1.0024)  Pall   137.2 (1.0035)  Po   136.6 (1.0003)  Pu   136.9 (1.0036)  Pq   136.9 (1.0000)  Pp   136.8 (1.0059)
+AB verify 16 sliding: A   342.1  B   341.2 (0.9969)  Pall   339.4 (0.9939)  Po   339.6 (0.9930)  Pu   339.1 (0.9912)  Pq   340.2 (0.9956)  Pp   345.4 (1.0096)
+AB verify 16 full   : A   395.2  B   395.7 (1.0008)  Pall   396.1 (1.0019)  Po   394.8 (0.9981)  Pu   393.7 (0.9959)  Pq   397.8 (1.0062)  Pp   398.9 (1.0088)
+AB verify 32 sliding: A   382.8  B   382.3 (0.9982)  Pall   403.1 (1.0548)  Po   382.8 (1.0003)  Pu   382.8 (0.9996)  Pq   388.6 (1.0154)  Pp   400.6 (1.0446)
+AB verify 32 full   : A   586.1  B   587.0 (1.0030)  Pall   601.9 (1.0270)  Po   587.1 (1.0028)  Pu   584.0 (0.9960)  Pq   592.0 (1.0092)  Pp   601.8 (1.0265)
+AB speedup B over A: decode 1 0.9978, decode 16 0.9949, decode 32 1.0006, verify 1 1.0002, verify 16 1.0020, verify 32 1.0001 | geomean 0.9993
+AB speedup Pall over A: decode 1 1.0008, decode 16 0.9983, decode 32 0.9978, verify 1 0.9990, verify 16 1.0038, verify 32 0.9568 | geomean 0.9926
+AB speedup Po over A: decode 1 0.9973, decode 16 0.9967, decode 32 1.0033, verify 1 0.9997, verify 16 1.0056, verify 32 0.9989 | geomean 1.0002
+AB speedup Pu over A: decode 1 0.9977, decode 16 0.9992, decode 32 0.9990, verify 1 1.0017, verify 16 1.0075, verify 32 1.0016 | geomean 1.0011
+AB speedup Pq over A: decode 1 0.9995, decode 16 0.9969, decode 32 1.0011, verify 1 0.9995, verify 16 1.0014, verify 32 0.9869 | geomean 0.9975
+AB speedup Pp over A: decode 1 0.9979, decode 16 0.9999, decode 32 0.9967, verify 1 1.0011, verify 16 0.9907, verify 32 0.9631 | geomean 0.9915
+AB done (1 s)
+submission prepare: 57.1s
