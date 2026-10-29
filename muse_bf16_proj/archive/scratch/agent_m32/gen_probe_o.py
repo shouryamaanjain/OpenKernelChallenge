@@ -1,0 +1,326 @@
+# agent_m32: generate the H200 check-run probe scratch/agent_m32/probe_m32.py.
+# kernel_fn is plain torch (passes the 9 tests). prepare() builds one extension (xq = src/m32_body.cu, plus the v98
+# baseline kernels wq = src/wq.cu and ol = src/ol.cu), checks every exact xq config (bitwise one-hot probe rows at the
+# escape columns vs the bf16-rounded FP64 reference + judge-like rel L2 / per-row checks, repeated), times everything
+# judge-style per shape (CUDA graph of one launch, cold L2 = a 256 MB read before every replay, alternating order,
+# RR rounds x RN reps, minus a trivial-kernel graph), prints per-CTA timelines of chosen configs, and re-prints all
+# result lines at exit (the judge log keeps only the last 16 KB).
+# usage: python3 scratch/agent_m32/gen_probe.py [out.py]
+import os, re, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+
+# probe o1: o m=128 (and m=256, for the m256 agent) with og launched plainly vs with a size-1 cluster attribute.
+# ogp cfg: (NT, NWG, KQ, STG, WP, LA); LA 1 = cluster attribute (as og / v98), 0 = plain launch. lt cfg: (layout, pins).
+SHAPES = [
+    ("o", 128, [
+        ("lt", (1, (66, 18, 1, 0, 0, 4, 35, 0, 2))),
+        ("ogp", (128, 1, 1, 8, 1, 1)), ("ogp", (128, 1, 1, 8, 1, 0)),
+        ("ogp", (128, 1, 1, 9, 1, 1)), ("ogp", (128, 1, 1, 9, 1, 0)),
+        ("ogp", (128, 2, 1, 8, 1, 0)), ("ogp", (128, 1, 2, 8, 1, 0)), ("ogp", (128, 2, 2, 8, 1, 0)),
+        ("ogp", (128, 1, 1, 8, 0, 0)), ("ogp", (128, 1, 1, 6, 1, 0)),
+    ]),
+    ("o", 256, [
+        ("lt", (1, (66, 21, 1, 0, 0, 4, 35, 0, 2))),
+        ("ogp", (256, 1, 1, 5, 1, 1)), ("ogp", (256, 1, 1, 5, 1, 0)), ("ogp", (256, 2, 1, 5, 1, 0)),
+    ]),
+]
+TL = []
+
+
+def strip_torch(s):
+    return s.replace('#include <torch/extension.h>\n', '').replace('#include <ATen/cuda/CUDAContext.h>\n', '')
+
+
+def cuda_source():
+    cfgs = sorted({c for _, _, cl in SHAPES for k, c in cl if k == "ogp"})
+    src = "#define OGP_LIST " + " ".join("OGPL(%d, %d, %d, %d, %d, 0, 1, 1)" % c[:5] for c in sorted({c[:5] for c in cfgs})) + "\n"
+    src += strip_torch(open(ROOT + '/src/m32og.cu').read())
+    src += "\n" + strip_torch(open(ROOT + '/src/lts.cu').read())
+    return src
+
+
+CPP = ("void ogp_run(torch::Tensor w, torch::Tensor x, torch::Tensor out, int64_t NT, int64_t NWG, int64_t KQ, int64_t STG, int64_t WP, torch::Tensor dbg, int64_t abl, int64_t MW, int64_t CL, int64_t LA);\n"
+       "int64_t lts_run(torch::Tensor x, torch::Tensor w, torch::Tensor out, torch::Tensor cfg, torch::Tensor ws, int64_t layout);\n")
+
+
+def host_helpers():
+    src = open(ROOT + '/sub_v98.py').read()
+    m = re.search(r"^def pack_w_og\(.*?(?=^def |^[A-Z_]+ = |^# ----|^# host side)", src, re.S | re.M)
+    assert m
+    return m.group(0).rstrip() + "\n"
+
+
+TEMPLATE = r'''# okc: problem=muse_bf16_proj
+"""probe_o1 (agent_m32): o m=128 / 256 with og launched plainly vs with a cluster attribute (src/m32og.cu) (src/m32_body.cu: big TMA chunks, x resident or
+staged with W, VE escape corrections off the tail, distributed epilogue) vs the v98 kernels (wq, ol) on the judge GPU.
+kernel_fn is plain torch; everything else happens in prepare()."""
+import os
+import statistics
+import time
+import atexit
+from typing import TypedDict
+
+import torch
+from torch.utils.cpp_extension import load_inline
+
+
+class Weights(TypedDict):
+    qkv_gate: torch.Tensor  # bfloat16 [2304, 8192]
+    o: torch.Tensor         # bfloat16 [8192, 1024]
+    pooler: torch.Tensor    # bfloat16 [4096, 8192]
+    unpooler: torch.Tensor  # bfloat16 [8192, 4096]
+    router: torch.Tensor    # float32 [256, 8192]
+
+class Config(TypedDict):
+    m: int
+    n: int
+    k: int
+    layer: str
+
+class Inputs(TypedDict):
+    x: torch.Tensor
+    config: Config
+
+
+PRE = r"""#include <c10/cuda/CUDAStream.h>
+namespace at { namespace cuda { using c10::cuda::getCurrentCUDAStream; } }
+"""
+CUDA_SRC = PRE + r"""@@CUDA@@"""
+CPP_SRC = r"""@@CPP@@"""
+SHAPES = @@SHAPES@@
+TLC = @@TL@@
+
+_OUT = []
+atexit.register(lambda: print("\n".join(["[M32-END]"] + _OUT), flush=True))
+
+
+def _p(line):
+    _OUT.append(line)
+    print(line, flush=True)
+
+
+@@HOST@@
+
+
+def _graph(fn):
+    s = torch.cuda.Stream()
+    s.wait_stream(torch.cuda.current_stream())
+    with torch.cuda.stream(s):
+        fn(); fn()
+    torch.cuda.current_stream().wait_stream(s)
+    torch.cuda.synchronize()
+    g = torch.cuda.CUDAGraph()
+    with torch.cuda.graph(g):
+        fn()
+    torch.cuda.synchronize()
+    return g
+
+
+def _inputs(m, seed, outliers, dev, K):
+    """reference.generate_input's distribution (normal / 1% channels x30, ~1/8 one-hot power-of-two probe rows)."""
+    g = torch.Generator(device=dev).manual_seed(seed)
+    x = torch.randn((m, K), generator=g, device=dev)
+    if outliers:
+        idx = torch.randperm(K, generator=g, device=dev)[: max(1, K // 100)]
+        x[:, idx] *= 30
+    pr = torch.rand((m,), generator=g, device=dev) < 0.125
+    if m >= 8:
+        pr[torch.randint(m, (1,), generator=g, device=dev)] = True
+    cols = torch.randint(K, (m,), generator=g, device=dev)
+    sg = torch.randint(2, (m,), generator=g, device=dev) * 2 - 1
+    pw = torch.randint(3, 8, (m,), generator=g, device=dev)
+    spike = torch.zeros_like(x).scatter_(1, cols[:, None], (sg * 2.0 ** pw).float()[:, None])
+    return torch.where(pr[:, None], spike, x).to(torch.bfloat16)
+
+
+def _probe_x(w, m):
+    """one-hot rows at the columns of the smallest |w| (where the 12-bit escapes live) and random columns."""
+    K = w.shape[1]
+    cols = (torch.argsort(w.float().abs().flatten())[:4 * m] % K).tolist()
+    g = torch.Generator(device=w.device).manual_seed(7)
+    x = torch.zeros((m, K), device=w.device)
+    for i in range(m):
+        c = cols[i] if i % 2 == 0 else int(torch.randint(K, (1,), generator=g, device=w.device))
+        x[i, c] = 2.0 ** (3 + i % 5) * (1 if i % 3 else -1)
+    return x.to(torch.bfloat16)
+
+
+def _check(fn, w, m, dev):
+    """bitwise probe rows (escape columns) + judge rule (rel L2 <= 1e-2, rows <= 5e-2 with the 0.1 floor, probe rows
+    <= 1e-3), normal and outlier inputs, each replayed 3x."""
+    xp = _probe_x(w, m)
+    rp = (xp.double() @ w.double().t()).to(torch.bfloat16).double()
+    out = torch.empty((m, w.shape[0]), dtype=torch.bfloat16, device=dev)
+    for _ in range(3):
+        out.fill_(float("nan")); fn(xp, out); torch.cuda.synchronize()
+        d = float((out.double() - rp).abs().nan_to_num(1e30).max())
+        if d != 0.0:
+            return False, f"probe rows not exact (max |diff| {d:.2e})"
+    worst = 0.0
+    for sd, outl in ((11, False), (13, True)):
+        x = _inputs(m, sd, outl, dev, w.shape[1])
+        ref = x.double() @ w.double().t()
+        for _ in range(3):
+            out.fill_(float("nan")); fn(x, out); torch.cuda.synchronize()
+            o = out.double()
+            if not bool(torch.isfinite(o).all()):
+                return False, "NaN/Inf"
+            err = float((o - ref).norm() / ref.norm())
+            rows = (o - ref).norm(dim=1) / torch.maximum(ref.norm(dim=1), 0.1 * ref.norm(dim=1).mean())
+            pr = ((x != 0).sum(-1) == 1).nonzero().flatten()
+            pe = float(((o[pr] - ref[pr]).norm(dim=1) / ref[pr].norm(dim=1)).max()) if len(pr) else 0.0
+            worst = max(worst, err)
+            if not (err <= 1e-2 and float(rows.max()) <= 5e-2 and pe <= 1e-3):
+                return False, f"err {err:.2e} row {float(rows.max()):.2e} probe {pe:.2e}"
+    return True, f"exact, relL2 {worst:.2e}"
+
+
+def _probe(weights, t_start):
+    dev = weights["pooler"].device
+    os.environ.setdefault("TORCH_CUDA_ARCH_LIST", "9.0a")
+    t0 = time.time()
+    ext = load_inline("m32_probe_o1", cpp_sources=CPP_SRC, cuda_sources=CUDA_SRC, functions=["ogp_run", "lts_run"],
+                      extra_cuda_cflags=["-O3", "-gencode=arch=compute_90a,code=sm_90a"],
+                      extra_ldflags=["-lcuda", "-lcublasLt"], verbose=False)
+    _p(f"[M32] {torch.cuda.get_device_name(dev)} compiled {time.time() - t0:.0f}s")
+    FL = torch.ones(64 << 20, dtype=torch.float32, device=dev)
+
+    def tg(gs, reps):
+        ev = [[] for _ in gs]
+        for r in range(reps):
+            for i in (range(len(gs)) if r % 2 == 0 else reversed(range(len(gs)))):
+                FL.sum()
+                a, b = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+                a.record(); gs[i].replay(); b.record()
+                ev[i].append((a, b))
+        torch.cuda.synchronize()
+        return [statistics.median(a.elapsed_time(b) * 1e3 for a, b in e) for e in ev]
+
+    z = torch.zeros(1, device=dev)
+    gfix = _graph(lambda: z.add_(1))
+    nodbg = torch.zeros(0, dtype=torch.int64, device=dev)
+    RR, RN = (1, 3) if os.environ.get("PROBE_FAST") else (7, 41)
+    cache = {}
+
+    lt_ws = torch.empty(32 << 20, dtype=torch.uint8, device=dev)
+
+    def runner(layer, kind, c):
+        w = weights[layer].contiguous()
+        if kind == "ogp":
+            NT, NWG, KQ, STG, WP, LA = c
+            if WP and ("pk", layer) not in cache:
+                cache[("pk", layer)] = pack_w_og(w)
+            wsrc = cache[("pk", layer)] if WP else w
+            return lambda x, out: ext.ogp_run(wsrc, x, out, NT, NWG, KQ, STG, WP, nodbg, 0, 1, 1, LA)
+        if kind == "lt":
+            if ("wt", layer) not in cache:
+                cache[("wt", layer)] = w.t().contiguous()
+            wl = cache[("wt", layer)] if c[0] & 1 else w
+            cfg = torch.tensor(list(c[1]) + [32 << 20], dtype=torch.int64)
+            return lambda x, out: ext.lts_run(x, wl, out, cfg, lt_ws, c[0])
+        raise ValueError(kind)
+
+    for layer, m, cands in SHAPES:
+        if time.time() - t_start > 230:
+            _p(f"[M32] time budget: skipping {layer} m={m}")
+            continue
+        w = weights[layer].contiguous()
+        n, K = w.shape
+        named, keep = [], []
+        for kind, c in cands:
+            nm = f"{kind}{c}"
+            try:
+                fn = runner(layer, kind, c)
+                ok, msg = _check(fn, w, m, dev)
+            except Exception as ex:
+                ok, msg = False, str(ex)[:150]
+            if not ok:
+                _p(f"[M32] {layer} m={m} {nm} FAIL {msg}")
+                continue
+            x = _inputs(m, 3, False, dev, K)
+            out = torch.empty((m, n), dtype=torch.bfloat16, device=dev)
+            keep.extend([x, out])
+            named.append((nm, msg, _graph(lambda fn=fn, x=x, out=out: fn(x, out))))
+        if not named:
+            continue
+        gs = [g for _, _, g in named] + [gfix]
+        tg(gs, 5)
+        res = [tg(gs, RN) for _ in range(RR)]
+        tf = statistics.median(r[-1] for r in res)
+        rows = []
+        for i, (nm, msg, _) in enumerate(named):
+            v = [r[i] - r[-1] for r in res]
+            rows.append((statistics.median(v), min(v), max(v), nm, msg))
+        _p(f"[M32] == {layer} m={m} (gfix {tf:.2f}; t = graph - gfix, median of {RR} x {RN} [min..max])")
+        for t, a, b, nm, msg in sorted(rows):
+            _p(f"[M32] {t:6.2f} [{a:6.2f}..{b:6.2f}] {nm}  {msg}")
+        del named, gs
+    # timelines: stamps 1 first W chunk, 2 loop end (warp 0), 10 loop end (last warp), 3 after VE, 4 after the K-phase
+    # hand-over, 6 cluster exchange, 9 helper staging done, 7 end
+    for layer, m, c in TLC:
+        if time.time() - t_start > 260:
+            break
+        try:
+            w = weights[layer]
+            n, K = w.shape
+            G = (n // (64 * c[1])) * c[2]
+            dbg = torch.zeros(G * 16, dtype=torch.int64, device=dev)
+            f, _ = xq_runner(layer, c, dbg)
+            x = _inputs(m, 3, False, dev, K)
+            out = torch.empty((m, n), dtype=torch.bfloat16, device=dev)
+            g = _graph(lambda: f(x, out))
+            vals = []
+            for _ in range(9):
+                dbg.zero_(); FL.sum(); g.replay(); torch.cuda.synchronize()
+                a_ = dbg.view(G, 16).double()
+                t0_ = a_[:, 0].min()
+                vals.append(torch.where(a_ > 0, (a_ - t0_) / 1e3, torch.full_like(a_, float("nan"))))
+            v = torch.stack(vals).nanmedian(dim=0).values
+            sms = len(set(int(s_) for s_ in dbg.view(G, 16)[:, 5].tolist()))
+            names = {1: "first", 2: "loop", 10: "lastw", 3: "ve", 4: "kq", 6: "xchg", 9: "stg", 7: "end"}
+
+            def st3(k):
+                col = v[:, k]
+                col = col[~torch.isnan(col)]
+                return "-" if col.numel() == 0 else f"{float(col.min()):.2f}/{float(col.median()):.2f}/{float(col.max()):.2f}"
+            _p(f"[M32] TL {layer} m={m} xq{c} SMs {sms}: " + " | ".join(f"{names[k]} {st3(k)}" for k in (1, 2, 10, 3, 4, 6, 9, 7)))
+            del g
+        except Exception as ex:
+            _p(f"[M32] TL {layer} xq{c} failed: {str(ex)[:120]}")
+    _p(f"[M32] done {time.time() - t_start:.0f}s")
+
+
+def prepare(weights: Weights):
+    t_start = time.time()
+    st = {k: v.contiguous() for k, v in weights.items() if k != "router"}
+    r = weights["router"].contiguous()
+    hi = r.to(torch.bfloat16)
+    lo = (r - hi.float()).to(torch.bfloat16)
+    st["router_hi_t"] = hi.t().contiguous()
+    st["router_lo_t"] = lo.t().contiguous()
+    try:
+        _probe(weights, t_start)
+    except Exception as e:
+        _p(f"[M32] probe failed: {str(e)[:300]}")
+    torch.cuda.synchronize()
+    return st
+
+
+def kernel_fn(data: Inputs, st) -> torch.Tensor:
+    x = data["x"]
+    cfg = data["config"]
+    layer, n = cfg["layer"], cfg["n"]
+    if layer == "router":
+        acc = torch.mm(x, st["router_hi_t"], out_dtype=torch.float32)
+        acc += torch.mm(x, st["router_lo_t"], out_dtype=torch.float32)
+        return acc
+    return x @ st[layer][:n].T
+'''
+
+if __name__ == '__main__':
+    out = sys.argv[1] if len(sys.argv) > 1 else HERE + '/probe_o1.py'
+    src = (TEMPLATE.replace('@@CUDA@@', cuda_source()).replace('@@CPP@@', CPP).replace('@@SHAPES@@', repr(SHAPES))
+           .replace('@@TL@@', repr(TL)).replace('@@HOST@@', host_helpers()))
+    open(out, 'w').write(src)
+    print('wrote', out, len(src))

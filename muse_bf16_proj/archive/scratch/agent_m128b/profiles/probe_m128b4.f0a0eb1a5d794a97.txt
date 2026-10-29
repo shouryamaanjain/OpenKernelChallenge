@@ -1,0 +1,216 @@
+okc run f0a0eb1a5d794a97 on muse_bf16_proj
+submission  /home/ubuntu/okc-work/muse_bf16_proj/scratch/agent_m128b/probe_m128b4.py
+status      ok
+passed      true
+speedup     1.0280603147153438
+speedup_ci  [1.0126394099946137 1.0434812194360739]
+score_us    4698.9460937781505
+tests       9/9 passed
+
+scored shapes (µs; speed of light is the reference's bound)
+case                                                         sglang      yours  speedup        sol  
+layer=qkv_gate load=decode 1 m=1                              14.27      14.35   0.995x       7.87  
+layer=o load=decode 1 m=1                                      6.72       6.88   0.977x       3.50  
+layer=pooler load=decode 1 m=1                                21.34      21.49   0.993x      13.99  
+layer=unpooler load=decode 1 m=1                               7.10       7.14   0.996x       1.75  
+layer=router load=decode 1 m=1                                10.13      14.13   0.717x       1.75  
+layer=qkv_gate load=decode 16 m=16                            14.26      14.10   1.011x       7.93  
+layer=o load=decode 16 m=16                                    7.10       7.01   1.014x       3.56  
+layer=pooler load=decode 16 m=16                              21.46      21.47   0.999x      14.06  
+layer=unpooler load=decode 16 m=16                            18.59      18.24   1.019x      14.06  
+layer=router load=decode 16 m=16                              14.66      14.43   1.016x       1.81  
+layer=qkv_gate load=decode 32 m=32                            14.58      14.26   1.022x       8.00  
+layer=o load=decode 32 m=32                                    7.09       6.82   1.040x       3.62  
+layer=pooler load=decode 32 m=32                              21.73      21.43   1.014x      14.14  
+layer=unpooler load=decode 32 m=32                            18.90      18.61   1.015x      14.14  
+layer=router load=decode 32 m=32                              15.17      14.80   1.025x       1.86  
+layer=qkv_gate load=verify 1 m=8                              14.34      13.84   1.036x       7.90  
+layer=o load=verify 1 m=8                                      6.80       6.54   1.040x       3.53  
+layer=pooler load=verify 1 m=8                                21.70      21.28   1.020x      14.02  
+layer=unpooler load=verify 1 m=8                               7.17       6.90   1.039x       1.76  
+layer=router load=verify 1 m=8                                26.40      14.28   1.849x       1.78  
+layer=qkv_gate load=verify 16 m=128                           17.42      17.12   1.018x       8.42  
+layer=o load=verify 16 m=128                                   7.34       7.30   1.006x       3.99  
+layer=pooler load=verify 16 m=128                             25.76      24.98   1.031x      14.64  
+layer=unpooler load=verify 16 m=128                           19.87      19.87   1.000x      14.64  
+layer=router load=verify 16 m=128                             16.46      16.39   1.005x       2.21  
+layer=qkv_gate load=verify 32 m=256                           19.78      19.95   0.991x       9.77  
+layer=o load=verify 32 m=256                                   9.23       9.34   0.989x       4.48  
+layer=pooler load=verify 32 m=256                             30.93      31.09   0.995x      17.37  
+layer=unpooler load=verify 32 m=256                           24.24      24.25   1.000x      17.37  
+layer=router load=verify 32 m=256                             17.92      17.78   1.008x       2.68  
+
+profile 0: layer=qkv_gate load=decode 1 m=1
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_128x8_64x12_4x1_v_bz_splitK_TNT                     9.5 µs  85.1%      1
+void cublasLt::splitKreduce_kernel<32, 16, int, float, __...       1.7 µs  14.9%      1
+total                                                             11.1 µs
+
+profile 1: layer=o load=decode 1 m=1
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_64x8_64x16_2x1_v_bz_TNT                             5.2 µs 100.0%      1
+total                                                              5.2 µs
+
+profile 2: layer=pooler load=decode 1 m=1
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_128x8_64x12_4x1_v_bz_splitK_TNT                    19.4 µs  92.5%      1
+void cublasLt::splitKreduce_kernel<32, 16, int, float, __...       1.6 µs   7.5%      1
+total                                                             20.9 µs
+
+profile 3: layer=unpooler load=decode 1 m=1
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_64x8_64x16_4x1_v_bz_splitK_TNT                      4.0 µs  73.5%      1
+void cublasLt::splitKreduce_kernel<32, 16, int, float, __...       1.4 µs  26.5%      1
+total                                                              5.4 µs
+
+profile 4: layer=router load=decode 1 m=1
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tss_64x8_64x16_4x1_v_bz_splitK_NNT                      7.7 µs  65.2%      2
+void cublasLt::splitKreduce_kernel<32, 16, int, float, fl...       3.2 µs  26.7%      2
+void at::native::vectorized_elementwise_kernel<4, at::nat...       1.0 µs   8.1%      1
+total                                                             11.9 µs
+
+profile 5: layer=qkv_gate load=decode 16 m=16
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_64x16_64x16_4x1_v_bz_splitK_TNT                     7.9 µs  82.9%      1
+void cublasLt::splitKreduce_kernel<32, 16, int, float, __...       1.6 µs  17.1%      1
+total                                                              9.6 µs
+
+profile 6: layer=o load=decode 16 m=16
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_64x16_64x16_2x1_v_bz_TNT                            4.5 µs 100.0%      1
+total                                                              4.5 µs
+
+profile 7: layer=pooler load=decode 16 m=16
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_128x16_64x11_4x1_v_bz_splitK_TNT                   19.5 µs  91.8%      1
+void cublasLt::splitKreduce_kernel<32, 16, int, float, __...       1.7 µs   8.2%      1
+total                                                             21.2 µs
+
+profile 8: layer=unpooler load=decode 16 m=16
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_64x16_64x16_2x1_v_bz_TNT                           18.7 µs 100.0%      1
+total                                                             18.7 µs
+
+profile 9: layer=router load=decode 16 m=16
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tss_64x16_64x16_4x1_v_bz_splitK_NNT                     8.0 µs  64.0%      2
+void cublasLt::splitKreduce_kernel<32, 16, int, float, fl...       3.6 µs  28.8%      2
+void at::native::vectorized_elementwise_kernel<4, at::nat...       0.9 µs   7.2%      1
+total                                                             12.5 µs
+
+profile 10: layer=qkv_gate load=decode 32 m=32
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_64x32_64x16_4x1_v_bz_splitK_TNT                     8.4 µs  82.2%      1
+void cublasLt::splitKreduce_kernel<32, 16, int, float, __...       1.8 µs  17.8%      1
+total                                                             10.3 µs
+
+profile 11: layer=o load=decode 32 m=32
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_64x32_64x16_2x1_v_bz_TNT                            5.1 µs 100.0%      1
+total                                                              5.1 µs
+
+profile 12: layer=pooler load=decode 32 m=32
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_128x32_64x10_4x1_v_bz_splitK_TNT                   20.3 µs  91.2%      1
+void cublasLt::splitKreduce_kernel<32, 16, int, float, __...       2.0 µs   8.8%      1
+total                                                             22.2 µs
+
+profile 13: layer=unpooler load=decode 32 m=32
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_64x32_64x16_2x1_v_bz_TNT                           19.1 µs 100.0%      1
+total                                                             19.1 µs
+
+profile 14: layer=router load=decode 32 m=32
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tss_32x64_64x16_4x1_v_bz_splitK_NNN                     8.1 µs  63.4%      2
+void cublasLt::splitKreduce_kernel<32, 16, int, float, fl...       3.7 µs  28.8%      2
+void at::native::vectorized_elementwise_kernel<4, at::nat...       1.0 µs   7.8%      1
+total                                                             12.8 µs
+
+profile 15: layer=qkv_gate load=verify 1 m=8
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_128x8_64x12_4x1_v_bz_splitK_TNT                     9.2 µs  84.6%      1
+void cublasLt::splitKreduce_kernel<32, 16, int, float, __...       1.7 µs  15.4%      1
+total                                                             10.8 µs
+
+profile 16: layer=o load=verify 1 m=8
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_64x8_64x16_2x1_v_bz_TNT                             4.2 µs 100.0%      1
+total                                                              4.2 µs
+
+profile 17: layer=pooler load=verify 1 m=8
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_128x8_64x12_4x1_v_bz_splitK_TNT                    19.3 µs  91.9%      1
+void cublasLt::splitKreduce_kernel<32, 16, int, float, __...       1.7 µs   8.1%      1
+total                                                             21.0 µs
+GPU busy (kernels overlap: PDL or streams)                        20.7 µs
+an overlapping kernel's time includes any wait for the one before it, so the rows add up to more
+
+profile 18: layer=unpooler load=verify 1 m=8
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_64x8_64x16_4x1_v_bz_splitK_TNT                      4.0 µs  72.3%      1
+void cublasLt::splitKreduce_kernel<32, 16, int, float, __...       1.5 µs  27.7%      1
+total                                                              5.5 µs
+
+profile 19: layer=router load=verify 1 m=8
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tss_64x8_64x16_4x1_v_bz_splitK_NNT                      7.9 µs  64.4%      2
+void cublasLt::splitKreduce_kernel<32, 16, int, float, fl...       3.5 µs  28.5%      2
+void at::native::vectorized_elementwise_kernel<4, at::nat...       0.9 µs   7.1%      1
+total                                                             12.2 µs
+
+profile 20: layer=qkv_gate load=verify 16 m=128
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_96x64_64x10_4x2_h_bz_splitK_TNN                    12.5 µs  80.1%      1
+void cublasLt::splitKreduce_kernel<32, 16, int, float, __...       3.1 µs  19.9%      1
+total                                                             15.6 µs
+
+profile 21: layer=o load=verify 16 m=128
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_128x64_64x8_1x2_h_bz_TNT                            5.4 µs 100.0%      1
+total                                                              5.4 µs
+
+profile 22: layer=pooler load=verify 16 m=128
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_64x64_64x13_2x1_v_bz_TNT                           24.6 µs 100.0%      1
+total                                                             24.6 µs
+
+profile 23: layer=unpooler load=verify 16 m=128
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_128x64_64x8_1x2_h_bz_TNT                           20.3 µs 100.0%      1
+total                                                             20.3 µs
+
+profile 24: layer=router load=verify 16 m=128
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tss_64x32_64x16_2x4_h_bz_splitK_NNT                     9.0 µs  64.7%      2
+void cublasLt::splitKreduce_kernel<32, 16, int, float, fl...       3.8 µs  27.7%      2
+void at::native::vectorized_elementwise_kernel<4, at::nat...       1.1 µs   7.6%      1
+total                                                             13.9 µs
+
+profile 25: layer=qkv_gate load=verify 32 m=256
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_96x64_64x10_2x4_h_bz_TNN                           20.7 µs 100.0%      1
+total                                                             20.7 µs
+
+profile 26: layer=o load=verify 32 m=256
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_128x128_64x6_2x1_v_bz_TNT                           8.5 µs 100.0%      1
+total                                                              8.5 µs
+
+profile 27: layer=pooler load=verify 32 m=256
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_128x64_64x8_1x2_h_bz_TNT                           32.3 µs 100.0%      1
+total                                                             32.3 µs
+
+profile 28: layer=unpooler load=verify 32 m=256
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tst_128x128_64x6_2x1_v_bz_TNT                          24.9 µs 100.0%      1
+total                                                             24.9 µs
+
+profile 29: layer=router load=verify 32 m=256
+kernel                                                           GPU time  share  calls
+nvjet_sm90_tss_64x32_64x16_1x2_h_bz_splitK_NNT                    10.6 µs  71.3%      2
+void cublasLt::splitKreduce_kernel<32, 16, int, float, fl...       3.2 µs  21.5%      2
+void at::native::vectorized_elementwise_kernel<4, at::nat...       1.1 µs   7.3%      1
+total                                                             14.9 µs
