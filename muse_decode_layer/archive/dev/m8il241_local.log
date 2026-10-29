@@ -1,0 +1,62 @@
+(waited 1043s for the GPU lock)
+[pj] qkv m=1: ('sk18', 4) 15.2 | ('sk16', 8, 2, 4, 16) 14.8 -> ('sk16', 8, 2, 4, 16)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 16.8 | ('mk', 16, 4, 3, 4) 17.2 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.2 | ('mk', 32, 4, 3, 4) 18.2 -> ('mke', 32, 4, 3, 4)
+lt qkv T=128: cuBLAS 23.5 us, chosen 1 20.3 us
+lt qkv T=256: cuBLAS 24.2 us, chosen 2 22.2 us
+lt o T=128: cuBLAS 12.8 us, chosen 1 11.8 us
+lt o T=256: cuBLAS 13.4 us, chosen 1 12.9 us
+lt unp T=128: cuBLAS 29.2 us, chosen 3 28.3 us
+lt unp T=256: cuBLAS 31.3 us, chosen 1 29.3 us
+lt pr T=128: cuBLAS 33.1 us, chosen 1 32.2 us
+lt pr T=256: cuBLAS 36.5 us, chosen 2 35.6 us
+M8IL compiled in 53 s
+M8IL d1 sliding: local routes 2 over 2 experts [1, 1] (57 MB)
+M8IL d1 sliding: event 88.64 us, moe8 first entry 41.98 us after the layer start
+M8IL d1 sliding   entry                  med   1.41  max   4.10
+M8IL d1 sliding   tables ready           med   5.12  max   5.63
+M8IL d1 sliding   C: B loads issued      med   5.63  max   7.17
+M8IL d1 sliding   P: first TMA issued    med   6.14  max   7.68
+M8IL d1 sliding   C: first stage data    med   8.45  max  11.78
+M8IL d1 sliding   W13(0) end             med  13.82  max  16.90
+M8IL d1 sliding   W13(1) end             med  19.71  max  23.04
+M8IL d1 sliding   C: loop end            med  25.86  max  28.42
+M8IL d1 sliding   exit (cluster_sync)    med  26.62  max  29.18
+M8IL d1 full: local routes 2 over 2 experts [1, 1] (57 MB)
+M8IL d1 full: event 99.15 us, moe8 first entry 52.86 us after the layer start
+M8IL d1 full   entry                  med   1.02  max   4.10
+M8IL d1 full   tables ready           med   5.12  max   5.38
+M8IL d1 full   C: B loads issued      med   5.63  max   7.17
+M8IL d1 full   P: first TMA issued    med   5.89  max   7.68
+M8IL d1 full   C: first stage data    med   8.32  max  11.52
+M8IL d1 full   W13(0) end             med  13.82  max  16.64
+M8IL d1 full   W13(1) end             med  19.71  max  22.78
+M8IL d1 full   C: loop end            med  25.60  max  28.16
+M8IL d1 full   exit (cluster_sync)    med  26.62  max  28.93
+M8IL failed: TypeError("moe8c_run(): incompatible function arguments. The following argument types are supported:\n    1. (arg0: torch.Tensor, arg1: torch.Tensor, arg2: torch.Tensor, arg3: torch.Tensor, arg4: torch.Tensor, arg5: torch.Tensor, arg6: torch.Tensor, arg7: torch.Tensor, arg8: torch.Tensor, arg9: torch.Tensor, arg10: typing.SupportsInt | typing.SupportsIndex) -> None\n\nInvoked with: tensor([[  35.4440,  -59.8373,    6.7307,  ...,  121.6631,   20.2560,\n           37.9367],\n        [ -62.1423, -268.4980,   10.6158,  ...,   72.3411,  243.1059,\n         -416.1921],\n        [   0.0000,    0.0000,    0.0000,  ...,    0.0000,    0.0000,\n            0.0000],\n        ...,\n        [   0.0000,    0.0000,    0.0000,  ...,    0.0000,    0.0000,\n            0.0000],\n        [   0.0000,    0.0000,    0.0000,  ...,    0.0000,    0.0000,\n            0.0000],\n        [   0.0000,    0.0000,    0.0000,  ...,    0.0000,    0.0000,\n            0.0000]], device='cuda:0'), tensor([[  3,  17, 204, 153, 201,  51,  99, 187]], device='cuda:0',\n       dtype=torch.int32), tensor([0], device='cuda:0', dtype=torch.int32), tensor([[0.4472, 0.3654, 0.3818, 0.4266, 0.8766, 0.8268, 0.1725, 0.3582]],\n       device='cuda:0'), tensor([0.9150, 1.0596, 0.9253,  ..., 1.1514, 1.0272, 0.8018], device='cuda:0'), tensor([[-1.0650e-29,  3.0859e-01, -1.0524e-07,  ...,  9.9609e-01,\n          1.1353e-02, -5.9375e-01]], device='cuda:0', dtype=torch.bfloat16), tensor([], device='cuda:0'), tensor([], device='cuda:0'), tensor([0.0043, 0.0008, 0.0131, 0.0296, 0.0220, 0.0141, 0.0517, 0.0012, 0.0018,\n        0.0028, 0.0058, 0.0081, 0.0055, 0.0155, 0.0324, 0.0276, 0.0015, 0.0037,\n        0.0016, 0.0054, 0.0151, 0.0016, 0.0067, 0.0013, 0.0124, 0.0029, 0.0062,\n        0.0237, 0.0028, 0.0018, 0.0176, 0.0101], device='cuda:0'), tensor([], device='cuda:0')")   run8(); run8()
+    ^^^^^^
+  File "/work/muse_decode_layer/sub_m8il241.py", line 17841, in run8
+    m.moe8c_run(z, ids, ls_t, wts, st["post_w32"], out8, E0, E0, st["mgs2"], E0)
+TypeError: moe8c_run(): incompatible function arguments. The following argument types are supported:
+    1. (arg0: torch.Tensor, arg1: torch.Tensor, arg2: torch.Tensor, arg3: torch.Tensor, arg4: torch.Tensor, arg5: torch.Tensor, arg6: torch.Tensor, arg7: torch.Tensor, arg8: torch.Tensor, arg9: torch.Tensor, arg10: typing.SupportsInt | typing.SupportsIndex) -> None
+
+Invoked with: tensor([[  35.4440,  -59.8373,    6.7307,  ...,  121.6631,   20.2560,
+           37.9367],
+        [ -62.1423, -268.4980,   10.6158,  ...,   72.3411,  243.1059,
+         -416.1921],
+        [   0.0000,    0.0000,    0.0000,  ...,    0.0000,    0.0000,
+            0.0000],
+        ...,
+        [   0.0000,    0.0000,    0.0000,  ...,    0.0000,    0.0000,
+            0.0000],
+        [   0.0000,    0.0000,    0.0000,  ...,    0.0000,    0.0000,
+            0.0000],
+        [   0.0000,    0.0000,    0.0000,  ...,    0.0000,    0.0000,
+            0.0000]], device='cuda:0'), tensor([[  3,  17, 204, 153, 201,  51,  99, 187]], device='cuda:0',
+       dtype=torch.int32), tensor([0], device='cuda:0', dtype=torch.int32), tensor([[0.4472, 0.3654, 0.3818, 0.4266, 0.8766, 0.8268, 0.1725, 0.3582]],
+       device='cuda:0'), tensor([0.9150, 1.0596, 0.9253,  ..., 1.1514, 1.0272, 0.8018], device='cuda:0'), tensor([[-1.0650e-29,  3.0859e-01, -1.0524e-07,  ...,  9.9609e-01,
+          1.1353e-02, -5.9375e-01]], device='cuda:0', dtype=torch.bfloat16), tensor([], device='cuda:0'), tensor([], device='cuda:0'), tensor([0.0043, 0.0008, 0.0131, 0.0296, 0.0220, 0.0141, 0.0517, 0.0012, 0.0018,
+        0.0028, 0.0058, 0.0081, 0.0055, 0.0155, 0.0324, 0.0276, 0.0015, 0.0037,
+        0.0016, 0.0054, 0.0151, 0.0016, 0.0067, 0.0013, 0.0124, 0.0029, 0.0062,
+        0.0237, 0.0028, 0.0018, 0.0176, 0.0101], device='cuda:0'), tensor([], device='cuda:0')
+

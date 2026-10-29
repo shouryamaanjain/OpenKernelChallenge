@@ -1,0 +1,73 @@
+[pj] qkv m=1: ('sk18', 4) 15.9 | ('sk16', 8, 2, 4, 16) 18.3 -> ('sk18', 4)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 18.1 | ('mk', 16, 4, 3, 4) 17.8 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.8 | ('mk', 32, 4, 3, 4) 19.2 -> ('mke', 32, 4, 3, 4)
+lt qkv T=128: cuBLAS 24.2 us, chosen 1 19.9 us
+lt qkv T=256: cuBLAS 24.8 us, chosen 0 22.7 us
+lt o T=128: cuBLAS 12.6 us, chosen 1 12.0 us
+lt o T=256: cuBLAS 13.8 us, chosen 1 13.1 us
+lt unp T=128: cuBLAS 29.5 us, chosen 3 28.4 us
+lt unp T=256: cuBLAS 31.7 us, chosen 1 29.4 us
+lt pr T=128: cuBLAS 33.7 us, chosen 3 32.8 us
+lt pr T=256: cuBLAS 37.1 us, chosen 0 36.2 us
+(waited 400s for the GPU lock)
+== [_QCARVE=58] decode 16 sliding (T 16): layer end med 154.78 us
+  qkv rd/wq   576 | entry    0.00    0.13    0.19 | exit   12.19   12.70   13.25
+  attn        256 | entry    2.14    2.30   13.79 | exit   18.18   19.14   21.95
+  wgemm       132 | entry   19.23   20.70   22.94 | exit   27.30   28.26   29.18
+  bnd4         64 | entry   25.09   25.18   25.22 | exit   31.42   31.49   31.71
+  wgemmc      132 | entry   30.98   31.04   31.10 | exit   50.43   53.54   55.36
+  moeprep      17 | entry   36.48   37.31   37.98 | exit   57.44   57.50   58.14
+  moe(sib)    132 | entry   56.67   56.83   58.59 | exit  124.90  126.46  129.73
+  qkv rd/wq   512 | entry  125.98  126.94  129.70 | exit  147.10  149.76  151.68
+  bnd4         64 | entry  148.96  149.12  149.25 | exit  153.50  154.24  154.78
+(waited 62s for the GPU lock)
+== [_QCARVE=58] decode 32 sliding (T 32): layer end med 195.14 us
+  qkv pj      108 | entry    0.00    0.06    0.13 | exit   12.64   13.41   14.50
+  attn        256 | entry    0.86   14.02   14.94 | exit   21.60   25.60   30.02
+  wgemm       132 | entry   20.26   25.95   30.08 | exit   35.23   36.45   37.54
+  bnd4        128 | entry   32.10   32.19   32.32 | exit   39.81   40.03   41.09
+  wgemmc      132 | entry   39.01   39.20   42.05 | exit   59.71   62.98   64.67
+  moeprep      34 | entry   46.18   46.30   46.66 | exit   66.75   66.91   67.49
+  moe(sib)    132 | entry   66.24   66.34   68.13 | exit  170.34  171.49  174.91
+  qkv rd/wq   128 | entry  171.36  172.13  175.46 | exit  190.50  191.65  192.35
+  bnd4        128 | entry  177.34  177.44  191.49 | exit  194.14  194.21  195.14
+== [_QCARVE=58&_OPREW=0] decode 16 sliding (T 16): layer end med 156.19 us
+  qkv rd/wq   576 | entry    0.00    0.13    0.19 | exit   12.06   12.64   13.28
+  attn        256 | entry    2.18    2.27   13.79 | exit   18.02   19.17   21.57
+  wgemm       132 | entry   19.23   20.64   22.11 | exit   28.67   29.63   30.43
+  bnd4         64 | entry   25.79   26.02   26.30 | exit   32.61   32.70   32.80
+  wgemmc      132 | entry   32.00   32.10   32.16 | exit   51.01   54.69   56.54
+  moeprep      17 | entry   36.45   36.86   38.85 | exit   58.56   58.72   59.30
+  moe(sib)    132 | entry   58.11   58.14   59.78 | exit  126.24  128.26  131.33
+  qkv rd/wq   512 | entry  127.10  128.74  131.10 | exit  148.13  150.78  153.02
+  bnd4         64 | entry  149.98  150.11  150.18 | exit  155.17  155.71  156.19
+== [_QCARVE=58&_OPREW=0] decode 32 sliding (T 32): layer end med 197.06 us
+  qkv pj      108 | entry    0.00    0.06    0.13 | exit   12.70   13.54   14.43
+  attn        256 | entry    0.86   14.24   14.94 | exit   21.60   25.73   28.03
+  wgemm       132 | entry   19.78   26.18   28.10 | exit   36.22   37.02   38.43
+  bnd4        128 | entry   31.94   32.00   32.64 | exit   40.80   41.02   42.21
+  wgemmc      132 | entry   39.94   40.19   42.88 | exit   61.25   64.45   66.18
+  moeprep      34 | entry   47.71   47.78   48.22 | exit   68.22   68.42   69.06
+  moe(sib)    132 | entry   67.68   67.87   69.70 | exit  171.84  173.57  175.94
+  qkv rd/wq   128 | entry  172.99  174.27  177.02 | exit  192.13  193.25  194.30
+  bnd4        128 | entry  179.30  179.36  193.12 | exit  196.19  196.26  197.06
+== [_QCARVE=58&_OPREW=3] decode 16 sliding (T 16): layer end med 154.40 us
+  qkv rd/wq   576 | entry    0.00    0.13    0.19 | exit   12.16   12.64   13.18
+  attn        256 | entry    2.21    2.30   13.76 | exit   18.05   19.10   21.66
+  wgemm       132 | entry   19.07   20.74   22.24 | exit   27.65   28.42   29.15
+  bnd4         64 | entry   25.12   25.22   25.25 | exit   31.68   31.78   31.87
+  wgemmc      132 | entry   31.07   31.26   31.39 | exit   49.82   53.22   55.07
+  moeprep      17 | entry   35.84   36.19   37.66 | exit   57.22   57.38   57.95
+  moe(sib)    132 | entry   56.42   56.54   58.40 | exit  125.41  126.82  130.21
+  qkv rd/wq   512 | entry  126.43  127.30  129.73 | exit  146.08  149.50  150.91
+  bnd4         64 | entry  148.19  148.29  148.77 | exit  152.74  153.76  154.40
+== [_QCARVE=58&_OPREW=3] decode 32 sliding (T 32): layer end med 195.07 us
+  qkv pj      108 | entry    0.00    0.06    0.16 | exit   12.70   13.50   14.37
+  attn        256 | entry    0.80   14.21   14.94 | exit   21.22   25.66   29.34
+  wgemm       132 | entry   19.84   26.14   29.34 | exit   35.49   36.35   37.63
+  bnd4        128 | entry   32.16   32.45   32.61 | exit   39.81   40.10   41.02
+  wgemmc      132 | entry   39.14   39.33   42.08 | exit   59.39   63.07   64.54
+  moeprep      34 | entry   46.21   46.27   46.69 | exit   66.69   66.82   67.39
+  moe(sib)    132 | entry   66.08   66.21   68.06 | exit  169.86  172.35  175.14
+  qkv rd/wq   128 | entry  170.91  172.99  175.42 | exit  190.98  191.90  192.58
+  bnd4        128 | entry  177.47  177.57  191.42 | exit  194.50  194.56  195.07
