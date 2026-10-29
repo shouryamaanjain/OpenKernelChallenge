@@ -1,0 +1,15 @@
+[
+["0", "threadIdx.x == 0", "  const uint32_t idxb0 = smem_u32(idx_bar);\n", "after"],
+["1 + (threadIdx.x >> 7)", "(threadIdx.x & 127) == 0 && threadIdx.x < 384", "    float m[2] = {R[0] * 0.125f, R[1] * 0.125f};", "before"],
+["4", "threadIdx.x == 0", "        if (t == 0) wb[row] = lt * ex2(m[hf] - OFFSET);\n      }\n    }\n", "after"],
+["5", "threadIdx.x == 0", "  __syncthreads();   // every warpgroup's partial staged (the gatherer joins here, after the cluster wait)\n", "after"],
+["7", "threadIdx.x == 0", "    if (c == 0) st_async_v2(pdst + 32 * 4, OFFSET, W, pbar);   // the owner's weight l 2^(m - OFFSET) = W\n", "after"],
+["8", "threadIdx.x == 0", "  mbar_wait(rxbar, 0);\n", "after"],
+["10", "threadIdx.x == 0", "    lsum += __shfl_xor_sync(0xffffffffu, lsum, 1);\n", "before"],
+["11", "threadIdx.x == 0", "        *reinterpret_cast<uint4*>(p.out + (tok0 + j) * p.Hq * 64 + qh * 64 + 8 * c) = make_uint4(ov[0], ov[1], ov[2], ov[3]);", "before"],
+["12", "threadIdx.x == 0", "        *reinterpret_cast<uint4*>(p.out + (tok0 + j) * p.Hq * 64 + qh * 64 + 8 * c) = make_uint4(ov[0], ov[1], ov[2], ov[3]);", "after"],
+["13", "threadIdx.x == 0", "    if (w < ntiles) issue_qk(w);\n    wg_commit();\n    wg_wait0();\n", "after"],
+["14", "threadIdx.x == 384", "    cluster_wait();   // every CTA's receive barrier initialized", "after"],
+["15", "threadIdx.x == 128", "        if (t == 0) wb[row] = lt * ex2(m[hf] - OFFSET);\n      }\n    }\n", "after"],
+["16", "threadIdx.x == 256", "        if (t == 0) wb[row] = lt * ex2(m[hf] - OFFSET);\n      }\n    }\n", "after"]
+]

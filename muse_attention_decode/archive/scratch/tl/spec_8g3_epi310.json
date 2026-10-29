@@ -1,0 +1,104 @@
+[
+[
+"0",
+"threadIdx.x == 0",
+"  const uint32_t idxb0 = smem_u32(idx_bar);\n",
+"after"
+],
+[
+"1 + (threadIdx.x >> 7)",
+"(threadIdx.x & 127) == 0 && threadIdx.x < 384",
+"    float m[2] = {R[0] * 0.125f, R[1] * 0.125f};",
+"before"
+],
+[
+"4",
+"threadIdx.x == 0",
+"    named_bar(7, 384);   // every tile consumed: the ring is free\n",
+"after"
+],
+[
+"5",
+"threadIdx.x == 0",
+"      my[37 * 128 + wtid] = m[1];\n    }\n    named_bar(7, 384);\n",
+"after"
+],
+[
+"6",
+"threadIdx.x == 0",
+"      // push: row (token 2*cwp + hf, head g) -> CTA row % C",
+"before"
+],
+[
+"7",
+"threadIdx.x == 0",
+"        if (t == 0) st_async_v2(dst + 32 * 4, m[hf], lt, bar);\n      }\n",
+"after"
+],
+[
+"8",
+"threadIdx.x == 0",
+"  mbar_wait(rxbar, 0);\n",
+"after"
+],
+[
+"9",
+"threadIdx.x == 0",
+"    float M = fmaxf(fmaxf(ml[0].x, ml[1].x), fmaxf(ml[2].x, ml[3].x));",
+"before"
+],
+[
+"10",
+"threadIdx.x == 0",
+"        *reinterpret_cast<uint4*>(p.out + (tok0 + j) * p.Hq * 64 + qh * 64 + 8 * d8) = make_uint4(ov[0], ov[1], ov[2], ov[3]);",
+"before"
+],
+[
+"11",
+"threadIdx.x == 0",
+"        *reinterpret_cast<uint4*>(p.out + (tok0 + j) * p.Hq * 64 + qh * 64 + 8 * d8) = make_uint4(ov[0], ov[1], ov[2], ov[3]);",
+"after"
+],
+[
+"12",
+"threadIdx.x == 384",
+"    cp_wait<G3PD>();\n",
+"before"
+],
+[
+"13",
+"threadIdx.x == 0",
+"    issue_qk(w);\n    wg_commit();\n    wg_wait0();\n",
+"after"
+],
+[
+"14",
+"threadIdx.x == 0",
+"    named_bar(5, 384);   // the consumers' prologue rows landed\n",
+"after"
+],
+[
+"15",
+"threadIdx.x == 0",
+"  named_bar(1, 512);   // the q staging (in the V^T buffers) is consumed\n",
+"before"
+],
+[
+"16",
+"threadIdx.x == 0",
+"  const int safe_lo = window ? (s + L - window) : -2147483647;",
+"before"
+],
+[
+"17",
+"threadIdx.x == 384",
+"    asm volatile(\"bar.sync 4, 128;\\n\" ::: \"memory\");   // barrier inits (thread 512) seen by the warpgroup\n",
+"after"
+],
+[
+"18",
+"threadIdx.x == 384",
+"    asm volatile(\"bar.sync 4, 128;\\n\" ::: \"memory\");   // the first tiles' entries landed in every producer thread\n",
+"after"
+]
+]

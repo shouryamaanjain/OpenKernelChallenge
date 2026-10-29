@@ -1,0 +1,68 @@
+[
+[
+"0",
+"threadIdx.x == 0",
+"  const uint32_t idxb0 = smem_u32(idx_bar);\n",
+"after"
+],
+[
+"1 + (threadIdx.x >> 7)",
+"(threadIdx.x & 127) == 0 && threadIdx.x < 512",
+"    // ---- 4c. push partial rows: row (token 2*cwp + hf, head 8*h + g); 2 partials per row per CTA (one per parity).\n",
+"before"
+],
+[
+"5",
+"threadIdx.x == 0",
+"    const uint32_t rx_base = smem_u32(RX);\n    #pragma unroll\n    for (int hf = 0; hf < 2; hf++) {\n      const float lt = o[32 + 2 * hf];",
+"before"
+],
+[
+"6",
+"threadIdx.x == 0",
+"    asm volatile(\"setmaxnreg.dec.sync.aligned.u32 96;\\n\" ::: \"memory\");\n  }\n  if (is_gather) cluster_wait();",
+"before"
+],
+[
+"7",
+"threadIdx.x == 512",
+"  if (is_gather) cluster_wait();\n",
+"before"
+],
+[
+"8",
+"threadIdx.x == 0",
+"  // ---- 5. merge this CTA's rows; K > 1: then across the request's clusters\n  mbar_wait(rxbar, 0);\n",
+"after"
+],
+[
+"9",
+"threadIdx.x == 0",
+"  if (p.K == 1) return;\n  __syncthreads();\n  if (tid == 0) s_flag[0] = arrive_last(p.counter + (b * p.ngrp + grp) * C + rank, p.K);\n",
+"after"
+],
+[
+"10",
+"threadIdx.x == 0",
+"  if (s_flag[0] == 0) return;\n",
+"before"
+],
+[
+"11",
+"threadIdx.x == 0",
+"  if (s_flag[0] == 0) return;\n",
+"after"
+],
+[
+"12",
+"threadIdx.x == 0",
+"    finalize_row8(p, lt, o, vs, gv, tok0 + (row >> 4), grp * 16 + (row & 15), d8, act);\n  }\n}",
+"before"
+],
+[
+"13",
+"threadIdx.x == 512",
+"    cp_wait<0>();\n    named_bar(14, NTQ);   // re-grow only after every consumer grew its registers (else a deadlock)\n",
+"before"
+]
+]

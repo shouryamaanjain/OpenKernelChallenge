@@ -1,0 +1,110 @@
+[
+[
+"0",
+"threadIdx.x == 0",
+"  const size_t tok0 = (size_t)b * L;\n",
+"after"
+],
+[
+"1",
+"threadIdx.x == 0",
+"  cp_wait<1>();\n  csync();\n  if (rope) {",
+"after"
+],
+[
+"2",
+"threadIdx.x == 0",
+"  // the first tiles' gathers fly while the query/key/value rows are prepared\n",
+"before"
+],
+[
+"3",
+"threadIdx.x == 0",
+"  // the merge's transaction barrier: its init's cluster-scope fence is slow",
+"before"
+],
+[
+"4",
+"threadIdx.x == 0",
+"  Acc1 a1;\n",
+"before"
+],
+[
+"5",
+"threadIdx.x == 0",
+"  if (L == 1 && p.window != 0 && STAGES >= 3 && ntiles <= 2) {\n    cp_wait<0>();\n    __syncthreads();\n",
+"after"
+],
+[
+"6 + (threadIdx.x >> 5)",
+"(threadIdx.x & 31) == 0 && threadIdx.x < 128",
+"  if (ONEH) {   // warp pairs (2k, 2k + 1) hold halves of the same rows' keys",
+"before"
+],
+[
+"10",
+"threadIdx.x == 0",
+"  // ---- 4. push this warp's partial rows to the CTAs that merge them\n",
+"before"
+],
+[
+"11",
+"threadIdx.x == 0",
+"  const uint32_t rx_base = smem_u32(RX), bar_base = smem_u32(rxbar);\n",
+"after"
+],
+[
+"15",
+"threadIdx.x == 0 && it == 0",
+"    cp_wait<STAGES - 2>();\n    csync();   // tile it landed everywhere",
+"after"
+],
+[
+"16",
+"threadIdx.x == 0 && it == ntiles - 1",
+"    cp_wait<STAGES - 2>();\n    csync();   // tile it landed everywhere",
+"after"
+],
+[
+"17",
+"threadIdx.x == 0",
+"  if (Kp == 1) return;\n  csync();\n  if (tid == 0) s_flag[0] = arrive_last(",
+"before"
+],
+[
+"18",
+"threadIdx.x == 0",
+"  if (s_flag[0] == 0) return;\n",
+"before"
+],
+[
+"19",
+"threadIdx.x == 0",
+"  if (s_flag[0] == 0) return;\n",
+"after"
+],
+[
+"20",
+"threadIdx.x == 0",
+"    finalize_row_s(p, a, vs, gv, tok0 + j, qh, d4, act);\n  }\n}",
+"before"
+],
+[
+"12",
+"threadIdx.x == 0",
+"        mbar_wait(smem_u32(rxbar), 0);\n        float w[NCD];\n",
+"after"
+],
+[
+"13",
+"threadIdx.x == 0",
+"        const float r = rsqrtf(ss * (1.f / 64.f) + 1e-5f);\n",
+"before"
+],
+[
+"14",
+"threadIdx.x == 0",
+"        *reinterpret_cast<__nv_bfloat162*>(op) = ob;\n",
+"after"
+]
+]

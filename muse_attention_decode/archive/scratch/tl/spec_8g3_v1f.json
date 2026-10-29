@@ -1,0 +1,74 @@
+[
+[
+"0",
+"threadIdx.x == 0",
+"  const uint32_t idxb0 = smem_u32(idx_bar);\n",
+"after"
+],
+[
+"1 + (threadIdx.x >> 7)",
+"(threadIdx.x & 127) == 0 && threadIdx.x < 384",
+"    float m[2] = {R[0] * 0.125f, R[1] * 0.125f};",
+"before"
+],
+[
+"4",
+"threadIdx.x == 0",
+"    named_bar(7, 384);   // every tile consumed: the ring is free\n",
+"after"
+],
+[
+"6",
+"threadIdx.x == 0",
+"      // push: row (token 2*cwp + hf, head g) -> CTA row % C",
+"before"
+],
+[
+"7",
+"threadIdx.x == 0",
+"        if (t == 0) st_async_v2(dst + 32 * 4, m[hf], lt, bar);\n      }\n",
+"after"
+],
+[
+"8",
+"threadIdx.x == 0",
+"  mbar_wait(rxbar, 0);\n",
+"after"
+],
+[
+"9",
+"threadIdx.x == 0",
+"      const int j = row >> 3, qh = hkv * 8 + (row & 7);\n      if (Kp == 1) {",
+"before"
+],
+[
+"10",
+"threadIdx.x == 0",
+"  if (Kp == 1) return;\n  __syncthreads();\n  if (tid == 0) s_flag[0] = arrive_last(p.counter + (b * Hkvp + hkv)",
+"before"
+],
+[
+"11",
+"threadIdx.x == 0",
+"  if (s_flag[0] == 0) return;\n  {   // the request's last cluster: its rows' accumulated (sum w O, sum w l), 8 lanes per row",
+"before"
+],
+[
+"12",
+"threadIdx.x == 0",
+"  if (s_flag[0] == 0) return;\n  {   // the request's last cluster: its rows' accumulated (sum w O, sum w l), 8 lanes per row",
+"after"
+],
+[
+"13",
+"threadIdx.x == 0",
+"    issue_qk(w);\n    wg_commit();\n    wg_wait0();\n",
+"after"
+],
+[
+"14",
+"threadIdx.x == 0",
+"      finalize_row8s(p, lt, o, vs, gv, tok0 + (row >> 3), hkv * 8 + (row & 7), d8, act);\n    }\n",
+"after"
+]
+]

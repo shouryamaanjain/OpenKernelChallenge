@@ -1,0 +1,56 @@
+[
+[
+"0",
+"threadIdx.x == 0",
+"  const uint32_t idxb0 = smem_u32(idx_bar);\n",
+"after"
+],
+[
+"1 + (threadIdx.x >> 7)",
+"(threadIdx.x & 127) == 0 && threadIdx.x < 384",
+"    float m[2] = {R[0] * 0.125f, R[1] * 0.125f};",
+"before"
+],
+[
+"4",
+"threadIdx.x == 0",
+"    named_bar(7, 384);   // every tile consumed: the ring is free\n",
+"after"
+],
+[
+"9",
+"threadIdx.x == 0",
+"      float* red = reinterpret_cast<float*>(ring);   // [16 warps][8 chunks][9]",
+"before"
+],
+[
+"10",
+"threadIdx.x == 0",
+"        finalize_row8s(p, lt, o8, vs, gv, tok0 + (kc >> 3), hkv * 8 + (kc & 7), c8, wq == 0);\n",
+"after"
+],
+[
+"13",
+"threadIdx.x == 0",
+"    if (w < ntiles) issue_qk(w);\n    wg_commit();\n    wg_wait0();\n",
+"after"
+],
+[
+"6",
+"threadIdx.x == 0",
+"      if constexpr (COOP) {   // the merged rows -> this split's global slot, LL words",
+"before"
+],
+[
+"7",
+"threadIdx.x == 0",
+"          if (t == 0) asm volatile(\"st.relaxed.gpu.global.v2.u32 [%0], {%1, %2};\\n\"",
+"before"
+],
+[
+"8",
+"threadIdx.x == 0",
+"    __syncthreads();   // the epoch (s_flag[1]) is visible to every thread; the ring is free\n",
+"after"
+]
+]
