@@ -1,0 +1,71 @@
+[pj] qkv m=1: ('sk18', 4) 12.9 | ('sk16', 8, 2, 4, 16) 12.9 -> ('sk16', 8, 2, 4, 16)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 14.3 | ('mk', 16, 4, 3, 4) 14.5 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 15.4 | ('mk', 32, 4, 3, 4) 16.0 -> ('mke', 32, 4, 3, 4)
+lt qkv T=128: cuBLAS 20.4 us, chosen 1 19.0 us
+lt qkv T=256: cuBLAS 23.2 us, chosen 0 21.0 us
+lt o T=128: cuBLAS 10.7 us, chosen 1 10.1 us
+lt o T=256: cuBLAS 12.5 us, chosen 1 12.0 us
+lt unp T=128: cuBLAS 23.0 us, chosen 1 21.6 us
+lt unp T=256: cuBLAS 27.7 us, chosen 1 27.0 us
+lt pr T=128: cuBLAS 27.0 us, chosen cuBLAS 27.0 us
+lt pr T=256: cuBLAS 32.4 us, chosen 2 30.9 us
+MT v16 sliding: experts 19 routes 192 tokens/expert [69, 20, 18, 13, 13, 12, 11, 6, 5, 5, 3, 3, 3, 3, 2, 2, 2, 1, 1]
+MT v16 sliding run 1: CTA end min 167.9 med 168.6 p90 169.6 max 170.3 us | a: n 6144 med 1.12 sum 7558 A: n 3072 med 1.09 sum 3804 w: n 256 med 24.16 sum 6161 W: n 128 med 25.63 sum 3231
+MT   prologue (us after each CTA's entry, medians): first weights requested(115) 5.28 | gate(114) nan | first data(2) 7.84 | (112) 3.62 | end 168.4
+MT   holes (own-kind durations > 1.5 x median): total 610 CTA-us of 21055 after first data (2.9%), count 376; data0 med 8.1
+MT   hole   3.8 us cta 87 item 13 (a completing at 28.16)
+MT   hole   3.6 us cta 87 item 14 (a completing at 32.896)
+MT   hole   3.6 us cta 52 item 1 (a completing at 13.792)
+MT   hole   3.3 us cta 32 item 1 (a completing at 12.96)
+MT   hole   3.2 us cta 54 item 46 (A completing at 115.552)
+MT   hole   3.1 us cta 37 item 1 (a completing at 12.864)
+MT   hole   3.1 us cta 39 item 1 (a completing at 12.896)
+MT   hole   3.1 us cta 35 item 1 (a completing at 12.832)
+MT   cta 44 end 170.1 data0 8.0 n 71 items a9.5 a11.1 a12.1 a13.1 a14.5 a15.7 a16.9 a18.1 a19.2 a20.2 a21.3 a22.5 a23.8 a25.0 a26.5 a27.7 a28.9 a30.0 a31.1 a32.2 a33.4 a34.8 a36.1 a37.2 a38.3 a39.3 a40.4 a41.6 a43.1 a44.3 a45.5 a46.6 a47.6 a48.7 a49.9 a51.1 a52.4 a53.7 a54.8 a56.0 a57.2 a58.5 a59.6 a60.6 w89.9 w111.3 A114.8 A115.9 A117.0 A118.1 A119.3 A120.4 A121.5 A122.6 A123.7 A124.8 A125.9 A126.9 A128.0 A129.1 A130.1 A131.3 A132.2 W157.5 A160.0 A161.0 A163.0 A164.0 A164.9 A166.8 A167.8
+MT   cta 28 end 170.3 data0 13.2 n 63 items a15.2 a16.7 a17.9 a19.0 a20.1 a21.2 a22.4 a23.6 a24.6 a25.8 a26.9 a28.0 a29.2 a30.3 a31.4 a32.4 a33.5 a34.6 a35.7 a36.7 a37.9 a39.0 a40.1 a41.2 a42.2 a43.3 a44.3 a45.2 a46.2 a47.2 a48.3 a49.3 a50.4 a51.6 a52.8 a53.9 a55.0 a56.2 a57.4 a58.7 a59.8 a60.9 a62.0 a63.0 w91.7 w112.4 W146.8 A149.2 A150.3 A151.3 A152.3 A153.3 A154.5 A155.5 A156.7 A157.8 A158.8 A159.9 A160.9 A161.9 A162.8 A164.6 A165.3
+MT   cta 64 end 167.9 data0 8.0 n 76 items a9.7 a11.2 a12.3 a13.4 a14.5 a15.6 a16.7 a17.8 a18.8 a19.8 a20.8 a22.0 a23.5 a25.5 a27.6 a29.0 a30.1 a31.2 a32.3 a33.5 a34.7 a36.0 a37.1 a38.2 a39.3 a40.4 a41.6 a42.9 a44.3 a45.4 a46.5 a47.6 a48.7 a49.8 a51.0 a52.2 a53.5 a54.8 a55.9 a57.0 a58.2 a59.4 a60.5 a61.5 a62.6 a63.6 w90.0 w111.4 A115.3 A116.4 A117.5 A118.6 A119.7 A120.8 A121.9 A123.0 A124.1 A125.2 A126.2 A127.3 A128.4 A129.6 A130.8 A131.9 A133.0 A134.0 W153.5 A156.3 A157.4 A158.6 A159.4 A161.5 A162.4 A163.3 A165.2 A165.8
+MT v32 sliding: experts 23 routes 365 tokens/expert [114, 46, 33, 26, 25, 20, 20, 15, 13, 12, 8, 6, 5, 5, 5, 2, 2, 2, 2, 1, 1, 1, 1]
+MT v32 sliding run 1: CTA end min 199.6 med 207.0 p90 208.0 max 209.2 us | a: n 6656 med 1.12 sum 8416 A: n 3328 med 1.06 sum 3748 w: n 352 med 25.44 sum 8894 W: n 176 med 24.86 sum 4320
+MT   prologue (us after each CTA's entry, medians): first weights requested(115) 6.43 | gate(114) nan | first data(2) 9.22 | (112) 6.21 | end 206.8
+MT   holes (own-kind durations > 1.5 x median): total 644 CTA-us of 26053 after first data (2.5%), count 327; data0 med 9.3
+MT   hole   4.1 us cta 7 item 47 (A completing at 143.392)
+MT   hole   3.9 us cta 97 item 1 (a completing at 16.224)
+MT   hole   3.7 us cta 33 item 1 (a completing at 15.872)
+MT   hole   3.7 us cta 17 item 1 (a completing at 15.872)
+MT   hole   3.7 us cta 3 item 47 (A completing at 143.2)
+MT   hole   3.7 us cta 100 item 1 (a completing at 15.936)
+MT   hole   3.7 us cta 37 item 1 (a completing at 15.872)
+MT   hole   3.6 us cta 123 item 1 (a completing at 15.968)
+MT   cta 23 end 209.0 data0 9.3 n 75 items a11.2 a14.9 a16.1 a17.2 a18.8 a20.5 a21.8 a22.9 a23.7 a24.7 a25.9 a27.0 a27.8 a28.8 a31.0 a33.5 a34.6 a35.8 a37.6 a39.4 a40.5 a41.6 a42.7 a43.9 a45.4 a47.5 a48.6 a49.7 a50.8 a51.8 a53.5 a55.1 a56.8 a57.8 a58.9 a60.0 a61.4 a63.5 a64.5 a65.7 a66.7 a67.7 a68.8 w98.6 w123.8 w144.5 A147.4 A148.4 A149.4 A150.5 A151.5 A152.5 A153.6 A154.6 A155.7 A156.8 A157.9 A159.0 A160.1 A161.2 A162.3 A163.4 A164.4 A165.5 A166.6 A167.6 A168.6 A169.7 A170.8 A171.8 A172.8 A173.7 A174.7 A175.4 W205.4
+MT   cta 14 end 209.2 data0 9.3 n 75 items a11.2 a15.2 a16.4 a17.6 a18.8 a20.0 a21.2 a22.4 a23.5 a24.7 a25.5 a26.6 a27.7 a28.5 a30.8 a33.6 a34.6 a35.7 a36.7 a38.2 a39.5 a40.6 a41.7 a42.8 a43.9 a45.6 a47.3 a48.5 a49.6 a50.6 a51.7 a53.0 a55.7 a57.0 a58.1 a59.2 a60.2 a61.8 a63.5 a64.5 a65.6 a66.6 a67.7 w97.3 w122.9 w143.2 A146.0 A147.1 A148.2 A149.2 A150.2 A151.3 A152.3 A153.3 A154.4 A155.6 A156.7 A157.8 A158.9 A160.0 A161.1 A162.1 A163.2 A164.3 A165.4 A166.4 A167.5 A168.5 A169.6 A170.6 A171.7 A172.7 A173.6 A174.4 W204.5
+MT   cta 98 end 199.6 data0 9.4 n 83 items a11.1 a13.3 a14.3 a15.5 a16.7 a18.0 a19.2 a20.5 a21.6 a22.8 a24.1 a25.2 a26.8 a28.7 a30.2 a31.5 a32.7 a33.8 a34.9 a36.0 a37.4 a39.3 a40.4 a41.5 a42.5 a43.6 a44.6 a45.8 a47.1 a48.4 a49.4 a50.5 a51.6 a52.6 a54.6 a56.5 a57.5 a58.7 a59.7 a60.8 a61.8 a62.9 a64.1 a65.2 a66.3 a67.4 a68.3 a69.3 a70.4 a71.5 a72.5 a73.6 a74.7 a75.8 a76.8 a77.8 a78.7 a79.7 a80.7 a81.7 a82.9 a84.1 a85.2 a86.2 a87.2 w114.5 w138.4 A141.2 A142.2 A143.3 A144.4 A145.5 A146.6 A147.7 A148.8 A149.8 A150.9 A151.9 A152.9 A153.9 A154.9 W178.3 W197.3
+MT d16 sliding: experts 10 routes 31 tokens/expert [13, 3, 3, 2, 2, 2, 2, 2, 1, 1]
+MT d16 sliding run 1: CTA end min 76.7 med 78.2 p90 79.4 max 81.0 us | a: n 5632 med 1.06 sum 6204 A: n 2816 med 1.06 sum 3332
+MT   prologue (us after each CTA's entry, medians): first weights requested(115) nan | gate(114) nan | first data(2) 4.48 | (112) 2.24 | end 78.1
+MT   holes (own-kind durations > 1.5 x median): total 286 CTA-us of 9720 after first data (2.9%), count 202; data0 med 4.6
+MT   hole   2.4 us cta 41 item 53 (A completing at 68.192)
+MT   hole   2.1 us cta 20 item 42 (A completing at 54.112)
+MT   hole   2.0 us cta 30 item 30 (a completing at 40.864)
+MT   hole   2.0 us cta 8 item 54 (A completing at 67.84)
+MT   hole   2.0 us cta 4 item 42 (A completing at 54.656)
+MT   hole   2.0 us cta 3 item 53 (A completing at 68.512)
+MT   hole   2.0 us cta 1 item 42 (A completing at 54.688)
+MT   hole   2.0 us cta 19 item 41 (A completing at 54.688)
+MT   cta 9 end 80.6 data0 4.5 n 63 items a6.1 a7.2 a8.3 a9.3 a10.5 a11.7 a12.8 a13.9 a14.9 a15.9 a17.0 a18.1 a19.2 a20.2 a20.9 a22.0 a23.0 a24.1 a25.3 a26.3 a27.4 a28.4 a29.5 a30.7 a31.7 a32.8 a33.8 a34.5 a35.5 a36.6 a38.8 a39.7 a41.3 a42.3 a43.3 a44.3 a46.2 a47.3 a48.8 a49.9 a51.0 a51.8 A54.7 A55.7 A56.8 A57.8 A58.9 A59.9 A60.5 A61.6 A62.6 A63.6 A64.7 A65.7 A68.3 A69.3 A70.3 A71.4 A72.5 A73.5 A74.5 A75.4 A77.2
+MT   cta 1 end 81.0 data0 4.3 n 63 items a5.9 a7.0 a8.0 a9.0 a10.1 a11.2 a12.4 a13.2 a14.3 a15.2 a16.4 a17.4 a18.7 a19.7 a20.9 a21.9 a23.0 a24.0 a25.0 a25.8 a26.9 a27.9 a28.9 a30.0 a31.1 a31.9 a33.0 a34.0 a35.0 a36.0 a37.3 a38.8 a39.7 a41.2 a42.2 a43.7 a46.3 a47.3 a48.3 a49.5 a50.6 a51.6 A54.7 A55.8 A56.9 A57.9 A58.9 A60.0 A60.6 A62.0 A63.1 A64.2 A65.2 A66.2 A68.5 A69.6 A70.7 A71.7 A72.7 A73.8 A74.9 A76.0 A76.7
+MT   cta 48 end 76.7 data0 4.3 n 65 items a5.7 a7.3 a8.4 a9.4 a10.5 a11.6 a12.8 a13.9 a15.0 a16.0 a17.1 a18.1 a19.2 a20.3 a21.4 a22.5 a23.6 a24.6 a25.6 a26.8 a27.8 a28.8 a30.0 a31.3 a32.4 a33.2 a34.2 a35.2 a36.3 a37.3 a38.3 a39.3 a40.3 a41.2 a42.4 a43.1 a44.1 a45.4 a46.6 a47.3 a48.7 a49.8 a51.0 a51.9 A54.6 A55.6 A56.7 A57.7 A58.8 A59.8 A60.9 A62.0 A63.1 A64.2 A65.2 A66.1 A68.2 A69.2 A70.3 A71.4 A72.4 A73.5 A74.5 A75.5 A76.2
+MT d32 sliding: experts 9 routes 57 tokens/expert [23, 19, 5, 3, 2, 2, 1, 1, 1]
+MT d32 sliding run 1: CTA end min 79.2 med 81.5 p90 82.0 max 83.3 us | a: n 3584 med 1.09 sum 4265 A: n 1792 med 1.12 sum 2797 w: n 64 med 24.99 sum 1615 W: n 32 med 25.12 sum 805
+MT   prologue (us after each CTA's entry, medians): first weights requested(115) 4.51 | gate(114) nan | first data(2) 7.49 | (112) 2.53 | end 81.4
+MT   holes (own-kind durations > 1.5 x median): total 796 CTA-us of 9735 after first data (8.2%), count 249; data0 med 7.6
+MT   hole   7.7 us cta 90 item 38 (A completing at 60.256)
+MT   hole   7.6 us cta 100 item 38 (A completing at 60.32)
+MT   hole   7.6 us cta 102 item 39 (A completing at 60.32)
+MT   hole   7.6 us cta 101 item 38 (A completing at 60.32)
+MT   hole   7.6 us cta 97 item 38 (A completing at 60.32)
+MT   hole   7.6 us cta 94 item 38 (A completing at 60.32)
+MT   hole   7.5 us cta 103 item 39 (A completing at 60.32)
+MT   hole   7.5 us cta 95 item 38 (A completing at 60.32)
+MT   cta 53 end 82.2 data0 7.5 n 34 items a9.2 a11.2 a12.9 a13.9 a15.0 w39.7 a41.8 a42.8 a43.9 a45.0 a46.0 a47.7 a48.8 a49.9 a51.0 a51.8 A59.8 A61.0 A62.1 A63.3 A64.4 A65.5 A66.6 A67.7 A69.0 A70.2 A71.5 A72.7 A73.8 A74.7 A76.9 A78.0 A79.9 A80.6
+MT   cta 30 end 83.3 data0 7.6 n 18 items a9.2 a11.2 a12.7 a13.7 a14.8 w39.6 a41.9 a42.9 a43.9 a44.9 a46.2 a47.2 a48.3 a49.5 a50.6 a51.4 W76.5 A78.8
+MT   cta 127 end 79.2 data0 7.6 n 55 items a9.4 a11.0 a12.5 a13.6 a14.8 a15.9 a17.0 a18.1 a19.1 a20.2 a21.2 a22.3 a23.3 a24.4 a25.5 a26.5 a27.6 a28.7 a29.7 a30.9 a32.1 a33.2 a34.6 a35.7 a36.8 a37.9 a39.0 a40.1 a41.3 a42.4 a43.5 a44.5 a45.7 a46.8 a47.9 a48.9 a50.0 a51.4 a52.4 A59.1 A60.1 A61.1 A63.4 A64.4 A65.5 A66.6 A67.6 A68.7 A69.8 A70.9 A72.0 A73.2 A74.4 A76.7 A77.7

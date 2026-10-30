@@ -1,0 +1,104 @@
+[pj] qkv m=1: ('sk18', 4) 13.5 | ('sk16', 8, 2, 4, 16) 15.9 -> ('sk18', 4)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 15.4 | ('mk', 16, 4, 3, 4) 15.7 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 16.4 | ('mk', 32, 4, 3, 4) 17.1 -> ('mke', 32, 4, 3, 4)
+lt qkv T=128: cuBLAS 20.0 us, chosen 1 18.8 us
+lt qkv T=256: cuBLAS 22.6 us, chosen 0 21.1 us
+lt o T=128: cuBLAS 10.9 us, chosen 1 10.4 us
+lt o T=256: cuBLAS 12.6 us, chosen 1 12.0 us
+lt unp T=128: cuBLAS 22.6 us, chosen 3 21.9 us
+lt unp T=256: cuBLAS 27.7 us, chosen 1 27.1 us
+lt pr T=128: cuBLAS 26.9 us, chosen cuBLAS 26.9 us
+lt pr T=256: cuBLAS 33.0 us, chosen 0 31.2 us
+ST d1  sliding qkv       144 | entry    0.00    0.03    0.16 | exit    7.58    8.06    8.99
+ST d1  sliding attn       16 | entry    2.27    2.27    2.30 | exit   12.96   13.09   13.12
+ST d1  sliding wgemm     116 | entry   10.75   10.85   10.94 | exit   17.79   18.27   18.66
+ST d1  sliding bnd4        4 | entry   15.74   15.74   15.74 | exit   20.74   20.74   20.77
+ST d1  sliding wgemmc    132 | entry   16.86   18.88   22.21 | exit   34.34   35.01   36.19
+ST d1  sliding moeprep     2 | entry   23.97   24.03   24.03 | exit   38.30   38.37   38.37
+ST d1  sliding moe8      132 | entry   35.10   35.68   39.14 | exit   50.53   57.31   59.87
+ST d1  sliding wgemm     132 | entry   52.26   57.86   60.51 | exit   63.30   63.58   64.00
+ST d1  sliding bnd4        4 | entry   63.94   63.94   63.94 | exit   66.98   67.07   67.07
+ST d1  full    qkv       144 | entry    0.00    0.06    0.16 | exit    8.06    8.54    9.50
+ST d1  full    attn      224 | entry    1.92    9.34    9.66 | exit   17.09   18.91   20.48
+ST d1  full    wgemm     132 | entry   13.28   19.20   19.36 | exit   24.70   25.63   26.40
+ST d1  full    bnd4        4 | entry   22.56   22.56   22.56 | exit   29.02   29.02   29.02
+ST d1  full    wgemmc    132 | entry   23.90   26.18   29.66 | exit   41.66   42.30   43.49
+ST d1  full    moeprep     2 | entry   31.36   31.49   31.49 | exit   45.57   45.66   45.66
+ST d1  full    moe8      132 | entry   42.46   43.01   46.50 | exit   58.62   64.70   66.98
+ST d1  full    wgemm     132 | entry   60.16   65.22   67.65 | exit   70.46   70.75   71.33
+ST d1  full    bnd4        4 | entry   71.07   71.07   71.07 | exit   74.18   74.27   74.27
+ST d16 sliding qkv       576 | entry    0.00    0.06    0.16 | exit    9.09    9.54   10.18
+ST d16 sliding attn      256 | entry    2.18    2.37   10.56 | exit   14.75   15.97   18.40
+ST d16 sliding wgemm     132 | entry   15.74   16.93   19.39 | exit   23.26   23.90   24.80
+ST d16 sliding bnd4       64 | entry   21.25   21.31   21.38 | exit   26.98   27.04   27.17
+ST d16 sliding wgemmc    132 | entry   26.62   26.72   26.82 | exit   41.98   43.46   44.45
+ST d16 sliding moeprep    17 | entry   32.00   32.06   32.38 | exit   46.40   46.46   47.20
+ST d16 sliding moe       132 | entry   46.08   46.21   47.74 | exit   98.88  100.42  103.26
+ST d16 sliding qkv       512 | entry  100.00  100.96  102.94 | exit  116.83  118.34  119.81
+ST d16 sliding bnd4       64 | entry  117.92  118.08  118.24 | exit  121.60  122.40  122.82
+ST d16 full    qkv       576 | entry    0.00    0.06    0.22 | exit    9.47    9.95   10.62
+ST d16 full    attn      256 | entry    2.30    2.56   11.07 | exit   15.23   89.28   97.66
+ST d16 full    wgemm     132 | entry   68.29   90.66   98.21 | exit  101.60  102.11  103.49
+ST d16 full    bnd4       64 | entry  100.29  100.38  100.45 | exit  105.70  105.89  106.02
+ST d16 full    wgemmc    132 | entry  105.54  105.73  105.89 | exit  121.47  123.20  124.00
+ST d16 full    moeprep    17 | entry  111.04  111.26  111.74 | exit  125.95  125.98  126.72
+ST d16 full    moe       132 | entry  125.57  125.66  127.17 | exit  190.02  191.68  194.56
+ST d16 full    qkv       512 | entry  190.98  192.16  193.92 | exit  207.97  209.54  210.75
+ST d16 full    bnd4       64 | entry  208.90  208.99  209.34 | exit  212.80  213.44  213.82
+ST d32 sliding qkv_pj    108 | entry    0.00    0.10    0.16 | exit   10.34   10.82   11.46
+ST d32 sliding attn      256 | entry    1.15   11.52   12.00 | exit   18.08   21.79   24.35
+ST d32 sliding wgemm     132 | entry   16.35   22.21   24.64 | exit   29.18   29.82   31.01
+ST d32 sliding bnd4      128 | entry   26.62   26.75   26.85 | exit   33.12   33.44   34.11
+ST d32 sliding wgemmc    132 | entry   32.93   33.06   34.69 | exit   50.75   52.10   53.18
+ST d32 sliding moeprep    34 | entry   38.50   38.66   38.82 | exit   55.20   55.33   56.03
+ST d32 sliding moe       132 | entry   54.91   55.10   56.64 | exit  132.10  133.50  135.39
+ST d32 sliding qkv       128 | entry  133.18  134.18  136.13 | exit  149.06  149.38  149.79
+ST d32 sliding bnd4      128 | entry  138.69  138.75  150.02 | exit  151.58  151.65  152.32
+ST d32 full    qkv_pj    108 | entry    0.00    0.06    0.19 | exit   10.37   10.82   11.42
+ST d32 full    attn      256 | entry    1.38   11.55   12.03 | exit  159.01  169.44  178.02
+ST d32 full    wgemm     132 | entry   16.74  169.50  177.73 | exit  182.46  183.10  184.32
+ST d32 full    bnd4      128 | entry  180.22  180.29  180.42 | exit  186.56  186.85  187.46
+ST d32 full    wgemmc    132 | entry  186.27  186.37  187.94 | exit  204.22  205.73  207.01
+ST d32 full    moeprep    34 | entry  192.10  192.16  192.42 | exit  208.86  209.02  209.76
+ST d32 full    moe       132 | entry  208.74  208.83  210.40 | exit  255.20  256.22  273.28
+ST d32 full    qkv       128 | entry  256.29  256.96  273.47 | exit  285.09  285.47  285.89
+ST d32 full    bnd4      128 | entry  275.14  275.26  286.11 | exit  287.65  287.71  288.16
+ST v1  sliding qkv       144 | entry    0.00    0.03    0.16 | exit    7.58    7.94    8.80
+ST v1  sliding attn8g3    24 | entry    8.54    8.58    8.61 | exit   15.04   15.23   15.26
+ST v1  sliding wgemm     116 | entry    9.76    9.89   16.16 | exit   19.46   19.97   21.34
+ST v1  sliding bnd4       32 | entry   18.08   18.14   18.18 | exit   24.29   24.64   25.34
+ST v1  sliding wgemmc    132 | entry   19.65   20.61   25.86 | exit   38.21   38.94   40.86
+ST v1  sliding moeprep     9 | entry   28.06   28.10   28.13 | exit   42.75   42.88   42.98
+ST v1  sliding moe       132 | entry   42.62   42.66   43.65 | exit   94.24   95.62   97.44
+ST v1  sliding wgemm     132 | entry   95.10   95.55   96.22 | exit  100.42  100.80  100.99
+ST v1  sliding bnd4       32 | entry   99.20   99.23   99.26 | exit  102.82  102.94  102.98
+ST v1  full    qkv       144 | entry    0.00    0.06    0.16 | exit    7.55    7.84    8.90
+ST v1  full    attn8g3   120 | entry    8.45    8.58    9.25 | exit   21.86   22.27   22.98
+ST v1  full    wgemm     132 | entry   10.56   22.85   22.94 | exit   28.48   30.24   31.14
+ST v1  full    bnd4       32 | entry   25.86   25.92   25.95 | exit   33.38   33.47   33.50
+ST v1  full    wgemmc    132 | entry   28.03   30.85   34.14 | exit   46.50   47.39   49.28
+ST v1  full    moeprep     9 | entry   36.03   36.06   36.06 | exit   51.26   51.36   51.39
+ST v1  full    moe       132 | entry   50.85   50.98   52.19 | exit  115.36  116.96  119.46
+ST v1  full    wgemm     132 | entry  116.29  117.06  117.50 | exit  122.24  122.56  122.98
+ST v1  full    bnd4       32 | entry  120.90  120.93  120.99 | exit  124.80  124.93  125.28
+ST v16 sliding attn8g3    96 | entry    0.00    0.06    0.13 | exit    9.50    9.57    9.63
+ST v16 sliding bnd5      128 | entry   18.72   18.75   18.82 | exit   23.30   23.42   23.87
+ST v16 sliding moeprep   136 | entry   50.98   51.07   51.20 | exit   52.42   52.64   54.62
+ST v16 sliding moe       132 | entry   53.57   53.63   55.20 | exit  221.44  222.53  225.02
+ST v16 sliding bnd5      128 | entry  247.71  247.78  247.81 | exit  252.51  252.64  252.99
+ST v16 full    attn8q    128 | entry    0.00    0.06    0.13 | exit   90.30   94.66   98.85
+ST v16 full    bnd5      128 | entry  107.65  107.68  107.71 | exit  112.32  112.42  112.80
+ST v16 full    moeprep   136 | entry  139.81  139.87  140.00 | exit  141.18  141.47  143.46
+ST v16 full    moe       132 | entry  142.59  142.69  144.03 | exit  298.50  303.36  307.58
+ST v16 full    bnd5      128 | entry  330.02  330.18  330.24 | exit  334.82  334.98  335.42
+ST v32 sliding attn8g    128 | entry    0.00    0.10    0.16 | exit   12.16   12.32   12.61
+ST v32 sliding bnd5      256 | entry   23.71   23.78   23.81 | exit   29.22   30.72   31.97
+ST v32 sliding moeprep   272 | entry   65.34   65.44   65.50 | exit   67.04   67.52   69.89
+ST v32 sliding moe       132 | entry   68.77   68.83   70.46 | exit  271.17  278.53  282.66
+ST v32 sliding bnd5      256 | entry  310.62  310.78  310.88 | exit  316.38  317.98  319.39
+ST v32 full    attn8q    128 | entry    0.00    0.06    0.13 | exit  177.50  180.10  183.81
+ST v32 full    bnd5      256 | entry  194.82  194.88  194.94 | exit  200.26  201.66  203.01
+ST v32 full    moeprep   272 | entry  236.16  236.26  236.35 | exit  237.70  238.34  240.67
+ST v32 full    moe       132 | entry  239.33  239.39  241.25 | exit  460.06  467.62  470.98
+ST v32 full    bnd5      256 | entry  498.40  498.46  498.56 | exit  504.16  505.57  507.04
+ST done (1 s)

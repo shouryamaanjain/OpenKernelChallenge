@@ -1,0 +1,87 @@
+[pj] qkv m=1: ('sk18', 4) 15.6 | ('sk16', 8, 2, 4, 16) 14.9 -> ('sk16', 8, 2, 4, 16)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.0 | ('mk', 16, 4, 3, 4) 17.2 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.2 | ('mk', 32, 4, 3, 4) 18.5 -> ('mke', 32, 4, 3, 4)
+lt qkv T=128: cuBLAS 23.5 us, chosen 3 20.1 us
+lt qkv T=256: cuBLAS 24.7 us, chosen 2 22.1 us
+lt o T=128: cuBLAS 12.8 us, chosen 2 12.1 us
+lt o T=256: cuBLAS 13.3 us, chosen 1 12.9 us
+lt unp T=128: cuBLAS 29.8 us, chosen 1 28.1 us
+lt unp T=256: cuBLAS 31.6 us, chosen 3 29.5 us
+lt pr T=128: cuBLAS 33.3 us, chosen 1 32.6 us
+lt pr T=256: cuBLAS 36.2 us, chosen 2 35.4 us
+MT v16 sliding: experts 20 routes 175 tokens/expert [55, 27, 18, 16, 12, 11, 10, 7, 5, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+MT v16 sliding run 1: CTA end min 193.3 med 195.1 p90 196.4 max 197.4 us | a: n 6656 med 1.38 max 42.62 A: n 3327 med 1.09 max 31.65 w: n 224 med 23.90 max 50.78 W: n 112 med 2.72 max 5.18
+MT   holes: total 7206 CTA-us of 25762 (28.0%), count 729; data0 med 9.0
+MT   hole  41.2 us cta 50 after item 44 (a at 68.2) before w
+MT   hole  41.2 us cta 44 after item 44 (a at 68.2) before w
+MT   hole  40.0 us cta 45 after item 45 (a at 69.4) before w
+MT   hole  39.7 us cta 51 after item 45 (a at 69.7) before w
+MT   hole  38.6 us cta 3 after item 58 (a at 83.6) before w
+MT   hole  37.7 us cta 2 after item 58 (a at 84.5) before w
+MT   hole  37.6 us cta 29 after item 58 (a at 84.6) before w
+MT   hole  37.4 us cta 28 after item 58 (a at 84.8) before w
+MT   hole  35.8 us cta 96 after item 46 (a at 70.2) before w
+MT   hole  34.9 us cta 97 after item 47 (a at 71.1) before w
+MT   hole  34.8 us cta 12 after item 58 (a at 90.2) before w
+MT   hole  34.7 us cta 19 after item 58 (a at 90.3) before w
+MT   cta 90 end 197.2 data0 9.2 n 70 items a10.8 a15.4 a16.2 a17.5 a18.6 a19.6 a21.4 a24.3 a27.4 a29.1 a30.8 a32.0 a33.5 a35.4 a37.6 a39.6 a41.0 a42.9 a44.1 a45.4 a47.1 a48.4 a50.4 a51.9 a54.0 a55.3 a56.6 a58.4 a60.3 a61.7 a63.4 a65.1 a67.5 a68.8 a70.7 a71.9 a73.6 a75.2 a76.5 a77.8 a79.6 a81.2 a82.3 a83.3 a84.4 w111.0 w135.4 A138.6 A139.7 A140.8 A141.9 A143.0 A144.0 A145.1 A146.2 A147.3 A149.0 A151.7 A152.7 A154.0 A155.6 A157.4 A158.4 A159.4 W186.4 A189.2 A191.9 A192.7 A194.6 A195.2
+MT   cta 88 end 197.2 data0 9.1 n 71 items a10.7 a12.0 a13.2 a16.0 a17.1 a19.2 a21.2 a23.5 a26.0 a27.4 a29.5 a31.0 a33.0 a34.7 a36.3 a37.8 a39.7 a41.2 a43.6 a44.7 a46.4 a48.0 a49.5 a50.9 a52.8 a54.5 a55.8 a57.3 a59.3 a60.9 a62.3 a63.8 a66.0 a67.2 a68.8 a70.2 a71.9 a73.5 a75.0 a76.3 a77.6 a79.7 a81.0 a82.1 a83.2 w110.6 w135.7 A138.5 A139.6 A140.7 A141.8 A142.8 A143.9 A145.0 A146.0 A147.1 A148.2 A150.0 A152.8 A153.9 A154.9 A156.2 A157.5 A158.9 A160.2 W186.4 A189.0 A190.8 A191.8 A193.6 A194.5
+MT   cta 91 end 197.4 data0 9.2 n 71 items a10.8 a13.3 a14.3 a15.8 a16.9 a19.5 a22.0 a25.2 a27.6 a29.2 a31.0 a32.3 a34.2 a35.9 a38.0 a39.8 a41.2 a43.1 a44.4 a46.1 a47.4 a49.5 a50.8 a52.8 a54.1 a55.4 a56.6 a58.7 a60.4 a61.8 a63.6 a65.1 a67.5 a68.9 a70.8 a72.0 a73.8 a75.3 a76.5 a77.9 a80.1 a81.3 a82.4 a83.4 a84.4 w110.8 w134.3 A138.6 A139.7 A140.8 A141.9 A143.0 A144.1 A145.1 A146.1 A147.3 A148.7 A150.4 A153.1 A154.2 A155.3 A156.4 A157.9 A159.0 A160.2 W186.4 A188.8 A191.7 A192.4 A194.3 A195.0
+MT   cta 129 end 193.3 data0 8.9 n 98 items a10.4 a12.6 a14.3 a15.4 a17.1 a18.6 a20.2 a22.3 a25.6 a27.4 a29.1 a30.7 a32.4 a34.5 a36.5 a37.8 a39.6 a41.0 a42.8 a44.1 a45.3 a46.6 a48.8 a50.7 a52.2 a54.1 a55.3 a56.5 a58.0 a60.1 a61.4 a62.9 a64.6 a66.6 a68.4 a69.5 a70.8 a72.5 a73.7 a75.0 a76.3 a77.5 a78.7 a80.4 a81.6 a82.7 a83.7 w108.3 w133.0 A135.2 A136.3 A137.3 A138.4 A139.5 A140.5 A141.5 A142.6 A143.6 A144.6 A145.8 A146.9 A147.9 A149.4 A150.9 A152.3 A153.4 A155.3 A156.3 A157.8 A159.3 A160.4 A161.5 A162.6 A163.6 A164.7 A165.7 A166.8 A167.8 A168.8 A170.0 A171.1 A172.2 A173.2 A174.3 A175.3 A176.3 A177.3 A179.4 A180.3 A181.3 A182.2 A183.2 A185.2 A185.9 A188.6 A189.6 A191.5 A192.4
+MT v32 sliding: experts 22 routes 390 tokens/expert [119, 66, 35, 34, 31, 25, 18, 16, 11, 7, 6, 4, 4, 3, 3, 2, 1, 1, 1, 1, 1, 1]
+MT v32 sliding run 1: CTA end min 235.6 med 248.4 p90 249.7 max 250.7 us | a: n 6656 med 1.28 max 50.43 A: n 3328 med 1.12 max 41.25 w: n 352 med 27.04 max 30.59 W: n 176 med 12.74 max 26.50
+MT   holes: total 9857 CTA-us of 32719 (30.1%), count 1073; data0 med 9.3
+MT   hole  49.2 us cta 19 after item 41 (a at 62.4) before w
+MT   hole  47.6 us cta 13 after item 41 (a at 64.0) before w
+MT   hole  45.3 us cta 6 after item 41 (a at 65.9) before w
+MT   hole  45.1 us cta 18 after item 41 (a at 66.5) before w
+MT   hole  44.8 us cta 28 after item 43 (a at 66.8) before w
+MT   hole  44.5 us cta 34 after item 43 (a at 67.1) before w
+MT   hole  43.5 us cta 35 after item 43 (a at 68.1) before w
+MT   hole  43.1 us cta 7 after item 41 (a at 68.1) before w
+MT   hole  41.9 us cta 29 after item 43 (a at 69.7) before w
+MT   hole  40.2 us cta 99 after item 79 (A at 179.6) before W
+MT   hole  39.7 us cta 127 after item 78 (A at 166.1) before W
+MT   hole  39.4 us cta 126 after item 78 (A at 166.4) before W
+MT   cta 110 end 250.1 data0 9.6 n 83 items a11.6 a16.0 a17.6 a18.5 a19.6 a20.7 a21.8 a22.8 a23.9 a24.7 a26.3 a28.1 a29.6 a31.0 a32.7 a34.4 a35.6 a36.7 a37.9 a39.0 a40.1 a41.4 a43.1 a45.2 a46.4 a48.2 a49.4 a50.9 a52.3 a53.5 a55.3 a56.8 a58.0 a59.4 a60.5 a61.7 a62.9 a64.2 a65.4 a66.8 a68.0 a69.5 a70.8 a72.4 a73.8 a75.4 a76.5 a77.6 a78.7 a79.9 a81.1 a82.6 a83.7 a84.9 a86.0 a87.1 a88.2 a89.4 a91.0 a92.3 a93.4 a94.6 a95.8 w123.1 w151.3 A153.6 A154.6 A155.7 A156.8 A157.8 A158.9 A160.0 A161.0 A162.5 A163.6 A164.7 A165.8 A166.8 A168.1 A169.1 A170.2 W206.9 W230.7
+MT   cta 44 end 250.2 data0 9.2 n 80 items a11.4 a18.3 a20.3 a21.5 a22.5 a23.5 a25.2 a26.2 a29.8 a31.4 a32.4 a33.4 a34.5 a36.4 a38.3 a39.8 a42.2 a44.0 a45.2 a46.6 a47.7 a49.2 a50.6 a52.0 a54.6 a57.1 a58.2 a59.2 a60.3 a63.0 a64.2 a65.4 a66.4 a69.0 a70.4 a71.6 a72.8 a74.9 a76.1 a77.2 a78.3 a79.3 a80.3 a82.0 w112.7 w140.4 w167.4 A172.2 A173.6 A174.8 A175.8 A176.8 A177.9 A180.0 A181.2 A183.5 A184.9 A186.5 A189.2 A191.3 A193.1 A194.9 A196.2 A198.1 A199.4 A201.2 A202.3 A204.2 A205.3 A206.8 A207.8 A209.0 A210.9 A212.7 A213.7 A214.8 A216.2 A217.2 A218.2 W244.8
+MT   cta 71 end 250.7 data0 9.4 n 83 items a11.8 a16.8 a18.2 a19.6 a20.4 a21.4 a22.5 a23.6 a24.7 a25.8 a27.8 a31.2 a34.1 a35.4 a36.7 a37.8 a38.9 a40.2 a41.6 a43.0 a44.2 a46.4 a48.2 a50.5 a52.4 a54.0 a55.3 a57.2 a59.0 a60.3 a61.9 a63.2 a65.1 a66.7 a68.1 a69.3 a71.0 a72.5 a74.6 a75.9 a77.0 a78.1 a79.2 a80.3 a82.0 a83.5 a84.9 w112.3 w140.3 w168.1 A171.8 A173.0 A174.1 A175.2 A176.3 A177.3 A178.3 A179.5 A180.6 A183.3 A184.3 A185.4 A186.5 A188.0 A189.6 A190.8 A191.8 A192.9 A193.9 A195.0 A196.0 A197.1 A199.1 A200.1 A201.7 A202.8 A203.8 A204.8 A205.9 A206.9 A207.9 A208.9 W236.7
+MT   cta 103 end 235.6 data0 9.6 n 83 items a11.6 a17.9 a19.4 a20.4 a21.4 a22.5 a23.6 a24.7 a25.7 a27.6 a28.6 a30.2 a33.6 a34.9 a35.9 a37.0 a38.3 a39.4 a41.4 a43.8 a46.2 a47.8 a49.3 a51.0 a52.8 a54.7 a56.8 a58.5 a60.4 a61.5 a62.9 a64.6 a66.1 a68.1 a69.4 a71.6 a73.4 a74.7 a76.1 a77.1 a78.2 a79.4 a80.7 a82.6 a84.6 a85.8 a86.9 a88.0 a89.2 a90.6 a92.3 a93.5 a94.8 a96.2 a97.7 a99.0 a100.1 a101.2 a102.3 a103.4 a104.5 a105.5 a106.5 a107.6 w135.4 w163.9 A166.1 A167.1 A168.1 A169.2 A170.5 A171.9 A173.1 A174.1 A175.2 A176.3 A177.3 A178.4 A179.4 A181.0 A182.6 W215.1 W234.2
+MT v32 full: experts 18 routes 362 tokens/expert [117, 56, 37, 30, 24, 24, 18, 16, 10, 8, 5, 5, 4, 3, 2, 1, 1, 1]
+MT v32 full run 1: CTA end min 185.6 med 197.4 p90 199.9 max 201.4 us | a: n 4608 med 1.15 max 41.31 A: n 2304 med 1.09 max 35.84 w: n 320 med 24.90 max 30.08 W: n 160 med 7.04 max 21.57
+MT   holes: total 9531 CTA-us of 26040 (36.6%), count 989; data0 med 10.9
+MT   hole  40.1 us cta 25 after item 21 (a at 41.8) before w
+MT   hole  39.6 us cta 15 after item 21 (a at 42.4) before w
+MT   hole  39.3 us cta 29 after item 21 (a at 42.6) before w
+MT   hole  39.0 us cta 50 after item 21 (a at 42.9) before w
+MT   hole  38.3 us cta 24 after item 22 (a at 43.7) before w
+MT   hole  37.8 us cta 33 after item 22 (a at 44.2) before w
+MT   hole  37.5 us cta 40 after item 22 (a at 44.4) before w
+MT   hole  36.7 us cta 30 after item 22 (a at 45.2) before w
+MT   hole  34.8 us cta 113 after item 50 (A at 137.7) before W
+MT   hole  34.7 us cta 107 after item 50 (A at 137.7) before W
+MT   hole  34.7 us cta 105 after item 50 (A at 137.7) before W
+MT   hole  34.3 us cta 51 after item 22 (a at 47.6) before w
+MT   cta 43 end 200.7 data0 11.1 n 45 items a13.2 a18.8 a20.1 a21.3 a22.3 a23.4 a24.2 a26.2 a27.2 a28.3 a31.4 a34.2 a35.8 a37.3 a38.9 a40.3 a41.7 a42.8 a44.0 a45.9 a47.7 a48.7 w83.1 w109.1 w137.2 A140.1 A141.2 A142.3 A143.4 A144.5 A145.5 A146.9 A149.0 A150.0 A151.4 A152.5 A155.6 A158.3 A159.5 A160.5 A161.6 A162.6 A163.6 A164.6 W194.5
+MT   cta 88 end 200.7 data0 11.1 n 70 items a13.0 a15.8 a18.3 a19.5 a20.5 a21.6 a22.6 a23.9 a26.4 a29.1 a33.1 a34.8 a35.8 a37.0 a38.3 a40.1 a41.8 a43.2 a45.0 a47.1 a48.5 a49.6 a50.7 a51.7 a52.7 a53.7 a54.8 a55.9 a57.0 a58.1 a59.2 a60.3 a61.3 a62.1 a63.1 a64.2 a65.2 a66.3 a67.1 a68.2 a69.2 a70.7 a72.2 w101.2 w127.8 A134.6 A135.6 A136.7 A137.8 A138.9 A141.0 A142.0 A143.1 A144.2 A145.2 A146.4 A147.7 A149.6 A151.2 A153.8 A156.7 A158.5 A159.6 A160.6 A161.6 A163.1 A164.1 A165.1 A166.1 W190.3
+MT   cta 97 end 201.4 data0 11.2 n 71 items a13.4 a18.8 a20.1 a21.6 a22.7 a23.8 a24.7 a25.6 a26.7 a28.6 a32.2 a34.3 a35.9 a37.1 a38.3 a39.6 a41.2 a42.7 a44.7 a46.4 a47.8 a49.0 a51.6 a52.8 a53.8 a54.9 a56.0 a57.0 a58.1 a59.6 a61.5 a62.7 a63.7 a64.8 a65.8 a66.8 a67.9 a69.3 a71.7 a73.0 a74.1 a75.2 a76.2 a77.2 a78.2 w104.9 w132.1 A137.2 A138.3 A139.4 A140.5 A141.5 A142.6 A143.6 A144.7 A146.2 A147.4 A148.4 A150.2 A152.8 A153.8 A155.2 A157.8 A159.4 A160.4 A161.5 A162.6 A163.6 A164.5 A165.5 W190.2
+MT   cta 85 end 185.6 data0 10.7 n 69 items a12.8 a17.1 a18.1 a19.0 a20.1 a21.1 a23.0 a24.0 a25.4 a26.5 a28.6 a30.3 a31.8 a33.2 a34.9 a36.3 a37.4 a38.8 a39.8 a40.9 a41.9 a43.0 a44.1 a45.2 a46.3 a47.5 a48.5 a49.5 a50.6 a51.6 a52.5 a53.8 a54.7 a55.7 a56.8 a58.0 a59.2 a60.3 a61.3 a62.2 a63.1 a64.1 w95.9 w122.2 A126.9 A128.0 A129.1 A130.1 A131.2 A132.3 A133.3 A134.4 A135.4 A136.6 A137.7 A138.8 A139.8 A140.9 A142.0 A143.0 A144.1 A145.1 A146.2 A147.2 A148.5 A149.9 A150.9 A152.6 W182.5
+MT d32 sliding: experts 9 routes 62 tokens/expert [25, 8, 6, 6, 6, 4, 3, 3, 1]
+MT d32 sliding run 1: CTA end min 95.7 med 97.5 p90 100.7 max 101.7 us | a: n 4096 med 1.38 max 45.92 A: n 2048 med 1.12 max 6.94 w: n 32 med 4.03 max 4.54 W: n 16 med 4.03 max 5.82
+MT   holes: total 2782 CTA-us of 12942 (21.5%), count 663; data0 med 7.6
+MT   hole  44.5 us cta 5 after item 0 (a at 9.7) before w
+MT   hole  41.6 us cta 4 after item 0 (a at 9.7) before w
+MT   hole  40.3 us cta 26 after item 0 (a at 9.5) before w
+MT   hole  40.3 us cta 7 after item 0 (a at 9.9) before w
+MT   hole  40.3 us cta 0 after item 0 (a at 9.9) before w
+MT   hole  40.1 us cta 31 after item 0 (a at 9.6) before w
+MT   hole  39.9 us cta 29 after item 0 (a at 9.9) before w
+MT   hole  39.9 us cta 28 after item 0 (a at 9.9) before w
+MT   hole  39.9 us cta 24 after item 0 (a at 9.8) before w
+MT   hole  39.8 us cta 2 after item 0 (a at 10.0) before w
+MT   hole  38.8 us cta 21 after item 0 (a at 9.5) before w
+MT   hole  37.6 us cta 23 after item 0 (a at 9.9) before w
+MT   cta 0 end 101.3 data0 7.6 n 11 items a9.9 w51.6 a55.8 a57.5 a58.6 a59.6 a61.9 a62.8 a64.0 a64.8 W98.6
+MT   cta 1 end 101.3 data0 14.6 n 10 items w51.6 a55.1 a56.8 a58.1 a59.9 a60.8 a62.3 a63.5 a64.7 W97.2
+MT   cta 5 end 101.7 data0 7.6 n 9 items a9.7 w55.6 a57.7 a58.8 a60.9 a61.7 a63.0 a65.0 W97.6
+MT   cta 45 end 95.7 data0 7.8 n 55 items a9.9 a13.6 a15.3 a16.8 a19.6 a21.2 a22.5 a23.9 a25.1 a26.2 a28.1 a29.3 a30.7 a32.0 a33.2 a34.6 a36.1 a37.4 a39.9 a40.8 a41.6 a42.6 a44.4 a46.1 a47.4 a48.5 a49.7 a50.9 a52.2 a53.2 a54.4 a55.6 a56.6 a62.7 a64.2 a65.2 a66.0 A73.0 A74.0 A75.0 A76.0 A77.0 A78.0 A79.3 A80.4 A81.7 A83.1 A84.2 A85.2 A86.3 A89.7 A90.8 A91.9 A93.9 A94.8

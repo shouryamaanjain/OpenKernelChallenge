@@ -1,0 +1,83 @@
+[pj] qkv m=1: ('sk18', 4) 13.0 | ('sk16', 8, 2, 4, 16) 13.3 -> ('sk18', 4)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 14.3 | ('mk', 16, 4, 3, 4) 14.8 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 15.5 | ('mk', 32, 4, 3, 4) 15.9 -> ('mke', 32, 4, 3, 4)
+lt qkv T=128: cuBLAS 20.3 us, chosen 1 18.9 us
+lt qkv T=256: cuBLAS 23.0 us, chosen 0 21.2 us
+lt o T=128: cuBLAS 10.8 us, chosen 1 10.3 us
+lt o T=256: cuBLAS 12.8 us, chosen 1 12.2 us
+lt unp T=128: cuBLAS 22.8 us, chosen 1 22.0 us
+lt unp T=256: cuBLAS 27.8 us, chosen 3 27.4 us
+lt pr T=128: cuBLAS 26.8 us, chosen cuBLAS 26.8 us
+lt pr T=256: cuBLAS 32.6 us, chosen 2 31.0 us
+AB failed: RuntimeError('moe8 launch') Traceback (most recent call last):
+  File "/tmp/muse_decode_layer-el1rvnhg/run/submission.py", line 15324, in prepare
+    _ab_probe(st)
+  File "/tmp/muse_decode_layer-el1rvnhg/run/submission.py", line 17814, in _ab_probe
+    _out = fn(data)
+           ^^^^^^^^
+  File "/tmp/muse_decode_layer-el1rvnhg/run/submission.py", line 17809, in <lambda>
+    fn = (lambda d, m=vmod: m.kernel_fn(d, _ab_stA(st))) if vmod is not None else (lambda d: kernel_fn(d, st))
+                                                                                             ^^^^^^^^^^^^^^^^
+  File "/tmp/muse_decode_layer-el1rvnhg/run/submission.py", line 18233, in kernel_fn
+    m8.moe8_run(pn, ids, data["local_start"], st["mw1"], st["mw2q"], st["mgs1"], st["mgs2"], st["m8z"], st["mgrid"] | (_M8CAP << 16) | (_M8DYN << 32) | (_M8WARM << 40) | (_M8ETMA << 41) | (_M8LTRIG << 42) | (_M8IDF << 43) | (_M8PW << 44)
+RuntimeError: moe8 launch
+
+Traceback (most recent call last):
+  File "/tmp/muse_decode_layer-el1rvnhg/run/worker.py", line 443, in child_main
+    state["data"] = generate_input(**msg["case"])
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/muse_decode_layer-el1rvnhg/run/reference.py", line 254, in generate_input
+    seq_lens = _lengths(gen, batch, ctx, spread, device)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/muse_decode_layer-el1rvnhg/run/reference.py", line 167, in _lengths
+    return torch.full((batch,), ctx, dtype=torch.int64, device=device)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.AcceleratorError: CUDA error: invalid argument
+Search for `cudaErrorInvalidValue' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+
+Traceback (most recent call last):
+  File "/tmp/muse_decode_layer-el1rvnhg/run/worker.py", line 484, in child_main
+    out = kernel()(state.get("data"))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/muse_decode_layer-el1rvnhg/run/worker.py", line 415, in <lambda>
+    return functools.partial(lambda k, p, d: k(d, p), fn, state["prep"])
+                                             ^^^^^^^
+  File "/tmp/muse_decode_layer-el1rvnhg/run/submission.py", line 18233, in kernel_fn
+    m8.moe8_run(pn, ids, data["local_start"], st["mw1"], st["mw2q"], st["mgs1"], st["mgs2"], st["m8z"], st["mgrid"] | (_M8CAP << 16) | (_M8DYN << 32) | (_M8WARM << 40) | (_M8ETMA << 41) | (_M8LTRIG << 42) | (_M8IDF << 43) | (_M8PW << 44)
+RuntimeError: moe8 launch
+Traceback (most recent call last):
+  File "/tmp/muse_decode_layer-el1rvnhg/run/worker.py", line 443, in child_main
+    state["data"] = generate_input(**msg["case"])
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/muse_decode_layer-el1rvnhg/run/reference.py", line 254, in generate_input
+    seq_lens = _lengths(gen, batch, ctx, spread, device)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/muse_decode_layer-el1rvnhg/run/reference.py", line 167, in _lengths
+    return torch.full((batch,), ctx, dtype=torch.int64, device=device)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.AcceleratorError: CUDA error: invalid argument
+Search for `cudaErrorInvalidValue' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+
+Traceback (most recent call last):
+  File "/tmp/muse_decode_layer-el1rvnhg/run/worker.py", line 484, in child_main
+    out = kernel()(state.get("data"))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/muse_decode_layer-el1rvnhg/run/worker.py", line 415, in <lambda>
+    return functools.partial(lambda k, p, d: k(d, p), fn, state["prep"])
+                                             ^^^^^^^
+  File "/tmp/muse_decode_layer-el1rvnhg/run/submission.py", line 18233, in kernel_fn
+    m8.moe8_run(pn, ids, data["local_start"], st["mw1"], st["mw2q"], st["mgs1"], st["mgs2"], st["m8z"], st["mgrid"] | (_M8CAP << 16) | (_M8DYN << 32) | (_M8WARM << 40) | (_M8ETMA << 41) | (_M8LTRIG << 42) | (_M8IDF << 43) | (_M8PW << 44)
+RuntimeError: moe8 launch
+Traceback (most recent call last):
+  File "/tmp/muse_decode_layer-el1rvnhg/run/worker.py", line 443, in child_main
+    state["data"] = generate_input(**msg["case"])
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/muse_decode_layer-el1rvnhg/run/reference.py", line 254, in generate_input
+    seq_lens = _lengths(gen, batch, ctx, spread, device)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/muse_decode_layer-el1rvnhg/run/reference.py", line 167, in _lengths
+    return torch.full((batch,), ctx, dtype=torch.int64, device=device)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.AcceleratorError: CUDA error: invalid argument
+Search for `cudaErrorInvalidValue' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+

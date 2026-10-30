@@ -1,0 +1,28 @@
+[pj] qkv m=1: ('sk18', 4) 13.2 | ('sk16', 8, 2, 4, 16) 13.3 -> ('sk18', 4)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 14.6 | ('mk', 16, 4, 3, 4) 14.8 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 15.6 | ('mk', 32, 4, 3, 4) 16.3 -> ('mke', 32, 4, 3, 4)
+lt qkv T=128: cuBLAS 20.8 us, chosen 3 19.7 us
+lt qkv T=256: cuBLAS 23.1 us, chosen 0 21.1 us
+lt o T=128: cuBLAS 11.2 us, chosen 1 10.6 us
+lt o T=256: cuBLAS 13.0 us, chosen 1 12.7 us
+lt unp T=128: cuBLAS 23.6 us, chosen 1 22.3 us
+lt unp T=256: cuBLAS 28.0 us, chosen 3 27.4 us
+lt pr T=128: cuBLAS 27.5 us, chosen cuBLAS 27.5 us
+lt pr T=256: cuBLAS 33.0 us, chosen 0 31.2 us
+AB decode 1  sliding: A    92.1  B    95.2 (1.0315)  Bm8    95.2 (1.0327)  Bm16    95.3 (1.0321)  Bh8    95.7 (1.0384)
+AB decode 1  full   : A    78.9  B    80.5 (1.0147)  Bm8    81.2 (1.0311)  Bm16    80.8 (1.0200)  Bh8    80.0 (1.0151)
+AB decode 16 sliding: A   146.2  B   148.4 (1.0156)  Bm8   145.6 (0.9974)  Bm16   148.0 (1.0119)  Bh8   148.7 (1.0172)
+AB decode 16 full   : A   229.8  B   221.2 (0.9632)  Bm8   215.6 (0.9375)  Bm16   221.2 (0.9621)  Bh8   221.3 (0.9615)
+AB decode 32 sliding: A   192.1  B   191.0 (0.9933)  Bm8   169.9 (0.8866)  Bm16   169.3 (0.8824)  Bh8   190.7 (0.9925)
+AB decode 32 full   : A   340.4  B   339.3 (0.9967)  Bm8   321.9 (0.9481)  Bm16   320.5 (0.9435)  Bh8   340.2 (0.9984)
+AB verify 1  sliding: A   124.0  B   128.3 (1.0356)  Bm8   127.7 (1.0300)  Bm16   128.6 (1.0366)  Bh8   127.7 (1.0293)
+AB verify 1  full   : A   121.9  B   124.8 (1.0208)  Bm8   125.2 (1.0263)  Bm16   125.4 (1.0283)  Bh8   125.0 (1.0252)
+AB verify 16 sliding: A   252.8  B   252.4 (0.9997)  Bm8   253.1 (1.0016)  Bm16   251.9 (0.9965)  Bh8   298.6 (1.1809)
+AB verify 16 full   : A   358.9  B   359.1 (0.9990)  Bm8   360.5 (1.0028)  Bm16   359.3 (0.9997)  Bh8   406.7 (1.1318)
+AB verify 32 sliding: A   309.0  B   308.8 (0.9996)  Bm8   310.3 (1.0054)  Bm16   308.0 (0.9993)  Bh8   359.2 (1.1622)
+AB verify 32 full   : A   560.4  B   560.5 (0.9983)  Bm8   564.4 (1.0031)  Bm16   558.1 (0.9991)  Bh8   607.5 (1.0861)
+AB speedup B over A: decode 1 0.9731, decode 16 1.0029, decode 32 1.0055, verify 1 0.9691, verify 16 1.0005, verify 32 1.0009 | geomean 0.9919
+AB speedup Bm8 over A: decode 1 0.9687, decode 16 1.0244, decode 32 1.0988, verify 1 0.9717, verify 16 0.9980, verify 32 0.9955 | geomean 1.0086
+AB speedup Bm16 over A: decode 1 0.9715, decode 16 1.0058, decode 32 1.1041, verify 1 0.9667, verify 16 1.0024, verify 32 1.0008 | geomean 1.0076
+AB speedup Bh8 over A: decode 1 0.9680, decode 16 1.0025, decode 32 1.0053, verify 1 0.9725, verify 16 0.8586, verify 32 0.8828 | geomean 0.9465
+AB done (47 s)

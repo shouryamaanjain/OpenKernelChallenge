@@ -1,0 +1,23 @@
+[pj] qkv m=1: ('sk18', 4) 13.2 | ('sk16', 8, 2, 4, 16) 13.1 -> ('sk16', 8, 2, 4, 16)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 14.9 | ('mk', 16, 4, 3, 4) 15.3 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 15.9 | ('mk', 32, 4, 3, 4) 16.4 -> ('mke', 32, 4, 3, 4)
+lt qkv T=128: cuBLAS 21.2 us, chosen 1 19.4 us
+lt qkv T=256: cuBLAS 23.5 us, chosen 0 21.7 us
+lt o T=128: cuBLAS 11.4 us, chosen 1 10.7 us
+lt o T=256: cuBLAS 12.9 us, chosen 1 12.7 us
+lt unp T=128: cuBLAS 23.7 us, chosen 3 22.3 us
+lt unp T=256: cuBLAS 28.5 us, chosen 3 27.9 us
+lt pr T=128: cuBLAS 27.1 us, chosen cuBLAS 27.1 us
+lt pr T=256: cuBLAS 32.9 us, chosen 2 31.4 us
+GB cutlass modules ['n_c128x128x64', 'n_c128x128x64f', 's_c128x128x64f', 's_c128x64x128'] ready at +16 s
+cudnn_handle created for device_id = 0
+
+GB qkv T=128: pin1:15 19.6  pin3:15 19.6  cudnn 21.2  deepgemm 21.3  s_c128x64x128:n3 27.7  n_c128x128x64:kn 28.6  s_c128x64x128:hn 28.9  s_c128x64x128:kn 29.0
+GB qkv T=256: deepgemm 23.6  pin0:124 23.7  pin2:124 24.5  cudnn 24.8  n_c128x128x64:kn 34.9  n_c128x128x64:hn 35.6  n_c128x128x64:n3 37.3  s_c128x64x128:kn 37.9
+GB o T=128: pin2:15 11.1  deepgemm 11.2  cudnn 11.5  pin0:28 11.8  pin1:17 11.8  s_c128x64x128:d 13.9  s_c128x64x128:hn 14.3  s_c128x64x128:kn 14.4
+GB o T=256: pin3:18 12.7  pin1:17 12.8  pin3:17 12.9  deepgemm 13.2  cudnn 13.3  n_c128x128x64:d 17.1  n_c128x128x64:hn 17.4  n_c128x128x64:kn 19.5
+GB unp T=128: cudnn 22.9  pin1:18 23.1  pin3:17 23.3  deepgemm 23.6  s_c128x64x128:d 28.0  s_c128x64x128:hn 28.5  n_c128x128x64:s2 31.4  n_c128x128x64:kn 32.9
+GB unp T=256: pin3:20 27.9  pin1:20 28.0  cudnn 28.1  deepgemm 28.1  n_c128x128x64:d 39.1  n_c128x128x64:hn 40.1  n_c128x128x64:kn 45.5  n_c128x128x64:s2 47.0
+GB pr T=128: deepgemm 27.1  pin3:18 27.8  pin1:17 28.4  cudnn 28.4  pin3:105 29.0  n_c128x128x64f:kn 37.9  s_c128x128x64f:hn 38.2  n_c128x128x64f:hn 38.5
+GB pr T=256: pin0:183 31.8  pin2:183 31.9  deepgemm 33.2  pin0:125 33.8  cudnn 37.4  n_c128x128x64f:kn 51.2  s_c128x128x64f:kn 51.2  s_c128x128x64f:n3 59.4
+GB done (19 s)
