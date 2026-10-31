@@ -1,0 +1,4 @@
+#!/bin/bash
+cd /work/muse_attention_decode
+C='dict(batch=16,ctx=80000,heads="tp8",layer="sliding",page=1,spread="agentic",dist="soft",seed=603);dict(batch=32,ctx=80000,heads="tp8",layer="sliding",page=1,spread="agentic",dist="soft",seed=605);dict(batch=3,ctx=2047,heads="tp8",layer="sliding",seed=9001);dict(batch=4,ctx=6000,heads="tp8",layer="sliding",dist="edges",page=1,seed=9006);dict(batch=8,ctx=3000,heads="tp8",layer="sliding",page=1,spread="mixed",dist="normal",seed=21);dict(batch=2,ctx=100000,heads="tp8",layer="sliding",page=1,dist="coherent",seed=22,kv_scale=0.015625);dict(batch=16,ctx=500,heads="tp8",layer="sliding",page=64,spread="mixed",dist="edges",seed=23);dict(batch=24,ctx=80000,heads="tp8",layer="sliding",page=1,spread="agentic",dist="soft",seed=24);dict(batch=5,ctx=9000,heads="dp",layer="sliding",page=1,dist="edges",seed=25)'
+python3 scratch/vcustom.py $1 "$C"

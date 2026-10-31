@@ -1,0 +1,18 @@
+[
+["0", "V1F && threadIdx.x == 0", "  const uint32_t idxb0 = smem_u32(idx_bar);\n", "after"],
+["1", "V1F && threadIdx.x == 448", "    mbar_arrive_expect_tx(rxbar, (uint32_t)(nmine * C * 136));\n", "after"],
+["2", "V1F && threadIdx.x == 384", "    asm volatile(\"bar.sync 4, 128;\\n\" ::: \"memory\");   // barrier inits (thread 512) seen by the warpgroup\n", "after"],
+["3", "V1F && threadIdx.x == 384", "    if constexpr (FULL) clip();\n    cp_wait<1>();\n", "after"],
+["4", "V1F && threadIdx.x == 384", "      if (tl < ntiles && fast_tile(tl)) cp_async_arrive(full0 + 8 * (tl % GS3));\n    }\n", "after"],
+["5", "V1F && threadIdx.x == 384", "    cp_wait<G3PD>();\n", "after"],
+["6", "V1F && threadIdx.x == 0", "    named_bar(5, 384);   // the consumers' prologue rows landed\n", "after"],
+["7", "V1F && threadIdx.x == 0", "  named_bar(1, 512);   // the q staging", "before"],
+["8", "V1F && threadIdx.x == 384", "  named_bar(1, 512);   // the q staging", "before"],
+["9", "V1F && threadIdx.x == 0", "make_uint4(0x38383838u, 0x38383838u, 0x38383838u, 0x38383838u);\n  fence_async_smem();\n  __syncthreads();\n", "after"],
+["10 + (threadIdx.x >> 7)", "V1F && (threadIdx.x & 127) == 0 && threadIdx.x < 384", "    issue_qk(w);\n    wg_commit();\n    wg_wait0();\n", "after"],
+["13", "V1F && threadIdx.x == 384", "    cp_wait<0>();\n  } else {\n    // ---- 3c. consumers", "before"],
+["14 + (threadIdx.x >> 7)", "V1F && (threadIdx.x & 127) == 0 && threadIdx.x < 384", "    float m[2] = {R[0] * 0.125f, R[1] * 0.125f};", "before"],
+["17", "V1F && threadIdx.x == 0", "    named_bar(7, 384);   // every tile consumed: the ring is free\n", "after"],
+["18", "V1F && threadIdx.x == 0", "  mbar_wait(rxbar, 0);\n", "after"],
+["19", "V1F && threadIdx.x == 0", "  if (tid == 0) s_flag[0] = arrive_last(p.counter + (b * Hkvp + hkv) * C + rank, Kp);\n", "after"]
+]
