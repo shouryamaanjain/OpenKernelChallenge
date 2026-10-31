@@ -1,0 +1,44 @@
+[pj] qkv m=1: ('sk18', 4) 15.8 | ('sk16', 8, 2, 4, 16) 15.2 -> ('sk16', 8, 2, 4, 16)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.3 | ('mk', 16, 4, 3, 4) 17.8 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.2 | ('mk', 32, 4, 3, 4) 18.3 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.0 us, chosen 1 32.9 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.9 us, chosen 33 28.6 us cfg [66, 18, 1, 0, 0, 3, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.1 us, chosen 2 35.5 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 3, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.2 us, chosen 33 29.2 us cfg [66, 20, 1, 0, 0, 7, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.7 us, chosen 3 20.2 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.3 us, chosen 2 22.4 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.6 us, chosen 1 12.0 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.7 us, chosen 3 13.2 us cfg [66, 18, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 1.8 s
+USDT:2026-10-31 10:26:22 236568:236568 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:26:22 236568:236568 SyncActivityProfilerHandler.cpp:46] profiler_stop
+(waited 127s for the GPU lock)
+== case 8 verify 16 sliding grid 92 [_X_PDL=True]: span 293.7 | g::kern<128, 80, 4, 7, true>:17.7 | void:10.3 | 28, 1, 1, 8, 16, 1, 0, 1, 1>:8.3 | void bnd6_kernel<1024, true>:6.8 | 8x64_64x8_1x1_v_bz_coopB_NNN:33.0 | moeprep_kernel:4.3 | void okc::moe_fused<true>:173.1 | okc::lfin_kernel:4.9 | tst_128x64_64x8_1x2_h_bz_NNT:29.3 | void bnd6_kernel<1024, true>:7.4
+USDT:2026-10-31 10:26:22 236568:236568 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:26:22 236568:236568 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 8 verify 16 sliding grid 92 [_X_PDL=False]: span 292.6 | g::kern<128, 80, 4, 7, true>:17.7 | void:10.4 | 28, 1, 1, 8, 16, 1, 0, 1, 1>:8.2 | void bnd6_kernel<1024, true>:6.9 | 8x64_64x8_1x1_v_bz_coopB_NNN:33.1 | moeprep_kernel:4.0 | void okc::moe_fused<true>:169.7 | okc::lfin_kernel:4.7 | tst_128x64_64x8_1x2_h_bz_NNT:28.9 | void bnd6_kernel<1024, true>:7.4
+USDT:2026-10-31 10:26:22 236568:236568 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:26:22 236568:236568 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 8 verify 16 sliding grid 92 [_X_PDL=True]: span 296.0 | g::kern<128, 80, 4, 7, true>:17.5 | void:10.3 | 28, 1, 1, 8, 16, 1, 0, 1, 1>:8.2 | void bnd6_kernel<1024, true>:6.8 | 8x64_64x8_1x1_v_bz_coopB_NNN:33.2 | moeprep_kernel:4.2 | void okc::moe_fused<true>:172.6 | okc::lfin_kernel:4.8 | tst_128x64_64x8_1x2_h_bz_NNT:28.9 | void bnd6_kernel<1024, true>:7.2
+USDT:2026-10-31 10:26:22 236568:236568 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:26:22 236568:236568 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 8 verify 16 sliding grid 92 [_X_PDL=False]: span 296.2 | g::kern<128, 80, 4, 7, true>:17.6 | void:10.3 | 28, 1, 1, 8, 16, 1, 0, 1, 1>:8.2 | void bnd6_kernel<1024, true>:6.8 | 8x64_64x8_1x1_v_bz_coopB_NNN:33.3 | moeprep_kernel:3.9 | void okc::moe_fused<true>:169.8 | okc::lfin_kernel:4.9 | tst_128x64_64x8_1x2_h_bz_NNT:28.8 | void bnd6_kernel<1024, true>:7.2
+USDT:2026-10-31 10:26:22 236568:236568 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:26:22 236568:236568 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 10 verify 32 sliding grid 92 [_X_PDL=True]: span 408.1 | tst_72x64_64x12_2x1_v_bz_TNN:19.0 | void:13.6 | tst_128x64_64x8_1x1_v_bz_NNN:10.0 | void bnd5_kernel<1, true>:10.3 | tss_144x64_64x8_2x1_v_bz_TNN:37.2 | moeprep_kernel:4.8 | void okc::moe_fused<true>:260.3 | okc::lfin_kernel:8.3 | x128_64x6_1x2_h_bz_coopA_NNT:31.2 | void bnd5_kernel<1, true>:10.9
+USDT:2026-10-31 10:26:22 236568:236568 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:26:22 236568:236568 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 10 verify 32 sliding grid 92 [_X_PDL=False]: span 407.4 | tst_72x64_64x12_2x1_v_bz_TNN:19.1 | void:13.6 | tst_128x64_64x8_1x1_v_bz_NNN:10.0 | void bnd5_kernel<1, true>:10.4 | tss_144x64_64x8_2x1_v_bz_TNN:37.5 | moeprep_kernel:4.7 | void okc::moe_fused<true>:256.7 | okc::lfin_kernel:7.8 | x128_64x6_1x2_h_bz_coopA_NNT:31.5 | void bnd5_kernel<1, true>:11.1
+USDT:2026-10-31 10:26:22 236568:236568 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:26:22 236568:236568 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 10 verify 32 sliding grid 92 [_X_PDL=True]: span 406.0 | tst_72x64_64x12_2x1_v_bz_TNN:18.9 | void:13.7 | tst_128x64_64x8_1x1_v_bz_NNN:9.9 | void bnd5_kernel<1, true>:10.3 | tss_144x64_64x8_2x1_v_bz_TNN:37.3 | moeprep_kernel:4.8 | void okc::moe_fused<true>:259.8 | okc::lfin_kernel:7.9 | x128_64x6_1x2_h_bz_coopA_NNT:31.2 | void bnd5_kernel<1, true>:11.0
+USDT:2026-10-31 10:26:22 236568:236568 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:26:22 236568:236568 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 10 verify 32 sliding grid 92 [_X_PDL=False]: span 407.2 | tst_72x64_64x12_2x1_v_bz_TNN:18.8 | void:13.6 | tst_128x64_64x8_1x1_v_bz_NNN:10.1 | void bnd5_kernel<1, true>:10.4 | tss_144x64_64x8_2x1_v_bz_TNN:37.2 | moeprep_kernel:4.7 | void okc::moe_fused<true>:256.6 | okc::lfin_kernel:7.9 | x128_64x6_1x2_h_bz_coopA_NNT:31.3 | void bnd5_kernel<1, true>:11.0

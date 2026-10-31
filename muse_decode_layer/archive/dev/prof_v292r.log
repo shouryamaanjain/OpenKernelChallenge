@@ -1,0 +1,78 @@
+[pj] qkv m=1: ('sk18', 4) 15.9 | ('sk16', 8, 2, 4, 16) 15.5 -> ('sk16', 8, 2, 4, 16)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.4 | ('mk', 16, 4, 3, 4) 17.3 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.5 | ('mk', 32, 4, 3, 4) 18.6 -> ('mke', 32, 4, 3, 4)
+lt pr T=128: cuBLAS 33.6 us, chosen 3 33.0 us cfg [66, 105, 1, 0, 0, 0, 35, 0, 4, 0] (28 cands, 4 split-K, best split-K 38.7 us; t 13 s)
+lt unp T=128: cuBLAS 29.7 us, chosen 1 28.2 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (22 cands, 4 split-K, best split-K 34.3 us; t 26 s)
+lt pr T=256: cuBLAS 35.8 us, chosen 2 35.3 us cfg [66, 125, 1, 0, 0, 6, 35, 0, 5, 0] (26 cands, 4 split-K, best split-K 45.8 us; t 35 s)
+lt unp T=256: cuBLAS 31.1 us, chosen 3 29.5 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 2, 0] (22 cands, 4 split-K, best split-K 43.0 us; t 43 s)
+lt qkv T=128: cuBLAS 23.1 us, chosen 3 19.7 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (20 cands, 4 split-K, best split-K 23.3 us; t 49 s)
+lt qkv T=256: cuBLAS 23.8 us, chosen 2 21.9 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 2, 0] (20 cands, 4 split-K, best split-K 26.0 us; t 55 s)
+lt o T=128: cuBLAS 12.4 us, chosen 2 12.0 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (24 cands, 4 split-K, best split-K 17.9 us; t 61 s)
+lt o T=256: cuBLAS 13.5 us, chosen 3 12.8 us cfg [66, 20, 1, 0, 0, 0, 35, 0, 5, 0] (24 cands, 4 split-K, best split-K 22.0 us; t 65 s)
+USDT:2026-10-31 04:09:51 98391:98391 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 04:09:51 98391:98391 SyncActivityProfilerHandler.cpp:46] profiler_stop
+(waited 74s for the GPU lock)
+== case 4 decode 32 sliding: replay median 195.4 us (min 193.0)
+     109.86 us x 1.0  (anonymous namespace)::moe_kernel((anonymous namespace)::Params, CUtensorMap_st, CUtensorMap_st)
+      29.10 us x 1.0  void (anonymous namespace)::attn_kernel<1, 4, false, false, false, false, false>((anonymous namespace)::Params
+      26.57 us x 1.0  void wgemmc_kernel<32, 10>(CUtensorMap_st, unsigned char const*, float*, float*, int, int, int, int, int, floa
+      24.96 us x 1.0  moeprep_kernel(float*, int, float*, int, int, float const*, float const*, __nv_bfloat16*, int*, float*, int, _
+      22.75 us x 1.0  void wq::kern<32, 1, 1, 16, 8, 0, 1, 4>(CUtensorMap_st, wq::Params, CUtensorMap_st)
+      18.38 us x 1.0  void bnd4_kernel<1, true, false>(float*, int, float const*, float const*, float const*, float const*, float co
+      18.28 us x 1.0  void wgemm_kernel<32, 6, false>(CUtensorMap_st, unsigned char const*, float*, float*, int, int, int, int, int,
+      15.18 us x 1.0  void mk::kern<32, 4, 3, 4, false, false, false, 0, true>(CUtensorMap_st, mk::Params)
+       9.28 us x 1.0  void bnd4_kernel<1, false, false>(float*, int, float const*, float const*, float const*, float const*, float c
+       0.97 us x 1.0  Memset (Device)
+   sum 275.3 us
+USDT:2026-10-31 04:09:51 98391:98391 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 04:09:51 98391:98391 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 8 verify 16 sliding: replay median 290.8 us (min 287.4)
+     174.14 us x 1.0  void okc::moe_fused<true>(okc::Params)
+      33.77 us x 1.0  nvjet_sm90_tss_56x128_64x8_4x1_v_bz_NNN
+      28.08 us x 1.0  nvjet_sm90_tst_128x64_64x8_1x2_v_bz_coopB_NNN
+      17.76 us x 1.0  void dg::kern<128, 80, 4, 7, true>(CUtensorMap_st, CUtensorMap_st, __nv_bfloat16*, int, int, int, long long*, 
+      13.89 us x 2.0  void bnd5_kernel<1, true>(void const*, int, float const*, float const*, float const*, float const*, float cons
+      10.39 us x 1.0  void (anonymous namespace)::attn8g3_kernel<false, false, false>((anonymous namespace)::Params, int)
+       8.33 us x 1.0  void og::kern<128, 1, 1, 8, 16, 1, 0, 1, 1>(CUtensorMap_st, CUtensorMap_st, CUtensorMap_st, __nv_bfloat16 cons
+       4.40 us x 1.0  moeprep_kernel(float*, int, float*, int, int, float const*, float const*, __nv_bfloat16*, int*, float*, int, _
+       1.02 us x 1.0  Memset (Device)
+   sum 291.8 us
+USDT:2026-10-31 04:09:51 98391:98391 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 04:09:51 98391:98391 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 9 verify 16 full: replay median 424.7 us (min 422.0)
+     183.19 us x 1.0  void okc::moe_fused<true>(okc::Params)
+     131.20 us x 1.0  void (anonymous namespace)::attn8q_kernel<104>((anonymous namespace)::Params, int)
+      34.07 us x 1.0  nvjet_sm90_tss_56x128_64x8_4x1_v_bz_NNN
+      27.90 us x 1.0  nvjet_sm90_tst_128x64_64x8_1x2_v_bz_coopB_NNN
+      18.00 us x 1.0  void dg::kern<128, 80, 4, 7, true>(CUtensorMap_st, CUtensorMap_st, __nv_bfloat16*, int, int, int, long long*, 
+      13.86 us x 2.0  void bnd5_kernel<1, true>(void const*, int, float const*, float const*, float const*, float const*, float cons
+       8.15 us x 1.0  void og::kern<128, 1, 1, 8, 16, 1, 0, 1, 1>(CUtensorMap_st, CUtensorMap_st, CUtensorMap_st, __nv_bfloat16 cons
+       4.21 us x 1.0  moeprep_kernel(float*, int, float*, int, int, float const*, float const*, __nv_bfloat16*, int*, float*, int, _
+       0.90 us x 1.0  Memset (Device)
+   sum 421.5 us
+USDT:2026-10-31 04:09:51 98391:98391 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 04:09:51 98391:98391 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 10 verify 32 sliding: replay median 400.8 us (min 396.4)
+     261.73 us x 1.0  void okc::moe_fused<true>(okc::Params)
+      37.38 us x 1.0  nvjet_sm90_tss_72x128_64x8_1x2_h_bz_coopA_TNN
+      30.09 us x 1.0  nvjet_sm90_tst_128x128_64x6_1x1_v_bz_coopA_NNN
+      21.46 us x 2.0  void bnd5_kernel<1, true>(void const*, int, float const*, float const*, float const*, float const*, float cons
+      19.32 us x 1.0  nvjet_sm90_tst_72x64_64x12_1x1_v_bz_TNN
+      13.77 us x 1.0  void (anonymous namespace)::attn8g_kernel<4>((anonymous namespace)::Params, int)
+      10.01 us x 1.0  nvjet_sm90_tst_128x128_64x6_1x2_v_bz_NNN
+       4.85 us x 1.0  moeprep_kernel(float*, int, float*, int, int, float const*, float const*, __nv_bfloat16*, int*, float*, int, _
+       0.95 us x 1.0  Memset (Device)
+   sum 399.6 us
+USDT:2026-10-31 04:09:52 98391:98391 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 04:09:52 98391:98391 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 11 verify 32 full: replay median 647.9 us (min 641.2)
+     264.27 us x 1.0  void okc::moe_fused<true>(okc::Params)
+     259.77 us x 1.0  void (anonymous namespace)::attn8q_kernel<104>((anonymous namespace)::Params, int)
+      37.26 us x 1.0  nvjet_sm90_tss_72x128_64x8_1x2_h_bz_coopA_TNN
+      30.39 us x 1.0  nvjet_sm90_tst_128x128_64x6_1x1_v_bz_coopA_NNN
+      21.59 us x 2.0  void bnd5_kernel<1, true>(void const*, int, float const*, float const*, float const*, float const*, float cons
+      19.22 us x 1.0  nvjet_sm90_tst_72x64_64x12_1x1_v_bz_TNN
+       9.73 us x 1.0  nvjet_sm90_tst_128x128_64x6_1x2_v_bz_NNN
+       4.87 us x 1.0  moeprep_kernel(float*, int, float*, int, int, float const*, float const*, __nv_bfloat16*, int*, float*, int, _
+       1.00 us x 1.0  Memset (Device)
+   sum 648.1 us

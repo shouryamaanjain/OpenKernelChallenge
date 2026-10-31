@@ -1,0 +1,186 @@
+okc run b80e6e59233f4083 on muse_decode_layer
+submission  /home/ubuntu/okc-work/muse_decode_layer/sub_xs296d.py
+status      ok
+passed      true
+speedup     2.1730151879147503
+speedup_ci  [2.140419960096029 2.2056104157334713]
+score_us    10409.637321360231
+tests       13/13 passed
+
+scored shapes (µs; speed of light is the reference's bound)
+case                                                         sglang      yours  speedup        sol  
+batch=1 ctx=80000 dist=soft layer=sliding load=decode 1 page=1     172.24      65.74   2.620x      40.02  
+batch=1 ctx=80000 dist=soft layer=full load=decode 1 page=1     182.14      75.95   2.398x      44.18  
+batch=16 ctx=80000 dist=soft layer=sliding load=decode 16 page=1 spread=agentic     266.02     138.80   1.916x      76.72  
+batch=16 ctx=80000 dist=soft layer=full load=decode 16 page=1 spread=agentic     442.35     219.15   2.018x     137.46  
+batch=32 ctx=80000 dist=soft layer=sliding load=decode 32 page=1 spread=agentic     264.29     159.97   1.652x      84.51  
+batch=32 ctx=80000 dist=soft layer=full load=decode 32 page=1 spread=agentic     618.88     313.28   1.975x     208.10  
+batch=1 ctx=80000 dist=soft layer=sliding load=verify 1 page=1 q_len=8     266.34     105.77   2.518x      62.29  
+batch=1 ctx=80000 dist=soft layer=full load=verify 1 page=1 q_len=8     279.68     117.64   2.377x      66.44  
+batch=16 ctx=80000 dist=soft layer=sliding load=verify 16 page=1 q_len=8 spread=agentic     527.66     249.83   2.112x     126.61  
+batch=16 ctx=80000 dist=soft layer=full load=verify 16 page=1 q_len=8 spread=agentic     710.19     340.27   2.087x     188.68  
+batch=32 ctx=80000 dist=soft layer=sliding load=verify 32 page=1 q_len=8 spread=agentic     738.91     321.18   2.301x     143.81  
+batch=32 ctx=80000 dist=soft layer=full load=verify 32 page=1 q_len=8 spread=agentic    1060.21     480.74   2.205x     267.18  
+
+profile 0: batch=1 ctx=80000 dist=soft layer=sliding load=decode 1 page=1
+kernel                                                           GPU time  share  calls
+m8::moe8_kernel(m8::Params)                                       24.0 µs  30.0%      1
+void wgemmc_kernel<8, 8>(CUtensorMap_st, unsigned char co...      18.7 µs  23.3%      1
+void rd::kern<1, 1, 16, 1, 1, 1, 0, 2, 0, 8, 8195, 1>(uns...       9.2 µs  11.4%      1
+void wgemm_kernel<8, 10, false>(CUtensorMap_st, unsigned ...       7.8 µs   9.8%      1
+void wgemm_kernel<8, 6, true>(CUtensorMap_st, unsigned ch...       6.4 µs   8.0%      1
+void (anonymous namespace)::attn_kernel<1, 4, true, false...       5.7 µs   7.2%      1
+moeprep_kernel(float*, int, float*, int, int, float const...       2.9 µs   3.6%      1
+void bnd4_kernel<1, false, true>(float*, int, float const...       2.9 µs   3.6%      1
+void bnd4_kernel<1, false, false>(float*, int, float cons...       2.3 µs   2.9%      1
+total                                                             79.9 µs
+
+profile 1: batch=1 ctx=80000 dist=soft layer=full load=decode 1 page=1
+kernel                                                           GPU time  share  calls
+m8::moe8_kernel(m8::Params)                                       24.7 µs  28.1%      1
+void wgemmc_kernel<8, 8>(CUtensorMap_st, unsigned char co...      18.7 µs  21.2%      1
+void (anonymous namespace)::attn_kernel<1, 4, true, false...      11.6 µs  13.2%      1
+void rd::kern<1, 1, 16, 1, 1, 1, 0, 2, 0, 8, 8195, 1>(uns...       9.3 µs  10.6%      1
+void wgemm_kernel<8, 6, false>(CUtensorMap_st, unsigned c...       8.1 µs   9.2%      1
+void wgemm_kernel<8, 6, true>(CUtensorMap_st, unsigned ch...       6.9 µs   7.9%      1
+void bnd4_kernel<1, false, true>(float*, int, float const...       3.1 µs   3.6%      1
+moeprep_kernel(float*, int, float*, int, int, float const...       2.9 µs   3.3%      1
+void bnd4_kernel<1, false, false>(float*, int, float cons...       2.5 µs   2.9%      1
+total                                                             87.8 µs
+GPU busy (kernels overlap: PDL or streams)                        84.6 µs
+an overlapping kernel's time includes any wait for the one before it, so the rows add up to more
+
+profile 2: batch=16 ctx=80000 dist=soft layer=sliding load=decode 16 page=1 spread=agentic
+kernel                                                           GPU time  share  calls
+void okc::moe_fused<false>(okc::Params)                           65.2 µs  44.5%      1
+void rd::kern<2, 2, 4, 1, 1, 1, 0, 1, 2, 16, 0, 1>(unsign...      20.5 µs  14.0%      1
+void wgemmc_kernel<16, 10>(CUtensorMap_st, unsigned char ...      18.9 µs  12.9%      1
+void rd::kern<2, 1, 4, 4, 1, 1, 2, 6, 0, 8, 8193, 1>(unsi...      10.5 µs   7.2%      1
+void (anonymous namespace)::attn_kernel<1, 4, false, fals...      10.2 µs   7.0%      1
+void wgemm_kernel<16, 6, false>(CUtensorMap_st, unsigned ...       8.6 µs   5.9%      1
+moeprep_kernel(float*, int, float*, int, int, float const...       4.8 µs   3.3%      1
+void bnd4_kernel<1, true, false>(float*, int, float const...       4.8 µs   3.3%      1
+void bnd4_kernel<1, false, false>(float*, int, float cons...       2.7 µs   1.9%      1
+total                                                            146.3 µs
+GPU busy (kernels overlap: PDL or streams)                       138.6 µs
+an overlapping kernel's time includes any wait for the one before it, so the rows add up to more
+
+profile 3: batch=16 ctx=80000 dist=soft layer=full load=decode 16 page=1 spread=agentic
+kernel                                                           GPU time  share  calls
+void (anonymous namespace)::attn_kernel<1, 4, false, fals...      91.5 µs  34.6%      1
+void okc::moe_fused<false>(okc::Params)                           87.1 µs  33.0%      1
+void rd::kern<2, 2, 4, 1, 1, 1, 0, 1, 2, 16, 0, 1>(unsign...      21.2 µs   8.0%      1
+void wgemmc_kernel<16, 10>(CUtensorMap_st, unsigned char ...      20.4 µs   7.7%      1
+void wgemm_kernel<16, 6, false>(CUtensorMap_st, unsigned ...      17.0 µs   6.4%      1
+void rd::kern<2, 1, 4, 4, 1, 1, 2, 6, 0, 8, 8193, 1>(unsi...       9.9 µs   3.7%      1
+void bnd4_kernel<1, false, false>(float*, int, float cons...       6.2 µs   2.3%      1
+void bnd4_kernel<1, true, false>(float*, int, float const...       6.0 µs   2.3%      1
+moeprep_kernel(float*, int, float*, int, int, float const...       5.0 µs   1.9%      1
+total                                                            264.2 µs
+GPU busy (kernels overlap: PDL or streams)                       238.5 µs
+an overlapping kernel's time includes any wait for the one before it, so the rows add up to more
+
+profile 4: batch=32 ctx=80000 dist=soft layer=sliding load=decode 32 page=1 spread=agentic
+kernel                                                           GPU time  share  calls
+void okc::moe_fused<false>(okc::Params)                           77.1 µs  43.1%      1
+void wgemmc_kernel<32, 10>(CUtensorMap_st, unsigned char ...      21.5 µs  12.0%      1
+void wq::kern<32, 1, 1, 16, 8, 0, 1, 4>(CUtensorMap_st, w...      19.6 µs  10.9%      1
+void bnd4_kernel<1, true, false>(float*, int, float const...      15.7 µs   8.8%      1
+void (anonymous namespace)::attn_kernel<1, 4, false, fals...      14.1 µs   7.9%      1
+void mk::kern<32, 4, 3, 4, false, false, false, 0, true>(...      12.5 µs   7.0%      1
+void wgemm_kernel<32, 6, false>(CUtensorMap_st, unsigned ...       9.8 µs   5.5%      1
+moeprep_kernel(float*, int, float*, int, int, float const...       4.6 µs   2.6%      1
+void bnd4_kernel<1, false, false>(float*, int, float cons...       3.9 µs   2.2%      1
+total                                                            178.9 µs
+GPU busy (kernels overlap: PDL or streams)                       159.9 µs
+an overlapping kernel's time includes any wait for the one before it, so the rows add up to more
+
+profile 5: batch=32 ctx=80000 dist=soft layer=full load=decode 32 page=1 spread=agentic
+kernel                                                           GPU time  share  calls
+void (anonymous namespace)::attn_kernel<1, 4, false, fals...     173.6 µs  45.4%      1
+void okc::moe_fused<false>(okc::Params)                           92.0 µs  24.0%      1
+void wgemm_kernel<32, 6, false>(CUtensorMap_st, unsigned ...      24.7 µs   6.5%      1
+void wgemmc_kernel<32, 10>(CUtensorMap_st, unsigned char ...      21.3 µs   5.6%      1
+moeprep_kernel(float*, int, float*, int, int, float const...      19.7 µs   5.2%      1
+void wq::kern<32, 1, 1, 16, 8, 0, 1, 4>(CUtensorMap_st, w...      18.3 µs   4.8%      1
+void bnd4_kernel<1, true, false>(float*, int, float const...      13.9 µs   3.6%      1
+void mk::kern<32, 4, 3, 4, false, false, false, 0, true>(...      11.6 µs   3.0%      1
+void bnd4_kernel<1, false, false>(float*, int, float cons...       7.5 µs   2.0%      1
+total                                                            382.5 µs
+GPU busy (kernels overlap: PDL or streams)                       320.4 µs
+an overlapping kernel's time includes any wait for the one before it, so the rows add up to more
+
+profile 6: batch=1 ctx=80000 dist=soft layer=sliding load=verify 1 page=1 q_len=8
+kernel                                                           GPU time  share  calls
+(anonymous namespace)::moe_kernel((anonymous namespace)::...      74.6 µs  55.2%      1
+void wgemmc_kernel<8, 8>(CUtensorMap_st, unsigned char co...      18.3 µs  13.6%      1
+void rd::kern<1, 1, 16, 1, 1, 1, 0, 2, 0, 8, 8195, 1>(uns...       9.4 µs   7.0%      1
+void wgemm_kernel<8, 6, false>(CUtensorMap_st, unsigned c...       8.1 µs   6.0%      1
+void wgemm_kernel<8, 10, false>(CUtensorMap_st, unsigned ...       7.9 µs   5.9%      1
+void bnd4_kernel<1, false, false>(float*, int, float cons...       6.9 µs   5.1%      2
+void (anonymous namespace)::attn8g3_kernel<false, true, f...       6.4 µs   4.7%      1
+moeprep_kernel(float*, int, float*, int, int, float const...       3.4 µs   2.5%      1
+total                                                            135.1 µs
+GPU busy (kernels overlap: PDL or streams)                       127.7 µs
+an overlapping kernel's time includes any wait for the one before it, so the rows add up to more
+
+profile 7: batch=1 ctx=80000 dist=soft layer=full load=verify 1 page=1 q_len=8
+kernel                                                           GPU time  share  calls
+(anonymous namespace)::moe_kernel((anonymous namespace)::...      55.5 µs  43.7%      1
+void wgemmc_kernel<8, 8>(CUtensorMap_st, unsigned char co...      19.8 µs  15.6%      1
+void wgemm_kernel<8, 6, false>(CUtensorMap_st, unsigned c...      16.5 µs  13.0%      2
+void (anonymous namespace)::attn8g3_kernel<true, false, t...      14.9 µs  11.7%      1
+void rd::kern<1, 1, 16, 1, 1, 1, 0, 2, 0, 8, 8195, 1>(uns...       9.7 µs   7.7%      1
+void bnd4_kernel<1, false, false>(float*, int, float cons...       7.2 µs   5.6%      2
+moeprep_kernel(float*, int, float*, int, int, float const...       3.4 µs   2.6%      1
+total                                                            126.9 µs
+GPU busy (kernels overlap: PDL or streams)                       119.1 µs
+an overlapping kernel's time includes any wait for the one before it, so the rows add up to more
+
+profile 8: batch=16 ctx=80000 dist=soft layer=sliding load=verify 16 page=1 q_len=8 spread=agentic
+kernel                                                           GPU time  share  calls
+void okc::moe_fused<true>(okc::Params)                           135.4 µs  58.6%      1
+nvjet_sm90_tss_80x64_64x11_4x2_h_bz_coopB_TNN                     26.0 µs  11.2%      1
+nvjet_sm90_tst_128x64_64x8_1x2_v_bz_coopB_NNN                     20.6 µs   8.9%      1
+void dg::kern<128, 80, 4, 7, true>(CUtensorMap_st, CUtens...      15.9 µs   6.9%      1
+void bnd6_kernel<1024, true>(void const*, int, float cons...      11.9 µs   5.2%      2
+void (anonymous namespace)::attn8g3_kernel<false, false, ...      10.5 µs   4.5%      1
+void og::kern<128, 1, 1, 8, 16, 1, 0, 1, 1>(CUtensorMap_s...       6.9 µs   3.0%      1
+moeprep_kernel(float*, int, float*, int, int, float const...       4.1 µs   1.8%      1
+total                                                            231.3 µs
+
+profile 9: batch=16 ctx=80000 dist=soft layer=full load=verify 16 page=1 q_len=8 spread=agentic
+kernel                                                           GPU time  share  calls
+void okc::moe_fused<true>(okc::Params)                           145.9 µs  43.6%      1
+void (anonymous namespace)::attn8q_kernel<104>((anonymous...     103.5 µs  30.9%      1
+nvjet_sm90_tss_80x64_64x11_4x2_h_bz_coopB_TNN                     24.8 µs   7.4%      1
+nvjet_sm90_tst_128x64_64x8_1x2_v_bz_coopB_NNN                     20.4 µs   6.1%      1
+void dg::kern<128, 80, 4, 7, true>(CUtensorMap_st, CUtens...      15.4 µs   4.6%      1
+void bnd6_kernel<1024, true>(void const*, int, float cons...      12.3 µs   3.7%      2
+void og::kern<128, 1, 1, 8, 16, 1, 0, 1, 1>(CUtensorMap_s...       8.0 µs   2.4%      1
+moeprep_kernel(float*, int, float*, int, int, float const...       4.3 µs   1.3%      1
+total                                                            334.5 µs
+
+profile 10: batch=32 ctx=80000 dist=soft layer=sliding load=verify 32 page=1 q_len=8 spread=agentic
+kernel                                                           GPU time  share  calls
+void okc::moe_fused<true>(okc::Params)                           195.3 µs  61.2%      1
+nvjet_sm90_tss_144x64_64x8_1x1_v_bz_TNN                           30.9 µs   9.7%      1
+nvjet_sm90_tst_128x128_64x6_1x2_v_bz_coopA_NNN                    25.5 µs   8.0%      1
+nvjet_sm90_tst_72x64_64x12_1x1_v_bz_TNN                           21.4 µs   6.7%      1
+void bnd5_kernel<1, true>(void const*, int, float const*,...      18.6 µs   5.8%      2
+void (anonymous namespace)::attn8g_kernel<4>((anonymous n...      13.6 µs   4.3%      1
+nvjet_sm90_tst_128x128_64x6_1x2_h_bz_coopA_NNN                     8.9 µs   2.8%      1
+moeprep_kernel(float*, int, float*, int, int, float const...       5.0 µs   1.6%      1
+total                                                            319.2 µs
+
+profile 11: batch=32 ctx=80000 dist=soft layer=full load=verify 32 page=1 q_len=8 spread=agentic
+kernel                                                           GPU time  share  calls
+void okc::moe_fused<true>(okc::Params)                           202.2 µs  40.1%      1
+void (anonymous namespace)::attn8q_kernel<104>((anonymous...     192.4 µs  38.2%      1
+nvjet_sm90_tss_144x64_64x8_1x1_v_bz_TNN                           31.2 µs   6.2%      1
+nvjet_sm90_tst_128x128_64x6_1x2_v_bz_coopA_NNN                    24.9 µs   4.9%      1
+nvjet_sm90_tst_72x64_64x12_1x1_v_bz_TNN                           20.4 µs   4.0%      1
+void bnd5_kernel<1, true>(void const*, int, float const*,...      18.4 µs   3.7%      2
+nvjet_sm90_tst_128x128_64x6_1x2_h_bz_coopA_NNN                     9.0 µs   1.8%      1
+moeprep_kernel(float*, int, float*, int, int, float const...       5.2 µs   1.0%      1
+total                                                            503.7 µs

@@ -1,0 +1,80 @@
+[pj] qkv m=1: ('sk18', 4) 15.2 | ('sk16', 8, 2, 4, 16) 14.8 -> ('sk16', 8, 2, 4, 16)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.1 | ('mk', 16, 4, 3, 4) 17.3 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.3 | ('mk', 32, 4, 3, 4) 18.4 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 34.0 us, chosen 3 32.7 us cfg [66, 105, 1, 0, 0, 0, 35, 0, 4, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.5 us, chosen 3 28.0 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.8 us, chosen 32 35.7 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 32.1 us, chosen 3 29.4 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.6 us, chosen 1 20.3 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 25.1 us, chosen 0 22.2 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.2 us, chosen 1 12.1 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.6 us, chosen 33 12.9 us cfg [66, 20, 1, 0, 0, 6, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 1.7 s
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+(waited 118s for the GPU lock)
+== case 2 decode 16 sliding grid 92 [default]: span 156.1 | , 1, 1, 2, 6, 0, 8, 8193, 1>:13.6 | void:21.4 | d wgemm_kernel<16, 6, false>:11.0 | bnd4_kernel<1, false, false>:7.0 | wgemmc_kernel<16, 10, true>:24.7 | moeprep_kernel:23.9 | :80.3 | 1, 1, 1, 0, 1, 2, 16, 0, 1>:96.2 | bnd4_kernel<1, true, false>:5.3
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 2 decode 16 sliding grid 92 [_MOEX=0]: span 156.2 | , 1, 1, 2, 6, 0, 8, 8193, 1>:13.7 | void:22.6 | d wgemm_kernel<16, 6, false>:11.1 | bnd4_kernel<1, false, false>:6.6 | wgemmc_kernel<16, 10, true>:24.6 | moeprep_kernel:24.0 | :80.2 | 1, 1, 1, 0, 1, 2, 16, 0, 1>:96.0 | bnd4_kernel<1, true, false>:5.1
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 2 decode 16 sliding grid 92 [_MOEWMIXS=1]: span 155.7 | , 1, 1, 2, 6, 0, 8, 8193, 1>:13.6 | void:21.6 | d wgemm_kernel<16, 6, false>:10.9 | bnd4_kernel<1, false, false>:7.1 | wgemmc_kernel<16, 10, true>:24.7 | moeprep_kernel:23.8 | :80.3 | 1, 1, 1, 0, 1, 2, 16, 0, 1>:95.9 | bnd4_kernel<1, true, false>:5.4
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 2 decode 16 sliding grid 92 [_MOEWMIXS=2]: span 155.4 | , 1, 1, 2, 6, 0, 8, 8193, 1>:13.6 | void:22.4 | d wgemm_kernel<16, 6, false>:10.8 | bnd4_kernel<1, false, false>:7.1 | wgemmc_kernel<16, 10, true>:24.5 | moeprep_kernel:23.6 | :80.2 | 1, 1, 1, 0, 1, 2, 16, 0, 1>:96.0 | bnd4_kernel<1, true, false>:5.0
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 2 decode 16 sliding grid 92 [_MOED3=0]: span 156.0 | , 1, 1, 2, 6, 0, 8, 8193, 1>:13.6 | void:21.4 | d wgemm_kernel<16, 6, false>:10.9 | bnd4_kernel<1, false, false>:7.0 | wgemmc_kernel<16, 10, true>:24.6 | moeprep_kernel:23.9 | :80.3 | 1, 1, 1, 0, 1, 2, 16, 0, 1>:96.2 | bnd4_kernel<1, true, false>:5.4
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 2 decode 16 sliding grid 92 [_MOERR=1536]: span 156.0 | , 1, 1, 2, 6, 0, 8, 8193, 1>:13.6 | void:22.1 | d wgemm_kernel<16, 6, false>:10.8 | bnd4_kernel<1, false, false>:7.1 | wgemmc_kernel<16, 10, true>:24.5 | moeprep_kernel:23.8 | :80.2 | 1, 1, 1, 0, 1, 2, 16, 0, 1>:96.1 | bnd4_kernel<1, true, false>:5.2
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 2 decode 16 sliding grid 92 [_MOERR=67584]: span 156.0 | , 1, 1, 2, 6, 0, 8, 8193, 1>:13.7 | void:21.7 | d wgemm_kernel<16, 6, false>:10.9 | bnd4_kernel<1, false, false>:6.9 | wgemmc_kernel<16, 10, true>:24.6 | moeprep_kernel:23.8 | :80.3 | 1, 1, 1, 0, 1, 2, 16, 0, 1>:96.0 | bnd4_kernel<1, true, false>:5.4
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 2 decode 16 sliding grid 92 [_MOEDQ1=0]: span 157.2 | , 1, 1, 2, 6, 0, 8, 8193, 1>:13.8 | void:21.1 | d wgemm_kernel<16, 6, false>:10.8 | bnd4_kernel<1, false, false>:6.6 | wgemmc_kernel<16, 10, true>:24.7 | moeprep_kernel:22.2 | :81.1 | 1, 1, 1, 0, 1, 2, 16, 0, 1>:96.8 | bnd4_kernel<1, true, false>:4.9
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 2 decode 16 sliding grid 92 [default]: span 156.8 | , 1, 1, 2, 6, 0, 8, 8193, 1>:13.7 | void:21.6 | d wgemm_kernel<16, 6, false>:11.0 | bnd4_kernel<1, false, false>:6.5 | wgemmc_kernel<16, 10, true>:24.6 | moeprep_kernel:22.5 | :80.3 | 1, 1, 1, 0, 1, 2, 16, 0, 1>:96.0 | bnd4_kernel<1, true, false>:5.3
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 2 decode 16 sliding grid 92 [_MOEX=0]: span 156.7 | , 1, 1, 2, 6, 0, 8, 8193, 1>:13.8 | void:21.4 | d wgemm_kernel<16, 6, false>:11.0 | bnd4_kernel<1, false, false>:6.5 | wgemmc_kernel<16, 10, true>:24.8 | moeprep_kernel:22.4 | :79.6 | 1, 1, 1, 0, 1, 2, 16, 0, 1>:95.8 | bnd4_kernel<1, true, false>:5.3
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 6 verify 1 sliding grid 92 [default]: span 119.6 | , 1, 1, 0, 2, 0, 8, 8195, 1>:11.6 | void:7.6 | d wgemm_kernel<8, 10, false>:12.8 | bnd4_kernel<1, false, false>:8.0 | d wgemmc_kernel<8, 8, false>:25.8 | moeprep_kernel:19.9 | :66.0 | id wgemm_kernel<8, 6, false>:67.1 | bnd4_kernel<1, false, false>:4.6
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 6 verify 1 sliding grid 92 [_MOEX=0]: span 119.7 | , 1, 1, 0, 2, 0, 8, 8195, 1>:11.4 | void:7.8 | d wgemm_kernel<8, 10, false>:12.8 | bnd4_kernel<1, false, false>:7.8 | d wgemmc_kernel<8, 8, false>:26.0 | moeprep_kernel:20.0 | :66.0 | id wgemm_kernel<8, 6, false>:67.0 | bnd4_kernel<1, false, false>:4.6
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 6 verify 1 sliding grid 92 [_MOEWMIXS=1]: span 119.3 | , 1, 1, 0, 2, 0, 8, 8195, 1>:11.5 | void:7.7 | d wgemm_kernel<8, 10, false>:12.9 | bnd4_kernel<1, false, false>:7.7 | d wgemmc_kernel<8, 8, false>:25.7 | moeprep_kernel:19.9 | :66.0 | id wgemm_kernel<8, 6, false>:67.3 | bnd4_kernel<1, false, false>:4.6
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 6 verify 1 sliding grid 92 [_MOEWMIXS=2]: span 119.4 | , 1, 1, 0, 2, 0, 8, 8195, 1>:11.4 | void:7.7 | d wgemm_kernel<8, 10, false>:12.9 | bnd4_kernel<1, false, false>:7.8 | d wgemmc_kernel<8, 8, false>:26.0 | moeprep_kernel:20.0 | :66.0 | id wgemm_kernel<8, 6, false>:67.1 | bnd4_kernel<1, false, false>:4.3
+USDT:2026-10-31 10:29:11 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:12 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 6 verify 1 sliding grid 92 [_MOED3=0]: span 119.0 | , 1, 1, 0, 2, 0, 8, 8195, 1>:11.4 | void:7.7 | d wgemm_kernel<8, 10, false>:12.6 | bnd4_kernel<1, false, false>:7.6 | d wgemmc_kernel<8, 8, false>:25.7 | moeprep_kernel:20.0 | :65.9 | id wgemm_kernel<8, 6, false>:67.2 | bnd4_kernel<1, false, false>:4.7
+USDT:2026-10-31 10:29:12 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:12 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 6 verify 1 sliding grid 92 [_MOERR=1536]: span 119.2 | , 1, 1, 0, 2, 0, 8, 8195, 1>:11.4 | void:7.7 | d wgemm_kernel<8, 10, false>:12.9 | bnd4_kernel<1, false, false>:7.6 | d wgemmc_kernel<8, 8, false>:25.7 | moeprep_kernel:19.9 | :65.9 | id wgemm_kernel<8, 6, false>:67.0 | bnd4_kernel<1, false, false>:4.6
+USDT:2026-10-31 10:29:12 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:12 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 6 verify 1 sliding grid 92 [_MOERR=67584]: span 119.2 | , 1, 1, 0, 2, 0, 8, 8195, 1>:11.5 | void:7.6 | d wgemm_kernel<8, 10, false>:12.9 | bnd4_kernel<1, false, false>:7.8 | d wgemmc_kernel<8, 8, false>:26.0 | moeprep_kernel:20.1 | :66.1 | id wgemm_kernel<8, 6, false>:67.2 | bnd4_kernel<1, false, false>:4.6
+USDT:2026-10-31 10:29:12 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:12 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 6 verify 1 sliding grid 92 [_MOEDQ1=0]: span 120.5 | , 1, 1, 0, 2, 0, 8, 8195, 1>:11.5 | void:7.7 | d wgemm_kernel<8, 10, false>:13.1 | bnd4_kernel<1, false, false>:7.8 | d wgemmc_kernel<8, 8, false>:25.7 | moeprep_kernel:19.9 | :67.4 | id wgemm_kernel<8, 6, false>:68.6 | bnd4_kernel<1, false, false>:4.5
+USDT:2026-10-31 10:29:12 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:12 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 6 verify 1 sliding grid 92 [default]: span 119.8 | , 1, 1, 0, 2, 0, 8, 8195, 1>:11.6 | void:7.7 | d wgemm_kernel<8, 10, false>:13.1 | bnd4_kernel<1, false, false>:7.9 | d wgemmc_kernel<8, 8, false>:25.6 | moeprep_kernel:19.8 | :66.0 | id wgemm_kernel<8, 6, false>:67.3 | bnd4_kernel<1, false, false>:4.6
+USDT:2026-10-31 10:29:12 238438:238438 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 10:29:12 238438:238438 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 6 verify 1 sliding grid 92 [_MOEX=0]: span 119.2 | , 1, 1, 0, 2, 0, 8, 8195, 1>:11.5 | void:7.6 | d wgemm_kernel<8, 10, false>:12.1 | bnd4_kernel<1, false, false>:7.9 | d wgemmc_kernel<8, 8, false>:26.2 | moeprep_kernel:20.0 | :66.0 | id wgemm_kernel<8, 6, false>:67.3 | bnd4_kernel<1, false, false>:4.6

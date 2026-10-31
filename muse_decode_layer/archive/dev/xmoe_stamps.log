@@ -1,0 +1,39 @@
+[pj] qkv m=1: ('sk18', 4) 15.7 | ('sk16', 8, 2, 4, 16) 14.9 -> ('sk16', 8, 2, 4, 16)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.2 | ('mk', 16, 4, 3, 4) 17.1 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.2 | ('mk', 32, 4, 3, 4) 18.8 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.5 us, chosen 1 32.7 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.6 us, chosen 33 28.2 us cfg [66, 18, 1, 0, 0, 3, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.3 us, chosen 2 35.9 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 3, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 30.9 us, chosen 33 29.2 us cfg [66, 20, 1, 0, 0, 7, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.8 us, chosen 1 20.1 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.2 us, chosen 2 22.6 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.3 us, chosen 1 12.0 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.3 us, chosen 3 13.2 us cfg [66, 17, 1, 0, 0, 0, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+== verify 16 sliding (us after the first CTA entry; median over CTAs, median of 5 calls)
+   entry        min     0.00  med     0.00  max     0.26
+   routed       min     2.05  med     2.30  max     2.30
+   gathered     min     3.84  med     5.63  max     7.94
+   joined       min     4.10  med     5.63  max     7.94
+   phase A end  min    97.79  med   106.24  max   119.04
+   phase B end  min   151.81  med   157.70  max   166.14
+== verify 32 sliding (us after the first CTA entry; median over CTAs, median of 5 calls)
+   entry        min     0.00  med     0.26  max     0.26
+   routed       min     2.82  med     3.07  max     3.33
+   gathered     min     4.61  med     8.70  max    11.52
+   joined       min     4.61  med     8.70  max    11.78
+   phase A end  min   134.40  med   161.54  max   174.59
+   phase B end  min   221.70  med   238.21  max   248.58
+== verify 32 full (us after the first CTA entry; median over CTAs, median of 5 calls)
+   entry        min     0.00  med     0.26  max     1.54
+   routed       min     4.86  med     4.86  max     5.12
+   gathered     min     6.66  med    10.75  max    12.03
+   joined       min     6.66  med    10.75  max    12.03
+   phase A end  min   140.54  med   163.58  max   186.11
+   phase B end  min   211.46  med   239.10  max   252.67

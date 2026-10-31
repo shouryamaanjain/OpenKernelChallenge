@@ -1,0 +1,23 @@
+[pj] qkv m=1: ('sk18', 4) 13.2 | ('sk16', 8, 2, 4, 16) 13.1 -> ('sk16', 8, 2, 4, 16)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 14.6 | ('mk', 16, 4, 3, 4) 14.9 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 15.4 | ('mk', 32, 4, 3, 4) 16.1 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 27.0 us, chosen 0 26.0 us cfg [66, 134, 1, 0, 0, 6, 35, 0, 7, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 22.7 us, chosen 3 22.0 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 32.9 us, chosen 32 30.8 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 28.5 us, chosen 3 28.0 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 2, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 21.4 us, chosen 1 19.2 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 4, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 23.0 us, chosen 0 20.8 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 2, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 10.8 us, chosen 1 10.4 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 12.6 us, chosen 1 12.1 us cfg [66, 21, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+XS v16 sliding T 128: entry 0.0/0.1/0.3 | routed 2.0/2.2/2.3 | gathered 3.8/5.4/6.1 | joined 3.8/5.4/6.1 | Aend 75.5/82.2/87.6 | Bend 117.5/121.5/126.7 | barrier 127.5/127.7/127.7 | final 128.3/132.1/132.4
+XS v16 full    T 128: entry 0.0/0.3/1.3 | routed 3.6/3.6/3.8 | gathered 5.1/6.9/8.4 | joined 5.1/6.9/8.7 | Aend 81.4/88.3/92.9 | Bend 124.4/128.3/134.1 | barrier 134.9/135.2/135.4 | final 135.9/139.3/139.8
+XS v32 sliding T 256: entry 0.0/0.0/0.3 | routed 2.6/2.8/3.1 | gathered 4.4/7.9/8.7 | joined 4.6/7.9/9.0 | Aend 100.6/109.7/116.7 | Bend 153.9/161.8/166.7 | barrier 167.7/167.7/167.9 | final 171.8/174.1/175.4
+XS v32 full    T 256: entry 0.0/0.3/1.3 | routed 4.4/4.6/4.6 | gathered 6.1/9.7/12.3 | joined 6.1/9.7/12.3 | Aend 114.9/123.9/130.8 | Bend 171.5/182.0/187.4 | barrier 188.2/188.2/188.4 | final 192.5/194.6/196.1
+XS done (0 s)

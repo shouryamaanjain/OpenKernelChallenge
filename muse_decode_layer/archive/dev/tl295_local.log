@@ -1,0 +1,28 @@
+[pj] qkv m=1: ('sk18', 4) 15.6 | ('sk16', 8, 2, 4, 16) 14.8 -> ('sk16', 8, 2, 4, 16)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.4 | ('mk', 16, 4, 3, 4) 17.2 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.5 | ('mk', 32, 4, 3, 4) 18.6 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.8 us, chosen 1 32.2 us cfg [66, 27, 1, 0, 0, 2, 35, 0, 5, 0] (29 cands, 4 split-K, best split-K 38.3 us; t 13 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.6 us, chosen 1 28.5 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (25 cands, 4 split-K, best split-K 34.9 us; t 26 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.8 us, chosen 0 35.9 us cfg [66, 125, 1, 0, 0, 0, 35, 0, 2, 0] (28 cands, 4 split-K, best split-K 46.4 us; t 35 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.6 us, chosen 3 29.2 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 3, 0] (23 cands, 4 split-K, best split-K 42.9 us; t 43 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.7 us, chosen 1 20.2 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (21 cands, 4 split-K, best split-K 22.8 us; t 49 s)
+lt qkv T=256: cuBLAS 24.5 us, chosen 2 22.4 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 2, 0] (20 cands, 4 split-K, best split-K 26.6 us; t 56 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.7 us, chosen 1 12.0 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (24 cands, 4 split-K, best split-K 18.2 us; t 60 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.4 us, chosen 3 13.3 us cfg [66, 17, 1, 0, 0, 0, 35, 0, 5, 0] (25 cands, 4 split-K, best split-K 22.1 us; t 64 s)
+USDT:2026-10-31 04:42:55 108946:108946 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 04:42:55 108946:108946 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TL d16 sliding span  170.0 | rd::kern 0.0/13.9 (+13.9) | attn_kernel 2.6/23.7 (+9.9) | wgemm_kernel 18.3/29.1 (+5.4) | bnd4_kernel 24.9/31.3 (+2.2) | wgemmc_kerne 29.7/54.4 (+23.0) | moeprep_kern 34.6/56.8 (+2.5) | moe_kernel 55.2/145.0 (+88.2) | rd::kern 139.7/163.3 (+18.3) | bnd4_kernel 161.3/166.1 (+2.8) | Memset  169.0/170.0 (+3.8)
+USDT:2026-10-31 04:42:55 108946:108946 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 04:42:55 108946:108946 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TL d32 sliding span  179.8 | mk::kern 0.0/15.6 (+15.6) | attn_kernel 1.4/30.2 (+14.6) | wgemm_kernel 19.7/36.6 (+6.4) | bnd4_kernel 31.2/40.4 (+3.8) | wgemmc_kerne 37.3/63.9 (+23.5) | moeprep_kern 42.5/66.3 (+2.4) | moe_kernel 64.5/157.1 (+90.8) | wq::kern 149.0/173.1 (+16.0) | bnd4_kernel 157.8/175.8 (+2.7) | Memset  178.7/179.8 (+4.0)
+USDT:2026-10-31 04:42:55 108946:108946 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-10-31 04:42:55 108946:108946 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TL d32 full    span  417.6 | mk::kern 0.0/15.4 (+15.4) | attn_kernel 1.4/258.8 (+243.4) | wgemm_kernel 19.7/265.1 (+6.3) | bnd4_kernel 259.6/267.9 (+2.8) | wgemmc_kerne 265.8/292.3 (+24.4) | moeprep_kern 271.2/294.8 (+2.5) | moe_kernel 293.0/394.9 (+100.2) | wq::kern 388.3/410.8 (+15.9) | bnd4_kernel 395.6/413.6 (+2.8) | Memset  416.4/417.6 (+4.0)
+TL done (1 s)

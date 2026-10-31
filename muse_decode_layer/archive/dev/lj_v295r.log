@@ -1,0 +1,39 @@
+[pj] qkv m=1: ('sk18', 4) 15.3 | ('sk16', 8, 2, 4, 16) 15.0 -> ('sk16', 8, 2, 4, 16)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 16.9 | ('mk', 16, 4, 3, 4) 17.0 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.5 | ('mk', 32, 4, 3, 4) 18.6 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.5 us, chosen 1 32.8 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.6 us, chosen 33 28.2 us cfg [66, 18, 1, 0, 0, 3, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.6 us, chosen 2 35.6 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 3, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.5 us, chosen 33 29.4 us cfg [66, 20, 1, 0, 0, 7, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.8 us, chosen 1 20.0 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.3 us, chosen 2 22.0 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.5 us, chosen 2 12.1 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 14.0 us, chosen 1 13.2 us cfg [66, 21, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+submission prepare: 1.7s
+graph fixed cost 5.63 us (subtracted)
+  decode 1 | batch=1 ctx=80000 layer=sliding page=1 dist=soft                       | sglang     198.3 us | sub      74.1 us |  2.677x
+  decode 1 | batch=1 ctx=80000 layer=full page=1 dist=soft                          | sglang     209.3 us | sub      82.8 us |  2.529x
+ decode 16 | batch=16 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | sglang     300.4 us | sub     146.8 us |  2.046x
+ decode 16 | batch=16 ctx=80000 layer=full page=1 spread=agentic dist=soft          | sglang     511.5 us | sub     287.1 us |  1.782x
+ decode 32 | batch=32 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | sglang     303.3 us | sub     189.7 us |  1.599x
+ decode 32 | batch=32 ctx=80000 layer=full page=1 spread=agentic dist=soft          | sglang     686.0 us | sub     409.4 us |  1.676x
+  verify 1 | batch=1 ctx=80000 layer=sliding page=1 q_len=8 dist=soft               | sglang     285.6 us | sub     113.0 us |  2.527x
+  verify 1 | batch=1 ctx=80000 layer=full page=1 q_len=8 dist=soft                  | sglang     324.4 us | sub     141.3 us |  2.296x
+ verify 16 | batch=16 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang     484.2 us | sub     288.0 us |  1.681x
+ verify 16 | batch=16 ctx=80000 layer=full page=1 q_len=8 spread=agentic dist=soft  | sglang     688.0 us | sub     417.2 us |  1.649x
+ verify 32 | batch=32 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang     729.4 us | sub     393.4 us |  1.854x
+ verify 32 | batch=32 ctx=80000 layer=full page=1 q_len=8 spread=agentic dist=soft  | sglang    1124.7 us | sub     637.1 us |  1.765x
+load     decode 1: sglang    12471.2 us  sub     4732.5 us  speedup  2.635x
+load    decode 16: sglang    22004.4 us  sub    11348.0 us  speedup  1.939x
+load    decode 32: sglang    24929.9 us  sub    15278.1 us  speedup  1.632x
+load     verify 1: sglang    18328.5 us  sub     7459.0 us  speedup  2.457x
+load    verify 16: sglang    33280.3 us  sub    19920.6 us  speedup  1.671x
+load    verify 32: sglang    51550.0 us  sub    28290.2 us  speedup  1.822x
+GEOMEAN SPEEDUP 1.9914x over 6 loads
