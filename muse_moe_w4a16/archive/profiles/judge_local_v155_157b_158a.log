@@ -1,0 +1,14 @@
+(waited 71s for the GPU lock)
+graph fixed cost 5.07 us (subtracted); reps 60, fresh inputs every repetition
+  decode 1 bs=1    | sglang    84.0 | sub_v155    23.5 | sub_v157b    24.0 | sub_v158a    23.7 | sub_v155 3.179x (26.4 us) | sub_v157b 3.134x (26.8 us) | sub_v158a 3.112x (27.0 us)
+ decode 16 bs=16   | sglang   202.2 | sub_v155   115.3 | sub_v157b   115.0 | sub_v158a   116.1 | sub_v155 1.742x (116.0 us) | sub_v157b 1.742x (116.1 us) | sub_v158a 1.727x (117.0 us)
+ decode 32 bs=32   | sglang   206.5 | sub_v155   159.8 | sub_v157b   158.6 | sub_v158a   159.5 | sub_v155 1.314x (157.1 us) | sub_v157b 1.315x (157.1 us) | sub_v158a 1.312x (157.4 us)
+  verify 1 bs=8    | sglang   151.9 | sub_v155    77.0 | sub_v157b    77.7 | sub_v158a    77.4 | sub_v155 1.927x (78.8 us) | sub_v157b 1.914x (79.4 us) | sub_v158a 1.907x (79.7 us)
+ verify 16 bs=128  | sglang   444.8 | sub_v155   229.3 | sub_v157b   231.7 | sub_v158a   231.5 | sub_v155 1.918x (232.0 us) | sub_v157b 1.908x (233.1 us) | sub_v158a 1.899x (234.3 us)
+ verify 32 bs=256  | sglang   607.2 | sub_v155   278.5 | sub_v157b   281.2 | sub_v158a   279.0 | sub_v155 2.191x (277.2 us) | sub_v157b 2.177x (278.9 us) | sub_v158a 2.184x (278.0 us)
+summary (per-shape speedups and geomean, judge-style):
+        sub_v155: bs1 3.179 bs16 1.742 bs32 1.314 bs8 1.927 bs128 1.918 bs256 2.191 GEOMEAN 1.9727
+       sub_v157b: bs1 3.134 bs16 1.742 bs32 1.315 bs8 1.914 bs128 1.908 bs256 2.177 GEOMEAN 1.9622
+       sub_v158a: bs1 3.112 bs16 1.727 bs32 1.312 bs8 1.907 bs128 1.899 bs256 2.184 GEOMEAN 1.9546
+  A/B sub_v157b vs sub_v155 (time change): bs1 +1.63% bs16 +0.17% bs32 -0.01% bs8 +0.56% bs128 +0.49% bs256 +0.86%
+  A/B sub_v158a vs sub_v155 (time change): bs1 +1.13% bs16 +0.38% bs32 +0.22% bs8 +0.59% bs128 +0.70% bs256 +0.26%

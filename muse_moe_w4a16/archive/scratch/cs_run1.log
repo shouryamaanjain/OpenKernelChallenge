@@ -1,0 +1,13 @@
+(waited 981s for the GPU lock)
+graph fixed cost 5.09 us (subtracted); reps 60, fresh inputs every repetition
+  decode 1 bs=1    | sglang    85.1 | sub_v150par    24.2 | sub_cs1024    24.0 | sub_cs2048    23.3 | sub_v150par 3.144x (27.1 us) | sub_cs1024 3.173x (26.8 us) | sub_cs2048 3.245x (26.2 us)
+ decode 16 bs=16   | sglang   203.0 | sub_v150par   116.6 | sub_cs1024   113.4 | sub_cs2048   109.2 | sub_v150par 1.729x (117.4 us) | sub_cs1024 1.773x (114.5 us) | sub_cs2048 1.825x (111.2 us)
+ decode 32 bs=32   | sglang   209.2 | sub_v150par   158.7 | sub_cs1024   153.9 | sub_cs2048   150.8 | sub_v150par 1.334x (156.8 us) | sub_cs1024 1.377x (151.9 us) | sub_cs2048 1.406x (148.8 us)
+  verify 1 bs=8    | sglang   152.7 | sub_v150par    77.9 | sub_cs1024    76.3 | sub_cs2048    73.7 | sub_v150par 1.912x (79.9 us) | sub_cs1024 1.951x (78.3 us) | sub_cs2048 2.016x (75.7 us)
+summary (per-shape speedups and geomean, judge-style):
+     sub_v150par: bs1 3.144 bs16 1.729 bs32 1.334 bs8 1.912 GEOMEAN 1.9298
+      sub_cs1024: bs1 3.173 bs16 1.773 bs32 1.377 bs8 1.951 GEOMEAN 1.9717
+      sub_cs2048: bs1 3.245 bs16 1.825 bs32 1.406 bs8 2.016 GEOMEAN 2.0241
+  A/B sub_cs1024 vs sub_v150par (time change): bs1 -1.67% bs16 -2.69% bs32 -3.04% bs8 -2.41%
+  A/B sub_cs2048 vs sub_v150par (time change): bs1 -3.97% bs16 -5.25% bs32 -5.10% bs8 -5.05%
+done
