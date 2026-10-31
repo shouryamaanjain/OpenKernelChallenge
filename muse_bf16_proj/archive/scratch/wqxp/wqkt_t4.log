@@ -1,0 +1,61 @@
+[1/3] ccache c++ -MMD -MF main.o.d -DTORCH_EXTENSION_NAME=wqx_2166904802 -DTORCH_API_INCLUDE_EXTENSION_H -isystem /opt/sglang/lib/python3.12/site-packages/torch/include -isystem /opt/sglang/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -isystem /usr/local/cuda/include -isystem /usr/include/python3.12 -fPIC -std=c++20 -c /root/.cache/torch_extensions/py312_cu130/wqx_2166904802/main.cpp -o main.o 
+[2/3] ccache /usr/local/cuda/bin/nvcc -MD -MF cuda.cuda.o.d -DTORCH_EXTENSION_NAME=wqx_2166904802 -DTORCH_API_INCLUDE_EXTENSION_H -isystem /opt/sglang/lib/python3.12/site-packages/torch/include -isystem /opt/sglang/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -isystem /usr/local/cuda/include -isystem /usr/include/python3.12 -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options '-fPIC' -O3 -gencode=arch=compute_90a,code=sm_90a -DD9_LAYOUT -Xptxas=-v -std=c++20 -c /root/.cache/torch_extensions/py312_cu130/wqx_2166904802/cuda.cu -o cuda.cuda.o 
+/root/.cache/torch_extensions/py312_cu130/wqx_2166904802/cuda.cu(238): warning #177-D: variable "kt0" was declared but never referenced
+    long long kt0 = 0;
+              ^
+          detected during instantiation of "void wqkt::kern<XS,WS,S,ABL>(CUtensorMap, wqkt::Params, CUtensorMap) [with XS=4, WS=4, S=1, ABL=4096]" 
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+ptxas info    : 28 bytes gmem
+ptxas info    : Compiling entry function '_ZN4wqkt4kernILi4ELi6ELi2ELi4096EEEv14CUtensorMap_stNS_6ParamsES1_' for 'sm_90a'
+ptxas info    : Function properties for _ZN4wqkt4kernILi4ELi6ELi2ELi4096EEEv14CUtensorMap_stNS_6ParamsES1_
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 168 registers, used 4 barriers
+ptxas info    : Compile time = 836.958 ms
+ptxas info    : Compiling entry function '_ZN4wqkt4kernILi4ELi6ELi1ELi4106EEEv14CUtensorMap_stNS_6ParamsES1_' for 'sm_90a'
+ptxas info    : Function properties for _ZN4wqkt4kernILi4ELi6ELi1ELi4106EEEv14CUtensorMap_stNS_6ParamsES1_
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 168 registers, used 4 barriers
+ptxas info    : Compile time = 814.105 ms
+ptxas info    : Compiling entry function '_ZN4wqkt4kernILi4ELi6ELi1ELi4096EEEv14CUtensorMap_stNS_6ParamsES1_' for 'sm_90a'
+ptxas info    : Function properties for _ZN4wqkt4kernILi4ELi6ELi1ELi4096EEEv14CUtensorMap_stNS_6ParamsES1_
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 168 registers, used 4 barriers
+ptxas info    : Compile time = 817.036 ms
+ptxas info    : Compiling entry function '_ZN4wqkt4kernILi4ELi4ELi2ELi4096EEEv14CUtensorMap_stNS_6ParamsES1_' for 'sm_90a'
+ptxas info    : Function properties for _ZN4wqkt4kernILi4ELi4ELi2ELi4096EEEv14CUtensorMap_stNS_6ParamsES1_
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 168 registers, used 4 barriers
+ptxas info    : Compile time = 316.053 ms
+ptxas info    : Compiling entry function '_ZN4wqkt4kernILi4ELi4ELi1ELi4096EEEv14CUtensorMap_stNS_6ParamsES1_' for 'sm_90a'
+ptxas info    : Function properties for _ZN4wqkt4kernILi4ELi4ELi1ELi4096EEEv14CUtensorMap_stNS_6ParamsES1_
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 168 registers, used 4 barriers
+ptxas info    : Compile time = 305.327 ms
+/root/.cache/torch_extensions/py312_cu130/wqx_2166904802/cuda.cu: In function ‘CUresult (* wqkt_get_encode())(CUtensorMap*, CUtensorMapDataType, cuuint32_t, void*, const cuuint64_t*, const cuuint64_t*, const cuuint32_t*, const cuuint32_t*, CUtensorMapInterleave, CUtensorMapSwizzle, CUtensorMapL2promotion, CUtensorMapFloatOOBfill)’:
+/root/.cache/torch_extensions/py312_cu130/wqx_2166904802/cuda.cu:473:24: warning: ‘cudaError_t cudaGetDriverEntryPoint(const char*, void**, long long unsigned int, cudaDriverEntryPointQueryResult*)’ is deprecated [-Wdeprecated-declarations]
+  473 |     cudaGetDriverEntryPoint("cuTensorMapEncodeTiled", (void**)&fn, cudaEnableDefault, &q);
+      |     ~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/local/cuda/include/cuda_runtime_api.h:13101:46: note: declared here
+13101 | extern __CUDA_DEPRECATED __host__ cudaError_t CUDARTAPI cudaGetDriverEntryPoint(const char *symbol, void **funcPtr, unsigned long long flags, enum cudaDriverEntryPointQueryResult *driverStatus = NULL);
+      |                                              ^~~~~~~~~~~~~~~~~~~~~~~
+[3/3] ccache c++ main.o cuda.cuda.o -shared -lcuda -L/opt/sglang/lib/python3.12/site-packages/torch/lib -lc10 -lc10_cuda -ltorch_cpu -ltorch_cuda -ltorch -ltorch_python -L/usr/local/cuda/lib64 -lcudart -o wqx_2166904802.so
+compiled in 61s
+gpu lock acquired 15:07:40
+TL wqkt unpooler m=128 (XS4,WS6,S1) abl=4096 sk=0: SMs 128 | first 5.38/5.38/5.89 | loopend 25.86/26.11/26.37 wg1 25.86/26.11/26.37 | sent - | recvd - | end 27.39/27.39/27.39 | loop kclk med 36.0 p90 36.4 max 36.7
+TL wqkt unpooler m=128 (XS4,WS4,S1) abl=4096 sk=0: SMs 128 | first 3.58/3.84/4.10 | loopend 19.97/20.48/20.99 wg1 19.97/20.48/20.99 | sent - | recvd - | end 20.74/21.25/22.02 | loop kclk med 29.6 p90 30.1 max 31.1
+TL wqkt pooler m=128 (XS4,WS6,S2) abl=4096 sk=0: SMs 128 | first 5.89/6.14/6.40 | loopend 27.90/28.42/28.67 wg1 28.16/28.42/28.67 | sent - | recvd - | end 30.72/30.98/31.23 | loop kclk med 39.6 p90 40.1 max 40.4
+TL wqkt pooler m=128 (XS4,WS4,S2) abl=4096 sk=0: SMs 128 | first 3.58/3.58/3.84 | loopend 18.69/18.94/19.46 wg1 18.69/19.20/19.71 | sent - | recvd - | end 20.99/21.25/21.50 | loop kclk med 27.7 p90 28.2 max 28.5
+TL wqkt o m=128 (XS4,WS6,S1) abl=4096 sk=0: SMs 128 | first 4.61/4.61/4.86 | loopend 10.50/10.50/10.75 wg1 7.94/8.19/8.70 | sent - | recvd - | end 12.29/12.54/12.54 | loop kclk med 10.5 p90 10.7 max 10.7
+TL wqkt unpooler m=128 (XS4,WS6,S1) abl=4106 sk=0: SMs 128 | first 1.02/1.28/1.79 | loopend 16.13/16.64/17.41 wg1 15.87/16.13/16.90 | sent - | recvd - | end 17.41/17.66/18.43 | loop kclk med 27.5 p90 28.8 max 29.0
+  24.96 us [ 24.90.. 25.41]  wqkt unpooler m=128 (XS4,WS6,S1) abl=4096 sk=0 probe|diff|max=0.0e+00 relL2=1.65e-03
+  20.16 us [ 19.81.. 20.19]  wqkt unpooler m=128 (XS4,WS4,S1) abl=4096 sk=0 probe|diff|max=0.0e+00 relL2=1.65e-03
+  28.03 us [ 27.36.. 28.16]  wqkt pooler m=128 (XS4,WS6,S2) abl=4096 sk=0 probe|diff|max=0.0e+00 relL2=1.65e-03
+  21.57 us [ 21.50.. 22.14]  wqkt pooler m=128 (XS4,WS4,S2) abl=4096 sk=0 probe|diff|max=0.0e+00 relL2=1.65e-03
+  12.10 us [ 12.10.. 12.29]  wqkt o m=128 (XS4,WS6,S1) abl=4096 sk=0 probe|diff|max=0.0e+00 relL2=1.59e-03
+  18.46 us [ 18.40.. 18.72]  wqkt unpooler m=128 (XS4,WS6,S1) abl=4106 sk=0
+   7.49 us [  7.42..  7.55]  cuBLAS o m=128
+  25.18 us [ 25.15.. 25.82]  cuBLAS pooler m=128
+  24.64 us [ 24.58.. 24.77]  cuBLAS unpooler m=128
+(gfix 4.96 us)

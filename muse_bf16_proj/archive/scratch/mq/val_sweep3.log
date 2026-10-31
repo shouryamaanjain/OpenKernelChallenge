@@ -1,0 +1,62 @@
+== tests
+[tune] o m=16: ('rd', 2, 1, 4, 1, 1123) 10.0 -> ('rd', 2, 1, 4, 1, 1123)
+[tune] o m=32: ('ol', 32) 11.3 -> ('ol', 32)
+[tune] pooler m=16: ('mq', 2, 1, 8, 8, 4, 1, 256) 22.7 | ('mq', 2, 2, 4, 2, 4, 1, 256, 2) 22.8 | ('mq', 2, 2, 4, 4, 3, 1, 256, 2) 23.1 | ('mq', 2, 2, 4, 8, 2, 1, 256, 2) 23.7 | ('rd', 2, 2, 8, 1, 49) 22.5 | ('rd', 2, 2, 8, 1, 113) 22.4 | ('rx', 2, 2, 4, 2, 4) 23.7 | ('rd', 2, 2, 8, 1, 8388657) 22.5 | ('rd', 2, 2, 8, 1, 8388721) 22.4 | ('rd', 2, 2, 8, 1, 2155872305) 22.7 | ('rd', 2, 2, 8, 1, 8598323249) 22.6 | ('rd', 2, 2, 8, 1, 25778192433) 22.7 | ('rd', 2, 2, 8, 1, 2155872369) 22.8 | ('rd', 2, 2, 8, 1, 8598323313) 22.6 | ('rd', 2, 2, 8, 1, 25778192497) 23.1 | ('rx', 2, 2, 4, 2, 4, 1) 23.1 | ('rd', 2, 2, 8, 1, 8390769) 22.6 | ('rd', 2, 2, 4, 2, 8392817) 22.7 | ('rd', 2, 2, 4, 2, 8390769) 22.
+[tune] pooler m=32: ('mq', 4, 1, 8, 8, 3, 1, 256) 22.9 | ('mq', 4, 2, 4, 2, 4, 1, 256, 2) 23.3 | ('mq', 4, 2, 4, 4, 3, 1, 256, 2) 23.8 | ('mq', 4, 2, 4, 8, 2, 1, 256, 2) 24.5 | ('mq', 4, 2, 6, 2, 6, 1, 256, 2) 24.1 | ('wq', 32, 1, 2, 16, 8, 1, 4, 1) 24.2 | ('wq', 32, 1, 2, 12, 12, 1, 4, 1) 23.7 | ('wq', 32, 1, 2, 16, 8, 1, 4, 1, 1) 24.1 | ('wq', 32, 1, 2, 16, 8, 1, 4, 1, 0, 0, 1) 24.1 | ('wq', 32, 1, 2, 12, 12, 1, 4, 1, 0, 0, 1) 23.6 | ('wq', 32, 1, 2, 16, 8, 1, 4, 1, 1, 0, 1) 23.9 | ('wq', 32, 1, 2, 12, 20, 1, 4, 1) 23.6 | ('wq', 32, 1, 2, 12, 16, 1, 4, 1) 23.6 | 2nd: 22.88 23.14 23.46 -> ('mq', 4, 1, 8, 8, 3, 1, 256)
+[tune] qkv_gate m=16: ('mq', 2, 2, 4, 2, 4, 1, 256, 3) 16.2 | ('mq', 2, 2, 4, 4, 3, 1, 256, 3) 16.6 | ('mq', 2, 2, 4, 8, 2, 1, 256, 3) 17.5 | ('rd', 2, 1, 4, 4, 50275) 16.0 | ('rd', 2, 1, 4, 4, 50211) 15.9 | ('rd', 2, 2, 4, 4, 50275) 16.7 | ('rd', 2, 1, 4, 4, 8438883) 16.0 | ('rd', 2, 1, 4, 4, 2155922531) 16.1 | ('rd', 2, 1, 4, 4, 8598373475) 16.2 | ('rd', 2, 1, 4, 4, 25778242659) 16.8 | 2nd: 15.65 15.78 15.74 -> ('rd', 2, 1, 4, 4, 50211)
+[tune] qkv_gate m=32: ('mq', 4, 2, 4, 2, 4, 1, 256, 3) 16.2 | ('mq', 4, 2, 4, 4, 3, 1, 256, 3) 16.9 | ('mq', 4, 2, 4, 8, 2, 1, 256, 3) 18.0 | ('wq', 32, 1, 3, 16, 12, 1, 4, 1) 17.8 | ('wq', 32, 1, 12, 2, 3, 2, 1, 1) 16.9 | ('wq', 32, 1, 3, 16, 12, 1, 4, 1, 0, 0, 1) 17.3 | ('wq', 32, 1, 12, 2, 3, 2, 1, 1, 0, 0, 1) 16.9 | ('wq', 32, 1, 3, 16, 16, 1, 4, 1) 17.4 | 2nd: 16.48 16.83 16.70 -> ('mq', 4, 2, 4, 2, 4, 1, 256, 3)
+[tune] unpooler m=16: ('rd', 2, 2, 4, 1, 49) 22.1 -> ('rd', 2, 2, 4, 1, 49)
+[tune] unpooler m=32: ('wq', 32, 1, 1, 16, 8, 1, 4, 1) 23.7 -> ('wq', 32, 1, 1, 16, 8, 1, 4, 1)
+submission prepare: 122.4s
+test PASS {'m': 1, 'layer': 'qkv_gate'}: relative L2 error 3.954e-08 (worst row 3.954e-08)
+test PASS {'m': 7, 'layer': 'pooler'}: relative L2 error 1.222e-07 (worst row 2.356e-07); 2 probe rows exact to 0.0e+00
+test PASS {'m': 33, 'layer': 'o'}: relative L2 error 3.846e-05 (worst row 1.662e-04); 5 probe rows exact to 0.0e+00
+test PASS {'m': 130, 'layer': 'unpooler'}: relative L2 error 1.420e-04 (worst row 2.963e-04); 17 probe rows exact to 0.0e+00
+test PASS {'m': 5, 'layer': 'unpooler'}: relative L2 error 2.758e-05 (worst row 6.042e-05)
+test PASS {'m': 8, 'layer': 'router'}: relative L2 error 2.429e-06 (worst row 2.554e-06); 2 probe rows exact to 2.5e-06
+test PASS {'m': 9, 'layer': 'router', 'dist': 'outliers'}: relative L2 error 2.508e-06 (worst row 2.957e-06); 5 probe rows exact to 3.0e-06
+test PASS {'m': 512, 'layer': 'qkv_gate', 'dist': 'outliers'}: relative L2 error 2.221e-04 (worst row 5.532e-04); 86 probe rows exact to 0.0e+00
+test PASS {'m': 1000, 'layer': 'unpooler', 'dist': 'outliers'}: relative L2 error 1.576e-04 (worst row 3.774e-04); 135 probe rows exact to 0.0e+00
+== candcheck
+[tune] pooler m=16: ('mq', 2, 1, 8, 8, 4, 1, 256) 22.6 | ('mq', 2, 2, 4, 2, 4, 1, 256, 2) 22.8 | ('mq', 2, 2, 4, 4, 3, 1, 256, 2) 23.3 | ('mq', 2, 2, 4, 8, 2, 1, 256, 2) 23.8 | ('rd', 2, 2, 8, 1, 49) 22.4 | ('rd', 2, 2, 8, 1, 113) 22.3 | ('rx', 2, 2, 4, 2, 4) 23.7 | ('rd', 2, 2, 8, 1, 8388657) 22.5 | ('rd', 2, 2, 8, 1, 8388721) 22.4 | ('rd', 2, 2, 8, 1, 2155872305) 22.9 | ('rd', 2, 2, 8, 1, 8598323249) 22.7 | ('rd', 2, 2, 8, 1, 25778192433) 22.7 | ('rd', 2, 2, 8, 1, 2155872369) 22.7 | ('rd', 2, 2, 8, 1, 8598323313) 22.7 | ('rd', 2, 2, 8, 1, 25778192497) 23.2 | ('rx', 2, 2, 4, 2, 4, 1) 23.1 | ('rd', 2, 2, 8, 1, 8390769) 22.6 | ('rd', 2, 2, 4, 2, 8392817) 22.8 | ('rd', 2, 2, 4, 2, 8390769) 22.6 | 2nd: 22.14 22.24 22.24 -> ('rd', 2, 2, 8, 1, 113)
+[tune] pooler m=32: ('mq', 4, 1, 8, 8, 3, 1, 256) 22.8 | ('mq', 4, 2, 4, 2, 4, 1, 256, 2) 23.3 | ('mq', 4, 2, 4, 4, 3, 1, 256, 2) 24.0 | ('mq', 4, 2, 4, 8, 2, 1, 256, 2) 24.5 | ('mq', 4, 2, 6, 2, 6, 1, 256, 2) 23.8 | ('wq', 32, 1, 2, 16, 8, 1, 4, 1) 24.3 | ('wq', 32, 1, 2, 12, 12, 1, 4, 1) 23.6 | ('wq', 32, 1, 2, 16, 8, 1, 4, 1, 1) 23.8 | ('wq', 32, 1, 2, 16, 8, 1, 4, 1, 0, 0, 1) 24.2 | ('wq', 32, 1, 2, 12, 12, 1, 4, 1, 0, 0, 1) 23.4 | ('wq', 32, 1, 2, 16, 8, 1, 4, 1, 1, 0, 1) 24.0 | ('wq', 32, 1, 2, 12, 20, 1, 4, 1) 23.6 | ('wq', 32, 1, 2, 12, 16, 1, 4, 1) 23.5 | 2nd: 22.78 23.23 23.30 -> ('mq', 4, 1, 8, 8, 3, 1, 256)
+[tune] qkv_gate m=16: ('mq', 2, 2, 4, 2, 4, 1, 256, 3) 16.3 | ('mq', 2, 2, 4, 4, 3, 1, 256, 3) 16.7 | ('mq', 2, 2, 4, 8, 2, 1, 256, 3) 17.4 | ('rd', 2, 1, 4, 4, 50275) 16.0 | ('rd', 2, 1, 4, 4, 50211) 16.1 | ('rd', 2, 2, 4, 4, 50275) 16.7 | ('rd', 2, 1, 4, 4, 8438883) 16.0 | ('rd', 2, 1, 4, 4, 2155922531) 16.3 | ('rd', 2, 1, 4, 4, 8598373475) 16.6 | ('rd', 2, 1, 4, 4, 25778242659) 16.8 | 2nd: 15.81 16.00 15.97 -> ('rd', 2, 1, 4, 4, 50275)
+[tune] qkv_gate m=32: ('mq', 4, 2, 4, 2, 4, 1, 256, 3) 16.4 | ('mq', 4, 2, 4, 4, 3, 1, 256, 3) 17.3 | ('mq', 4, 2, 4, 8, 2, 1, 256, 3) 18.4 | ('wq', 32, 1, 3, 16, 12, 1, 4, 1) 18.5 | ('wq', 32, 1, 12, 2, 3, 2, 1, 1) 17.3 | ('wq', 32, 1, 3, 16, 12, 1, 4, 1, 0, 0, 1) 17.7 | ('wq', 32, 1, 12, 2, 3, 2, 1, 1, 0, 0, 1) 17.0 | ('wq', 32, 1, 3, 16, 16, 1, 4, 1) 18.2 | 2nd: 16.96 16.90 17.12 -> ('wq', 32, 1, 12, 2, 3, 2, 1, 1, 0, 0, 1)
+pooler m=16 ('mq', 2, 1, 8, 8, 4, 1, 256): exact 0.000e+00
+pooler m=16 ('mq', 2, 2, 4, 2, 4, 1, 256, 2): exact 0.000e+00
+pooler m=16 ('mq', 2, 2, 4, 4, 3, 1, 256, 2): exact 0.000e+00
+pooler m=16 ('mq', 2, 2, 4, 8, 2, 1, 256, 2): exact 0.000e+00
+pooler m=32 ('mq', 4, 1, 8, 8, 3, 1, 256): exact 0.000e+00
+pooler m=32 ('mq', 4, 2, 4, 2, 4, 1, 256, 2): exact 0.000e+00
+pooler m=32 ('mq', 4, 2, 4, 4, 3, 1, 256, 2): exact 0.000e+00
+pooler m=32 ('mq', 4, 2, 4, 8, 2, 1, 256, 2): exact 0.000e+00
+pooler m=32 ('mq', 4, 2, 6, 2, 6, 1, 256, 2): exact 0.000e+00
+qkv_gate m=16 ('mq', 2, 2, 4, 2, 4, 1, 256, 3): exact 0.000e+00
+qkv_gate m=16 ('mq', 2, 2, 4, 4, 3, 1, 256, 3): exact 0.000e+00
+qkv_gate m=16 ('mq', 2, 2, 4, 8, 2, 1, 256, 3): exact 0.000e+00
+qkv_gate m=32 ('mq', 4, 2, 4, 2, 4, 1, 256, 3): exact 0.000e+00
+qkv_gate m=32 ('mq', 4, 2, 4, 4, 3, 1, 256, 3): exact 0.000e+00
+qkv_gate m=32 ('mq', 4, 2, 4, 8, 2, 1, 256, 3): exact 0.000e+00
+candcheck: bad 0
+== nearcheck
+pooler m=20 normal: PASS relative L2 error 2.838e-05 (worst row 8.567e-05); 4 probe rows exact to 0.0e+00
+pooler m=20 outliers: PASS relative L2 error 4.623e-05 (worst row 1.081e-04); 5 probe rows exact to 0.0e+00
+pooler m=12 normal: PASS relative L2 error 8.393e-05 (worst row 2.487e-04); 2 probe rows exact to 0.0e+00
+pooler m=12 outliers: PASS relative L2 error 5.936e-05 (worst row 1.168e-04); 2 probe rows exact to 0.0e+00
+o m=31 normal: PASS relative L2 error 6.904e-05 (worst row 1.914e-04); 7 probe rows exact to 0.0e+00
+o m=31 outliers: PASS relative L2 error 7.624e-05 (worst row 1.906e-04); 1 probe rows exact to 0.0e+00
+o m=17 normal: PASS relative L2 error 4.403e-05 (worst row 1.481e-04); 6 probe rows exact to 0.0e+00
+o m=17 outliers: PASS relative L2 error 5.536e-05 (worst row 9.372e-05); 5 probe rows exact to 0.0e+00
+o m=9 normal: PASS relative L2 error 5.956e-06 (worst row 4.327e-05); 3 probe rows exact to 0.0e+00
+o m=9 outliers: PASS relative L2 error 1.946e-05 (worst row 5.238e-05); 1 probe rows exact to 0.0e+00
+unpooler m=20 normal: PASS relative L2 error 4.503e-05 (worst row 8.949e-05); 4 probe rows exact to 0.0e+00
+unpooler m=20 outliers: PASS relative L2 error 7.946e-05 (worst row 2.147e-04); 3 probe rows exact to 0.0e+00
+unpooler m=12 normal: PASS relative L2 error 4.809e-05 (worst row 9.747e-05); 2 probe rows exact to 0.0e+00
+unpooler m=12 outliers: PASS relative L2 error 1.255e-04 (worst row 2.393e-04); 2 probe rows exact to 0.0e+00
+unpooler m=31 normal: PASS relative L2 error 6.516e-05 (worst row 1.777e-04); 7 probe rows exact to 0.0e+00
+unpooler m=31 outliers: PASS relative L2 error 7.686e-05 (worst row 1.526e-04); 4 probe rows exact to 0.0e+00
+qkv_gate m=20 normal: PASS relative L2 error 2.093e-05 (worst row 7.744e-05); 4 probe rows exact to 0.0e+00
+qkv_gate m=20 outliers: PASS relative L2 error 6.353e-05 (worst row 2.007e-04); 5 probe rows exact to 0.0e+00
+qkv_gate m=12 normal: PASS relative L2 error 3.151e-06 (worst row 9.983e-06); 2 probe rows exact to 0.0e+00
+qkv_gate m=12 outliers: PASS relative L2 error 3.173e-05 (worst row 1.025e-04); 2 probe rows exact to 0.0e+00
+nearcheck bad 0

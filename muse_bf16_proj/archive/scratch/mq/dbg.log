@@ -1,0 +1,23 @@
+========= COMPUTE-SANITIZER
+  (4, 2, 4, 2, 3, 1, 256, 1): elements off by > 1/64 rel vs fp32 ref: 0 / 262144
+  (4, 2, 4, 2, 5, 1, 256, 1): elements off by > 1/64 rel vs fp32 ref: 0 / 262144
+o m=32  N=8192 K=1024  escapes=943  fixed=2488.75 us
+  cublas                   t = 107.28 us
+  (4, 2, 4, 2, 3, 1, 256, 1) t = 217.58 us  relL2 1.66e-03 maxabs 1.45e-02
+  (4, 2, 4, 2, 5, 1, 256, 1) t = 218.10 us  relL2 1.66e-03 maxabs 1.45e-02
+========= ERROR SUMMARY: 0 errors
+========= Warning: Maximum number of hazards reached. Environment variable NV_COMPUTE_SANITIZER_MAX_RACECHECK_HAZARDS can be used to increase this count.
+========= 
+========= Error: Race reported between Write access at mq::bulk_g2s(unsigned int, const void *, unsigned int, unsigned int, unsigned long)+0x3660 in cuda.cu:39
+=========     and Read access at mq::lds128(unsigned int)+0x670 in cuda.cu:45 [400282 hazards]
+=========     and Read access at mq::lds128(unsigned int)+0x690 in cuda.cu:45 [398325 hazards]
+=========     and Read access at mq::lds128(unsigned int)+0x6a0 in cuda.cu:45 [397015 hazards]
+=========     and Read access at mq::lds128(unsigned int)+0x6b0 in cuda.cu:45 [396335 hazards]
+=========     and Read access at mq::lds128(unsigned int)+0x6c0 in cuda.cu:45 [395587 hazards]
+=========     and Read access at mq::lds128(unsigned int)+0x6d0 in cuda.cu:45 [393896 hazards]
+========= 
+  (4, 2, 4, 2, 3, 1, 256, 1): elements off by > 1/64 rel vs fp32 ref: 0 / 262144
+o m=32  N=8192 K=1024  escapes=943  fixed=4567.12 us
+  cublas                   t = 130425.65 us
+  (4, 2, 4, 2, 3, 1, 256, 1) t = 483974.60 us  relL2 1.66e-03 maxabs 1.45e-02
+========= RACECHECK SUMMARY: 3 hazards displayed (2 errors, 1 warning)

@@ -1,0 +1,37 @@
+  (4, 2, 4, 2, 4, 1, 256, 1): elements off by > 1/64 rel vs fp32 ref: 0 / 262144
+  (4, 2, 4, 2, 4, 1, 0, 1): elements off by > 1/64 rel vs fp32 ref: 5 / 262144
+  TL (4, 2, 4, 2, 4, 1, 320, 1): start 0.00/0.26/0.26/0.26 | first 1.63/1.86/1.95/2.30 | producer done 14.88/15.17/15.85/16.48 | loop end 16.64/16.96/17.23/17.54 | end 17.57/17.82/18.09/18.37
+  (4, 2, 4, 2, 4, 1, 320, 1): elements off by > 1/64 rel vs fp32 ref: 0 / 262144
+Traceback (most recent call last):
+  File "/work/muse_bf16_proj/scratch/mq/mqtest.py", line 131, in <module>
+    main()
+  File "/work/muse_bf16_proj/scratch/mq/mqtest.py", line 100, in main
+    fn(); torch.cuda.synchronize()
+          ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/cuda/__init__.py", line 1281, in synchronize
+    return torch._C._cuda_synchronize()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.AcceleratorError: CUDA error: unspecified launch failure
+Search for `cudaErrorLaunchFailure' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1
+The CUDA driver logged these messages, which may provide useful details:
+Returning 719 (CUDA_ERROR_LAUNCH_FAILED) from cuCtxSynchronize_v2
+
+
+  (4, 1, 12, 2, 6, 1, 256, 1): elements off by > 1/64 rel vs fp32 ref: 0 / 131072
+pooler m=32  N=4096 K=8192  escapes=4618  fixed=5.18 us
+  cublas                   t =  25.58 us
+  (4, 1, 12, 2, 6, 1, 256, 1) t =  17.76 us  relL2 1.66e-03 maxabs 1.55e-02
+  (4, 2, 4, 2, 4, 1, 256, 3): elements off by > 1/64 rel vs fp32 ref: 0 / 73728
+qkv_gate m=32  N=2304 K=8192  escapes=2573  fixed=5.31 us
+  cublas                   t =  16.16 us
+  (4, 2, 4, 2, 4, 1, 256, 3) t =  12.94 us  relL2 1.67e-03 maxabs 1.07e-02
+  (4, 2, 4, 2, 5, 1, 256, 1): elements off by > 1/64 rel vs fp32 ref: 0 / 262144
+o m=32  N=8192 K=1024  escapes=943  fixed=4.90 us
+  cublas                   t =   6.50 us
+  (4, 2, 4, 2, 5, 1, 256, 1) t =   6.00 us  relL2 1.66e-03 maxabs 1.45e-02
+  (2, 2, 4, 2, 4, 1, 256, 1): elements off by > 1/64 rel vs fp32 ref: 0 / 131072
+unpooler m=16  N=8192 K=4096  escapes=3241  fixed=5.09 us
+  cublas                   t =  23.01 us
+  (2, 2, 4, 2, 4, 1, 256, 1) t =  17.14 us  relL2 1.66e-03 maxabs 1.43e-02
