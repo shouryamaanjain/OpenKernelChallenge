@@ -1,0 +1,5 @@
+#!/bin/bash
+cd /work/muse_bf16_proj
+timeout 1500 python scratch/a2a/tl.py scratch/a2a/sub_l2hv2.py unpooler:128 "('wqxp', 4, 3, 2, 134615040, 0)" "('wqxp', 4, 3, 2, 134623232, 0)" "('wqxp', 4, 3, 2, 201723904, 0)" 2>&1 | grep -E '^TL|rror' | tail -4
+timeout 1500 python scratch/a2a/tl.py scratch/a2a/sub_l2hv2.py pooler:128 "('wqxp', 4, 3, 4, 134616576, 2)" "('wqxp', 4, 3, 4, 134624768, 2)" "('wqxp', 4, 3, 4, 201725440, 2)" 2>&1 | grep -E '^TL|rror' | tail -4
+timeout 900 python scratch/a2a/dbg_veb2.py scratch/a2a/sub_veb3.py unpooler:128 "('wqxp', 4, 3, 2, 134623232, 0)" 2>&1 | grep -E 'VEBDBG2|rror' | tail -3
