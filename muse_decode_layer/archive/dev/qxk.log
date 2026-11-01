@@ -1,0 +1,125 @@
+=== xk_layer.py 09:10:55
+BAKE unpooler m=128 rq:s4s5hze 24.33 (ratio 0.9825 vs rq:d2s5hze 23.53) at 206s
+BAKE unpooler m=128 rq:d2s6hze 24.42 (ratio 0.9695 vs rq:d2s5hze 23.53) at 206s
+PICK unpooler m=128 rq:d2s5hze 23.53 (ref rq:d2s5hze 23.53)
+PICK unpooler m=128 rq:d2s5hzwP (forced: cursor + short apply, resident -0.26/-0.13/-0.32 us, bake ratio 1.0077)
+BAKE unpooler m=256 r6 31.10 at 206s
+PICK unpooler m=256 r6 31.10 (ref r6 31.10)
+[rq] picks [('qkv', 128), ('qkv', 256), ('un', 128)] (baked [('qkv_gate', 128), ('qkv_gate', 256), ('unpooler', 128)]) at 206s
+[mfab] layer prepare done at 206s
+[mfab] skipped at 206s
+submission prepare: 206.2s
+(waited 176s for the GPU lock)
+graph fixed cost 5.09 us (subtracted)
+  decode 1 | batch=1 ctx=80000 layer=sliding page=1 dist=soft                       | submission      77.4 us
+  decode 1 | batch=1 ctx=80000 layer=full page=1 dist=soft                          | submission      85.9 us
+ decode 16 | batch=16 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | submission     158.8 us
+ decode 16 | batch=16 ctx=80000 layer=full page=1 spread=agentic dist=soft          | submission     291.1 us
+ decode 32 | batch=32 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | submission     182.9 us
+ decode 32 | batch=32 ctx=80000 layer=full page=1 spread=agentic dist=soft          | submission     404.9 us
+  verify 1 | batch=1 ctx=80000 layer=sliding page=1 q_len=8 dist=soft               | submission     120.5 us
+  verify 1 | batch=1 ctx=80000 layer=full page=1 q_len=8 dist=soft                  | submission     139.2 us
+ verify 16 | batch=16 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | submission     273.0 us
+ verify 16 | batch=16 ctx=80000 layer=full page=1 q_len=8 spread=agentic dist=soft  | submission     398.1 us
+ verify 32 | batch=32 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | submission     384.3 us
+ verify 32 | batch=32 ctx=80000 layer=full page=1 q_len=8 spread=agentic dist=soft  | submission     625.6 us
+load     decode 1:     4936.2 us
+load    decode 16:    11960.5 us
+load    decode 32:    14891.8 us
+load     verify 1:     7771.5 us
+load    verify 16:    18927.6 us
+load    verify 32:    27689.6 us
+=== sub_v338r.py 09:17:22
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.6 us, chosen 1 29.4 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 5, 0] (24 cands, 4 split-K, best split-K 43.5 us; t 43 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.6 us, chosen 1 20.1 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (21 cands, 4 split-K, best split-K 23.6 us; t 49 s)
+lt qkv T=256: cuBLAS 24.6 us, chosen 2 22.4 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (20 cands, 4 split-K, best split-K 26.7 us; t 56 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.6 us, chosen 3 12.1 us cfg [66, 193, 1, 0, 0, 0, 35, 0, 2, 0] (24 cands, 4 split-K, best split-K 18.5 us; t 60 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.2 us, chosen 1 12.7 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 5, 0] (25 cands, 4 split-K, best split-K 22.1 us; t 64 s)
+prepare done in 65.4 s
+submission prepare: 65.4s
+graph fixed cost 5.02 us (subtracted)
+  decode 1 | batch=1 ctx=80000 layer=sliding page=1 dist=soft                       | submission      75.1 us
+  decode 1 | batch=1 ctx=80000 layer=full page=1 dist=soft                          | submission      83.2 us
+ decode 16 | batch=16 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | submission     146.5 us
+ decode 16 | batch=16 ctx=80000 layer=full page=1 spread=agentic dist=soft          | submission     284.6 us
+ decode 32 | batch=32 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | submission     189.7 us
+ decode 32 | batch=32 ctx=80000 layer=full page=1 spread=agentic dist=soft          | submission     411.3 us
+  verify 1 | batch=1 ctx=80000 layer=sliding page=1 q_len=8 dist=soft               | submission     113.6 us
+  verify 1 | batch=1 ctx=80000 layer=full page=1 q_len=8 dist=soft                  | submission     142.0 us
+ verify 16 | batch=16 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | submission     279.0 us
+ verify 16 | batch=16 ctx=80000 layer=full page=1 q_len=8 spread=agentic dist=soft  | submission     409.7 us
+ verify 32 | batch=32 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | submission     395.4 us
+ verify 32 | batch=32 ctx=80000 layer=full page=1 q_len=8 spread=agentic dist=soft  | submission     642.5 us
+load     decode 1:     4786.2 us
+load    decode 16:    11292.8 us
+load    decode 32:    15306.5 us
+load     verify 1:     7499.8 us
+load    verify 16:    19388.5 us
+load    verify 32:    28470.0 us
+=== xk_layer.py 09:18:37
+BAKE unpooler m=128 rq:d2s6hze 24.94 (ratio 0.9598 vs rq:d2s5hze 23.38) at 57s
+PICK unpooler m=128 rq:s4s5hze 22.87 (ref rq:d2s5hze 23.38)
+PICK unpooler m=128 rq:d2s5hzwP (forced: cursor + short apply, resident -0.26/-0.13/-0.32 us, bake ratio 0.9796)
+BAKE unpooler m=256 r6 30.53 at 57s
+PICK unpooler m=256 r6 30.53 (ref r6 30.53)
+[rq] picks [('qkv', 128), ('qkv', 256), ('un', 128)] (baked [('qkv_gate', 128), ('qkv_gate', 256), ('unpooler', 128)]) at 57s
+[mfab] layer prepare done at 57s
+[mfab] moe T= 32 prod median   195.4 us  speedup vs barrier twin (twin without SC6) 1.0293 (per seed 1.032 1.022 1.024 1.029)  max|d| 0
+[mfab] moe T=128 prod median   255.6 us  speedup vs barrier twin (twin without SC6) 1.0309 (per seed 1.031 1.028 1.033 1.028)  max|d| 0
+[mfab] moe T=256 prod median   298.4 us  speedup vs barrier twin (twin without SC6) 1.0360 (per seed 1.032 1.036 1.039 1.030)  max|d| 0
+submission prepare: 57.4s
+graph fixed cost 5.41 us (subtracted)
+  decode 1 | batch=1 ctx=80000 layer=sliding page=1 dist=soft                       | submission      76.7 us
+  decode 1 | batch=1 ctx=80000 layer=full page=1 dist=soft                          | submission      85.7 us
+ decode 16 | batch=16 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | submission     156.9 us
+ decode 16 | batch=16 ctx=80000 layer=full page=1 spread=agentic dist=soft          | submission     290.2 us
+ decode 32 | batch=32 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | submission     182.9 us
+ decode 32 | batch=32 ctx=80000 layer=full page=1 spread=agentic dist=soft          | submission     402.6 us
+  verify 1 | batch=1 ctx=80000 layer=sliding page=1 q_len=8 dist=soft               | submission     119.3 us
+  verify 1 | batch=1 ctx=80000 layer=full page=1 q_len=8 dist=soft                  | submission     138.9 us
+ verify 16 | batch=16 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | submission     273.6 us
+ verify 16 | batch=16 ctx=80000 layer=full page=1 q_len=8 spread=agentic dist=soft  | submission     401.4 us
+ verify 32 | batch=32 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | submission     378.0 us
+ verify 32 | batch=32 ctx=80000 layer=full page=1 q_len=8 spread=agentic dist=soft  | submission     630.4 us
+load     decode 1:     4897.6 us
+load    decode 16:    11859.3 us
+load    decode 32:    14854.7 us
+load     verify 1:     7712.4 us
+load    verify 16:    19009.1 us
+load    verify 32:    27474.1 us
+=== sub_v338r.py 09:19:39
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.6 us, chosen 33 29.5 us cfg [66, 20, 1, 0, 0, 7, 35, 0, 5, 0] (23 cands, 4 split-K, best split-K 42.6 us; t 43 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.3 us, chosen 1 19.8 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (22 cands, 4 split-K, best split-K 22.8 us; t 50 s)
+lt qkv T=256: cuBLAS 24.7 us, chosen 2 22.4 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (20 cands, 4 split-K, best split-K 26.9 us; t 56 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.2 us, chosen 1 11.9 us cfg [66, 17, 1, 0, 0, 0, 35, 0, 3, 0] (24 cands, 4 split-K, best split-K 17.8 us; t 60 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.2 us, chosen 3 13.0 us cfg [66, 20, 1, 0, 0, 1, 35, 0, 3, 0] (25 cands, 4 split-K, best split-K 22.3 us; t 64 s)
+prepare done in 65.3 s
+submission prepare: 65.3s
+graph fixed cost 5.25 us (subtracted)
+  decode 1 | batch=1 ctx=80000 layer=sliding page=1 dist=soft                       | submission      75.1 us
+  decode 1 | batch=1 ctx=80000 layer=full page=1 dist=soft                          | submission      83.5 us
+ decode 16 | batch=16 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | submission     145.5 us
+ decode 16 | batch=16 ctx=80000 layer=full page=1 spread=agentic dist=soft          | submission     284.9 us
+ decode 32 | batch=32 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | submission     191.3 us
+ decode 32 | batch=32 ctx=80000 layer=full page=1 spread=agentic dist=soft          | submission     407.9 us
+  verify 1 | batch=1 ctx=80000 layer=sliding page=1 q_len=8 dist=soft               | submission     113.8 us
+  verify 1 | batch=1 ctx=80000 layer=full page=1 q_len=8 dist=soft                  | submission     142.8 us
+ verify 16 | batch=16 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | submission     281.9 us
+ verify 16 | batch=16 ctx=80000 layer=full page=1 q_len=8 spread=agentic dist=soft  | submission     410.8 us
+ verify 32 | batch=32 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | submission     396.0 us
+ verify 32 | batch=32 ctx=80000 layer=full page=1 q_len=8 spread=agentic dist=soft  | submission     643.6 us
+load     decode 1:     4789.3 us
+load    decode 16:    11253.0 us
+load    decode 32:    15326.0 us
+load     verify 1:     7517.2 us
+load    verify 16:    19539.6 us
+load    verify 32:    28514.8 us
+DONE

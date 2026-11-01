@@ -1,0 +1,169 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.1 | ('mk', 16, 4, 3, 4) 16.7 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.1 | ('mk', 32, 4, 3, 4) 18.8 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.7 us, chosen 1 32.8 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.5 us, chosen 3 28.3 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.6 us, chosen 32 35.6 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.9 us, chosen 3 29.8 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.7 us, chosen 1 20.5 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.6 us, chosen 2 22.6 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.7 us, chosen 1 11.9 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.3 us, chosen 1 13.0 us cfg [66, 17, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 1.8 s
+USDT:2026-11-01 23:32:57 515440:515440 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-01 23:32:57 515440:515440 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 0 decode 1 sliding: 12 replays, 9 kernels, span median 77.0 us
+    0 start     0.0  dur   12.0  end    12.0  void rd::kern<1, 1, 16, 1, 1, 1, 0, 2, 0, 8, 1073750019, 1>
+    1 start     2.4  dur   13.7  end    16.1  void 
+    2 start    12.8  dur    8.9  end    21.7  void wgemm_kernel<8, 10, false>
+    3 start    17.9  dur    6.9  end    24.8  void bnd4_kernel<1, false, false>
+    4 start    19.5  dur   23.8  end    43.2  void wgemmc_kernel<8, 8, false>
+    5 start    26.5  dur   19.0  end    45.4  moeprep_kernel
+    6 start    40.4  dur   29.5  end    70.0  m8::moe8_kernel
+    7 start    62.5  dur   11.1  end    73.6  void wgemm_kernel<8, 6, true>
+    8 start    72.7  dur    4.3  end    77.0  void bnd4_kernel<1, false, true>
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 1 decode 1 full: 12 replays, 9 kernels, span median 85.6 us
+    0 start     0.0  dur   11.4  end    11.4  void rd::kern<1, 1, 16, 1, 1, 1, 0, 2, 0, 8, 1073750019, 1>
+    1 start     9.9  dur   15.2  end    25.1  void 
+    2 start    12.5  dur   18.4  end    30.9  void wgemm_kernel<8, 6, false>
+    3 start    25.9  dur    7.3  end    33.2  void bnd4_kernel<1, false, false>
+    4 start    27.5  dur   24.8  end    52.3  void wgemmc_kernel<8, 8, false>
+    5 start    34.6  dur   19.5  end    54.0  moeprep_kernel
+    6 start    48.8  dur   29.7  end    78.5  m8::moe8_kernel
+    7 start    71.3  dur   11.7  end    83.0  void wgemm_kernel<8, 6, true>
+    8 start    81.4  dur    4.2  end    85.6  void bnd4_kernel<1, false, true>
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 2 decode 16 sliding: 12 replays, 9 kernels, span median 148.5 us
+    0 start     0.0  dur   12.1  end    12.1  void rd::kern<2, 1, 4, 4, 1, 1, 2, 6, 0, 8, 8193, 1>
+    1 start     2.8  dur   19.1  end    21.9  void 
+    2 start    13.1  dur   14.0  end    27.1  void wgemm_kernel<16, 6, false>
+    3 start    22.8  dur    6.5  end    29.3  void bnd4_kernel<1, false, false>
+    4 start    27.8  dur   24.7  end    52.5  void wgemmc_kernel<16, 10, false>
+    5 start    32.8  dur   22.1  end    54.9  moeprep_kernel
+    6 start    53.4  dur   74.0  end   127.3  
+    7 start   121.9  dur   23.2  end   145.1  void rd::kern<2, 2, 4, 1, 1, 1, 0, 1, 2, 16, 0, 1>
+    8 start   142.9  dur    5.3  end   148.2  void bnd4_kernel<1, true, false>
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 3 decode 16 full: 12 replays, 9 kernels, span median 282.8 us
+    0 start     0.0  dur   12.3  end    12.3  void rd::kern<2, 1, 4, 4, 1, 1, 2, 6, 0, 8, 8193, 1>
+    1 start     2.6  dur  129.1  end   131.7  void 
+    2 start    19.6  dur  117.9  end   137.5  void wgemm_kernel<16, 6, false>
+    3 start   133.3  dur    5.7  end   139.0  void bnd4_kernel<1, false, false>
+    4 start   137.5  dur   24.7  end   162.2  void wgemmc_kernel<16, 10, false>
+    5 start   142.4  dur   22.2  end   164.6  moeprep_kernel
+    6 start   162.9  dur   98.9  end   261.8  
+    7 start   256.8  dur   23.2  end   280.0  void rd::kern<2, 2, 4, 1, 1, 1, 0, 1, 2, 16, 0, 1>
+    8 start   277.7  dur    5.0  end   282.7  void bnd4_kernel<1, true, false>
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 4 decode 32 sliding: 12 replays, 10 kernels, span median 195.5 us
+    0 start     0.0  dur   15.4  end    15.4  void mk::kern<32, 4, 3, 4, false, false, false, 0, true>
+    1 start     1.5  dur   26.0  end    27.5  void 
+    2 start    17.3  dur   16.6  end    33.9  void wgemm_kernel<32, 6, false>
+    3 start    28.4  dur    8.3  end    36.7  void bnd4_kernel<1, false, false>
+    4 start    34.2  dur   26.5  end    60.7  void wgemmc_kernel<32, 10, false>
+    5 start    40.2  dur   23.1  end    63.3  moeprep_kernel
+    6 start    61.4  dur  111.5  end   172.9  void okc::moe_fused<false>
+    7 start   162.5  dur   13.5  end   175.9  okc::lfin_kernel
+    8 start   166.3  dur   26.2  end   192.5  void wq::kern<32, 1, 1, 16, 8, 0, 1, 4>
+    9 start   177.6  dur   18.1  end   195.7  void bnd4_kernel<1, true, false>
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 5 decode 32 full: 12 replays, 10 kernels, span median 407.8 us
+    0 start     0.0  dur   15.5  end    15.5  void mk::kern<32, 4, 3, 4, false, false, false, 0, true>
+    1 start     1.4  dur  248.4  end   249.8  void 
+    2 start    20.2  dur  236.5  end   256.6  void wgemm_kernel<32, 6, false>
+    3 start   251.3  dur    7.9  end   259.2  void bnd4_kernel<1, false, false>
+    4 start   257.0  dur   26.2  end   283.2  void wgemmc_kernel<32, 10, false>
+    5 start   263.1  dur   23.0  end   286.1  moeprep_kernel
+    6 start   284.2  dur  102.0  end   386.2  void okc::moe_fused<false>
+    7 start   376.1  dur   12.8  end   388.9  okc::lfin_kernel
+    8 start   379.8  dur   25.6  end   405.4  void wq::kern<32, 1, 1, 16, 8, 0, 1, 4>
+    9 start   389.9  dur   17.9  end   407.8  void bnd4_kernel<1, true, false>
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 6 verify 1 sliding: 12 replays, 9 kernels, span median 116.0 us
+    0 start     0.0  dur   11.6  end    11.6  void rd::kern<1, 1, 16, 1, 1, 1, 0, 2, 0, 8, 8195, 1>
+    1 start    10.8  dur    6.6  end    17.3  void lv::lean8s_kernel<3>
+    2 start    13.1  dur   10.7  end    23.8  void wgemm_kernel<8, 10, false>
+    3 start    18.8  dur    8.4  end    27.2  void bnd4_kernel<1, false, false>
+    4 start    20.6  dur   25.8  end    46.4  void wgemmc_kernel<8, 8, false>
+    5 start    28.5  dur   20.2  end    48.6  moeprep_kernel
+    6 start    47.3  dur   63.8  end   111.1  
+    7 start   104.4  dur    9.2  end   113.6  void wgemm_kernel<8, 6, false>
+    8 start   111.8  dur    4.3  end   116.1  void bnd4_kernel<1, false, false>
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 7 verify 1 full: 12 replays, 9 kernels, span median 143.2 us
+    0 start     0.0  dur   11.8  end    11.8  void rd::kern<1, 1, 16, 1, 1, 1, 0, 2, 0, 8, 8195, 1>
+    1 start    10.5  dur   16.2  end    26.8  void 
+    2 start    12.4  dur   21.8  end    34.2  void wgemm_kernel<8, 6, false>
+    3 start    27.9  dur    9.0  end    36.9  void bnd4_kernel<1, false, false>
+    4 start    30.1  dur   26.3  end    56.4  void wgemmc_kernel<8, 8, false>
+    5 start    37.8  dur   20.4  end    58.3  moeprep_kernel
+    6 start    57.3  dur   81.1  end   138.4  
+    7 start   132.4  dur    8.9  end   141.3  void wgemm_kernel<8, 6, false>
+    8 start   138.8  dur    4.4  end   143.2  void bnd4_kernel<1, false, false>
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 8 verify 16 sliding: 12 replays, 10 kernels, span median 282.4 us
+    0 start     0.0  dur   17.9  end    17.9  void dg::kern<128, 80, 4, 7, true>
+    1 start    18.8  dur   10.1  end    28.9  void 
+    2 start    29.3  dur    8.1  end    37.4  void og::kern<128, 1, 1, 8, 16, 1, 0, 1, 1>
+    3 start    38.1  dur    6.2  end    44.3  void bnd7_kernel<1024, 1, true>
+    4 start    44.9  dur   33.8  end    78.7  nvjet_sm90_tss_128x64_64x8_1x1_v_bz_coopB_NNN
+    5 start    78.9  dur    4.3  end    83.2  moeprep_kernel
+    6 start    81.0  dur  168.7  end   249.7  void okc::moe_fused<true>
+    7 start   234.2  dur   19.3  end   253.5  okc::lfin_kernel
+    8 start   253.9  dur   22.4  end   276.3  void wqx::kern<4, 3, 2, 134610944>
+    9 start   276.2  dur    6.3  end   282.4  void bnd7_kernel<1024, 1, true>
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 9 verify 16 full: 12 replays, 10 kernels, span median 411.8 us
+    0 start     0.0  dur   17.9  end    17.9  void dg::kern<128, 80, 4, 7, true>
+    1 start    18.8  dur  130.7  end   149.4  void 
+    2 start   150.1  dur    7.9  end   158.0  void og::kern<128, 1, 1, 8, 16, 1, 0, 1, 1>
+    3 start   158.7  dur    6.1  end   164.8  void bnd7_kernel<1024, 1, true>
+    4 start   165.3  dur   34.3  end   199.7  nvjet_sm90_tss_128x64_64x8_1x1_v_bz_coopB_NNN
+    5 start   199.9  dur    4.3  end   204.1  moeprep_kernel
+    6 start   202.0  dur  177.2  end   379.2  void okc::moe_fused<true>
+    7 start   364.6  dur   17.5  end   382.1  okc::lfin_kernel
+    8 start   383.2  dur   22.0  end   405.2  void wqx::kern<4, 3, 2, 134610944>
+    9 start   405.4  dur    6.4  end   411.9  void bnd7_kernel<1024, 1, true>
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 10 verify 32 sliding: 12 replays, 10 kernels, span median 394.8 us
+    0 start     0.0  dur   19.2  end    19.2  nvjet_sm90_tst_72x64_64x12_2x1_v_bz_TNN
+    1 start    20.0  dur   13.6  end    33.7  void 
+    2 start    34.5  dur   10.2  end    44.7  nvjet_sm90_tst_64x128_64x8_1x1_v_bz_NNN
+    3 start    45.2  dur    9.4  end    54.6  void bnd7_kernel<512, 1, true>
+    4 start    55.4  dur   38.1  end    93.4  nvjet_sm90_tss_144x64_64x8_1x1_v_bz_TNN
+    5 start    93.5  dur    4.9  end    98.4  moeprep_kernel
+    6 start    96.3  dur  251.1  end   347.4  void okc::moe_fused<true>
+    7 start   313.2  dur   41.0  end   354.2  okc::lfin_kernel
+    8 start   354.5  dur   30.8  end   385.3  nvjet_sm90_tst_128x128_64x6_1x2_v_bz_coopA_NNN
+    9 start   385.2  dur    9.6  end   394.8  void bnd7_kernel<512, 1, true>
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-01 23:32:59 515440:515440 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 11 verify 32 full: 12 replays, 10 kernels, span median 640.8 us
+    0 start     0.0  dur   19.1  end    19.1  nvjet_sm90_tst_72x64_64x12_2x1_v_bz_TNN
+    1 start    19.9  dur  257.8  end   277.7  void 
+    2 start   278.5  dur    9.8  end   288.3  nvjet_sm90_tst_64x128_64x8_1x1_v_bz_NNN
+    3 start   289.0  dur    9.5  end   298.5  void bnd7_kernel<512, 1, true>
+    4 start   298.9  dur   38.2  end   337.1  nvjet_sm90_tss_144x64_64x8_1x1_v_bz_TNN
+    5 start   337.1  dur    5.0  end   342.1  moeprep_kernel
+    6 start   339.8  dur  252.3  end   592.1  void okc::moe_fused<true>
+    7 start   551.5  dur   48.1  end   599.6  okc::lfin_kernel
+    8 start   599.8  dur   30.6  end   630.3  nvjet_sm90_tst_128x128_64x6_1x2_v_bz_coopA_NNN
+    9 start   631.2  dur    9.6  end   640.8  void bnd7_kernel<512, 1, true>
+DONE

@@ -1,0 +1,62 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.2 | ('mk', 16, 4, 3, 4) 16.7 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.3 | ('mk', 32, 4, 3, 4) 18.4 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.2 us, chosen 0 32.3 us cfg [66, 134, 1, 0, 0, 0, 35, 0, 5, 0] (28 cands, 4 split-K, best split-K 38.7 us; t 13 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 30.1 us, chosen 1 28.6 us cfg [66, 18, 1, 0, 0, 0, 35, 0, 5, 0] (24 cands, 4 split-K, best split-K 35.3 us; t 26 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.2 us, chosen 0 35.4 us cfg [66, 183, 1, 0, 0, 4, 35, 0, 3, 0] (28 cands, 4 split-K, best split-K 45.9 us; t 36 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.6 us, chosen 3 29.4 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 2, 0] (24 cands, 4 split-K, best split-K 43.2 us; t 45 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.0 us, chosen 3 19.7 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (24 cands, 4 split-K, best split-K 22.8 us; t 51 s)
+lt qkv T=256: cuBLAS 24.2 us, chosen 2 22.0 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (20 cands, 4 split-K, best split-K 25.9 us; t 57 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.1 us, chosen 2 11.9 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (24 cands, 4 split-K, best split-K 17.5 us; t 61 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.3 us, chosen 3 12.9 us cfg [66, 20, 1, 0, 0, 0, 35, 0, 5, 0] (23 cands, 4 split-K, best split-K 22.1 us; t 65 s)
+prepare done in 130.1 s
+== case 4 decode 32 sliding: 12 replays, 9 kernels, span median 190.0 us
+    0 start     0.0  dur   15.4  end    15.4  void mk::kern<32, 4, 3, 4, false, false, false, 0, true>
+    1 start     1.3  dur   26.5  end    27.8  void 
+    2 start    16.7  dur   17.4  end    34.0  void wgemm_kernel<32, 6, false>
+    3 start    28.2  dur    8.8  end    37.0  void bnd4_kernel<1, false, false>
+    4 start    34.5  dur   26.4  end    60.9  void wgemmc_kernel<32, 10, true>
+    5 start    38.3  dur   25.1  end    63.3  moeprep_kernel
+    6 start    61.3  dur  109.1  end   170.4  
+    7 start   163.2  dur   24.2  end   187.4  void wq::kern<32, 1, 1, 16, 8, 0, 1, 4>
+    8 start   170.8  dur   18.5  end   189.3  void bnd4_kernel<1, true, false>
+== case 8 verify 16 sliding: 12 replays, 10 kernels, span median 275.7 us
+    0 start     0.0  dur   17.6  end    17.6  void dg::kern<128, 80, 4, 7, true>
+    1 start    17.9  dur   10.4  end    28.4  void 
+    2 start    28.6  dur    8.1  end    36.7  void og::kern<128, 1, 1, 8, 16, 1, 0, 1, 1>
+    3 start    37.0  dur    6.0  end    43.0  void bnd7_kernel<1024, true>
+    4 start    43.1  dur   32.3  end    75.4  nvjet_sm90_tss_80x64_64x11_1x2_v_bz_TNN
+    5 start    75.4  dur    4.4  end    79.8  moeprep_kernel
+    6 start    77.5  dur  165.7  end   243.2  void okc::moe_fused<true>
+    7 start   225.0  dur   21.2  end   246.2  okc::lfin_kernel
+    8 start   246.5  dur   22.4  end   268.9  void wqx::kern<4, 3, 2, 134610944>
+    9 start   269.2  dur    6.5  end   275.7  void bnd7_kernel<1024, true>
+== case 10 verify 32 sliding: 12 replays, 10 kernels, span median 386.4 us
+    0 start     0.0  dur   19.0  end    19.0  nvjet_sm90_tst_72x64_64x12_2x1_v_bz_TNN
+    1 start    19.3  dur   13.6  end    32.9  void 
+    2 start    33.4  dur    9.8  end    43.2  nvjet_sm90_tst_128x128_64x6_1x2_v_bz_NNN
+    3 start    43.4  dur   10.0  end    53.4  void bnd7_kernel<512, true>
+    4 start    53.6  dur   38.3  end    91.9  nvjet_sm90_tss_144x64_64x8_2x1_v_bz_coopB_TNN
+    5 start    91.6  dur    5.1  end    96.7  moeprep_kernel
+    6 start    94.4  dur  244.5  end   338.9  void okc::moe_fused<true>
+    7 start   306.9  dur   39.9  end   346.8  okc::lfin_kernel
+    8 start   345.0  dur   31.0  end   376.0  nvjet_sm90_tst_128x128_64x6_1x1_v_bz_coopA_NNN
+    9 start   376.2  dur   10.2  end   386.4  void bnd7_kernel<512, true>
+== case 11 verify 32 full: 12 replays, 10 kernels, span median 635.9 us
+    0 start     0.0  dur   18.8  end    18.8  nvjet_sm90_tst_72x64_64x12_2x1_v_bz_TNN
+    1 start    19.7  dur  256.9  end   276.6  void 
+    2 start   277.8  dur    9.5  end   287.3  nvjet_sm90_tst_128x128_64x6_1x2_v_bz_NNN
+    3 start   287.9  dur    9.8  end   297.7  void bnd7_kernel<512, true>
+    4 start   298.5  dur   38.5  end   337.0  nvjet_sm90_tss_144x64_64x8_2x1_v_bz_coopB_TNN
+    5 start   336.8  dur    4.9  end   341.7  moeprep_kernel
+    6 start   339.5  dur  247.6  end   587.2  void okc::moe_fused<true>
+    7 start   551.2  dur   44.1  end   595.4  okc::lfin_kernel
+    8 start   594.6  dur   31.3  end   625.9  nvjet_sm90_tst_128x128_64x6_1x1_v_bz_coopA_NNN
+    9 start   625.7  dur   10.1  end   635.8  void bnd7_kernel<512, true>
+DONE

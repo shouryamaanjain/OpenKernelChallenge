@@ -1,0 +1,45 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.1 | ('mk', 16, 4, 3, 4) 16.8 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.6 | ('mk', 32, 4, 3, 4) 18.5 -> ('mk', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.4 us, chosen 1 32.3 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 30.1 us, chosen 1 28.3 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.8 us, chosen 32 35.9 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.2 us, chosen 33 29.2 us cfg [66, 20, 1, 0, 0, 7, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.3 us, chosen 1 19.4 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.9 us, chosen 0 21.8 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.2 us, chosen 129 11.8 us cfg [66, 18, 1, 0, 0, 3, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.2 us, chosen 1 12.8 us cfg [66, 21, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 1.8 s
+USDT:2026-11-01 21:57:36 499609:499609 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-01 21:57:36 499609:499609 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 10 verify 32 sliding: 12 replays, 10 kernels, span median 394.0 us
+    0 start     0.0  dur   19.3  end    19.3  nvjet_sm90_tst_72x64_64x12_2x1_v_bz_TNN
+    1 start    19.7  dur   13.7  end    33.4  void 
+    2 start    33.9  dur   10.1  end    44.0  nvjet_sm90_tst_256x64_64x5_1x1_v_bz_coopB_NNN
+    3 start    44.3  dur    9.5  end    53.8  void bnd7_kernel<512, 1, true>
+    4 start    54.0  dur   38.0  end    91.9  nvjet_sm90_tss_144x64_64x8_1x1_v_bz_TNN
+    5 start    91.7  dur    5.0  end    96.7  moeprep_kernel
+    6 start    94.4  dur  252.7  end   347.1  void okc::moe_fused<true>
+    7 start   318.0  dur   35.9  end   353.9  okc::lfin_kernel
+    8 start   353.8  dur   30.5  end   384.3  nvjet_sm90_tst_128x128_64x6_1x2_h_bz_coopA_NNT
+    9 start   384.0  dur    9.9  end   393.8  void bnd7_kernel<512, 1, true>
+USDT:2026-11-01 21:57:36 499609:499609 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-01 21:57:36 499609:499609 SyncActivityProfilerHandler.cpp:46] profiler_stop
+== case 8 verify 16 sliding: 12 replays, 10 kernels, span median 279.0 us
+    0 start     0.0  dur   17.7  end    17.7  void dg::kern<128, 80, 4, 7, true>
+    1 start    18.0  dur   10.1  end    28.2  void 
+    2 start    28.3  dur    8.3  end    36.5  void og::kern<128, 1, 1, 8, 16, 1, 0, 1, 1>
+    3 start    36.8  dur    6.1  end    42.9  void bnd7_kernel<1024, 1, true>
+    4 start    43.0  dur   33.7  end    76.7  nvjet_sm90_tss_128x64_64x8_1x1_v_bz_coopB_NNN
+    5 start    76.6  dur    4.4  end    81.0  moeprep_kernel
+    6 start    78.7  dur  168.2  end   246.9  void okc::moe_fused<true>
+    7 start   233.4  dur   17.1  end   250.5  okc::lfin_kernel
+    8 start   250.8  dur   21.8  end   272.7  void wqx::kern<4, 3, 2, 134610944>
+    9 start   272.5  dur    6.4  end   278.9  void bnd7_kernel<1024, 1, true>
+DONE

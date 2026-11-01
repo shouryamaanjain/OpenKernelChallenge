@@ -1,0 +1,21 @@
+submission prepare: 0.1s
+graph fixed cost 4.96 us (subtracted)
+  decode 1 | batch=1 ctx=80000 heads=tp8 layer=sliding page=1 dist=soft             | submission       2.6 us
+  decode 1 | batch=1 ctx=80000 heads=tp8 layer=full page=1 dist=coherent            | submission      11.2 us
+ decode 16 | batch=16 ctx=80000 heads=tp8 layer=sliding page=1 spread=agentic dist=soft | submission       6.5 us
+ decode 16 | batch=16 ctx=80000 heads=tp8 layer=full page=1 spread=agentic dist=coherent | submission     119.1 us
+ decode 32 | batch=32 ctx=80000 heads=tp8 layer=sliding page=1 spread=agentic dist=soft | submission      10.3 us
+ decode 32 | batch=32 ctx=80000 heads=tp8 layer=full page=1 spread=agentic dist=coherent | submission     229.8 us
+  verify 1 | batch=1 ctx=80000 heads=tp8 layer=sliding page=1 q_len=8 dist=soft     | submission       4.0 us
+  verify 1 | batch=1 ctx=80000 heads=tp8 layer=full page=1 q_len=8 dist=coherent    | submission      12.6 us
+ verify 16 | batch=16 ctx=80000 heads=tp8 layer=sliding page=1 q_len=8 spread=agentic dist=soft | submission       8.6 us
+ verify 16 | batch=16 ctx=80000 heads=tp8 layer=full page=1 q_len=8 spread=agentic dist=coherent | submission     127.4 us
+ verify 32 | batch=32 ctx=80000 heads=tp8 layer=sliding page=1 q_len=8 spread=agentic dist=soft | submission      12.4 us
+ verify 32 | batch=32 ctx=80000 heads=tp8 layer=full page=1 q_len=8 spread=agentic dist=coherent | submission     246.2 us
+load     decode 1:      299.9 us
+load    decode 16:     2203.0 us
+load    decode 32:     4151.9 us
+load     verify 1:      387.9 us
+load    verify 16:     2432.8 us
+load    verify 32:     4509.5 us
+DONE

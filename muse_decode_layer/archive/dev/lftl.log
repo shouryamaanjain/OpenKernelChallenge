@@ -1,0 +1,25 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 16.6 | ('mk', 16, 4, 3, 4) 16.8 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.1 | ('mk', 32, 4, 3, 4) 18.4 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.9 us, chosen 3 32.9 us cfg [66, 27, 1, 0, 0, 0, 35, 0, 5, 0] (28 cands, 4 split-K, best split-K 38.8 us; t 13 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.4 us, chosen 1 28.0 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (25 cands, 4 split-K, best split-K 35.2 us; t 26 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.7 us, chosen 32 35.8 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (26 cands, 4 split-K, best split-K 45.8 us; t 35 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.5 us, chosen 3 29.3 us cfg [66, 20, 1, 0, 0, 0, 35, 0, 5, 0] (25 cands, 4 split-K, best split-K 42.8 us; t 43 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.5 us, chosen 3 20.0 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (22 cands, 4 split-K, best split-K 22.6 us; t 50 s)
+lt qkv T=256: cuBLAS 24.6 us, chosen 2 22.2 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (20 cands, 4 split-K, best split-K 26.4 us; t 56 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.2 us, chosen 1 11.8 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (23 cands, 4 split-K, best split-K 18.0 us; t 60 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.3 us, chosen 1 12.9 us cfg [66, 20, 1, 0, 0, 5, 35, 0, 2, 0] (24 cands, 4 split-K, best split-K 22.3 us; t 65 s)
+prepare done in 139.4 s
+(waited 98s for the GPU lock)
+case 10 verify 32 sliding T=256: entry -1.92 wait 0 posg 2.18 ybuf 2.69 red 3.20 end 3.46 (max 7.81) us
+(waited 5s for the GPU lock)
+case 11 verify 32 full T=256: entry -2.56 wait 0 posg 1.92 ybuf 2.82 red 3.33 end 3.58 (max 7.55) us
+case 8 verify 16 sliding T=128: entry -8.58 wait 0 posg 0.77 ybuf 2.05 red 2.56 end 2.82 (max 3.97) us
+case 4 decode 32 sliding T=32: entry -10.24 wait 0 posg 1.02 ybuf 2.05 red 2.56 end 2.82 (max 3.84) us
+EXIT 0

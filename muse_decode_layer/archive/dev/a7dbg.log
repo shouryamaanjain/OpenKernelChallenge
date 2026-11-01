@@ -1,0 +1,24 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.2 | ('mk', 16, 4, 3, 4) 16.8 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 17.7 | ('mk', 32, 4, 3, 4) 18.5 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.7 us, chosen 1 32.7 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (27 cands, 4 split-K, best split-K 38.8 us; t 13 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.9 us, chosen 3 28.4 us cfg [66, 18, 1, 0, 0, 0, 35, 0, 2, 0] (24 cands, 4 split-K, best split-K 34.8 us; t 26 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.4 us, chosen 32 35.5 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (28 cands, 4 split-K, best split-K 46.1 us; t 35 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.3 us, chosen 3 29.1 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 5, 0] (24 cands, 4 split-K, best split-K 43.2 us; t 43 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.4 us, chosen 3 20.1 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (21 cands, 4 split-K, best split-K 23.6 us; t 49 s)
+lt qkv T=256: cuBLAS 24.8 us, chosen 2 22.0 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (21 cands, 4 split-K, best split-K 27.8 us; t 57 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.3 us, chosen 2 11.8 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (25 cands, 4 split-K, best split-K 17.6 us; t 70 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.5 us, chosen 1 12.9 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 3, 0] (25 cands, 4 split-K, best split-K 22.4 us; t 83 s)
+prepare done in 155.6 s
+(waited 59s for the GPU lock)
+case 2 decode 16 sliding CTAs=256: entry -1.79/-1.54 | wait 0.00/0.38 | s1 2.82/4.86 | s8 2.82/4.86 | s9 3.07/5.12 | q 3.33/5.50 | newkv 3.33/5.63 | loop0 3.58/6.02 | tile0 3.71/6.14 | tile0c 4.61/6.66 | loopend 5.38/7.42 | merge 6.66/10.11 | m14 7.42/10.11 | m6 -1793522536202636.75/-1793522536202636.75 | end 8.32/10.88
+(waited 4s for the GPU lock)
+case 4 decode 32 sliding CTAs=256: entry -2.05/-1.54 | wait 0.00/1.02 | s1 1.79/2.82 | s8 1.79/2.82 | s9 2.05/3.07 | q 2.18/3.33 | newkv 2.30/3.58 | loop0 2.30/4.10 | tile0 2.56/4.35 | tile0c 3.58/5.38 | loopend 7.68/8.96 | merge 8.96/10.62 | m14 9.73/10.75 | m6 -1793522539950897.50/-1793522539950897.50 | end 10.50/11.65
+case 3 decode 16 full CTAs=264: entry -2.56/-1.92 | wait 0.00/110.59 | s1 0.51/113.79 | s8 0.51/114.05 | s9 0.51/114.05 | q 0.77/114.30 | newkv 0.77/114.30 | loop0 0.77/114.30 | tile0 2.94/115.58 | tile0c 3.33/116.10 | loopend 117.12/120.58 | merge 118.14/121.73 | m14 120.45/121.73 | m6 -1793522541748055.00/-1793522541748055.00 | end 121.47/122.62
+EXIT 0
