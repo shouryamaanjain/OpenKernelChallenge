@@ -1,0 +1,100 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 14.2 | ('mk', 16, 4, 3, 4) 14.5 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 15.6 | ('mk', 32, 4, 3, 4) 16.1 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 27.1 us, chosen 0 26.5 us cfg [66, 134, 1, 0, 0, 6, 35, 0, 7, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 23.0 us, chosen 1 21.8 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 33.3 us, chosen 32 30.8 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 28.1 us, chosen 33 27.3 us cfg [66, 20, 1, 0, 0, 7, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 20.8 us, chosen 256 19.0 us cfg [66, 92, 1, 0, 0, 2, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 23.0 us, chosen 0 21.2 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 2, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 11.6 us, chosen 1 10.6 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 12.7 us, chosen 1 12.5 us cfg [66, 21, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 129.6 s
+M8IL2 compiled in 31 s
+M8IL2 d1 sliding cold: 2 local experts, replay event med 68.53 us
+M8IL2 d1 sliding C  entry                  med   0.51  max   1.79
+M8IL2 d1 sliding C  R: after PDL wait      med   1.54  max   2.56
+M8IL2 d1 sliding C  R: logits + sigmoid    med   1.79  max   2.82
+M8IL2 d1 sliding C  R: sort done           med   3.07  max   4.10
+M8IL2 d1 sliding C  R: tables built        med   4.10  max   5.12
+M8IL2 d1 sliding C  R: tables ready        med   4.10  max   5.12
+M8IL2 d1 sliding C  R: FRB (p) landed      med   4.10  max   5.12
+M8IL2 d1 sliding C  R: XLB                 med   5.63  max   6.40
+M8IL2 d1 sliding C  P: after bar 6         med   4.35  max   5.12
+M8IL2 d1 sliding C  P: first TMA issued    med   4.61  max   5.38
+M8IL2 d1 sliding C  C: dry end             med   3.58  max   4.86
+M8IL2 d1 sliding C  C: B loads issued      med   6.14  max   7.42
+M8IL2 d1 sliding C  C: after cluster wait  med   6.40  max   7.42
+M8IL2 d1 sliding C  C: first stage data    med   7.17  max   8.45
+M8IL2 d1 sliding C  W13(0) end             med  11.01  max  12.16
+M8IL2 d1 sliding C  W13(1) end             med  14.85  max  16.38
+M8IL2 d1 sliding C  W2(0) end              med  17.41  max  18.94
+M8IL2 d1 sliding C  C: loop end            med  19.97  max  21.76
+M8IL2 d1 sliding C  exit                   med  20.48  max  22.27
+M8IL2 d1 sliding WARM: 2 local experts, replay event med 65.18 us
+M8IL2 d1 sliding W  entry                  med   0.51  max   1.79
+M8IL2 d1 sliding W  R: after PDL wait      med   1.54  max   2.56
+M8IL2 d1 sliding W  R: logits + sigmoid    med   1.92  max   2.82
+M8IL2 d1 sliding W  R: sort done           med   3.07  max   4.10
+M8IL2 d1 sliding W  R: tables built        med   4.22  max   5.12
+M8IL2 d1 sliding W  R: tables ready        med   4.35  max   5.12
+M8IL2 d1 sliding W  R: FRB (p) landed      med   4.35  max   5.12
+M8IL2 d1 sliding W  R: XLB                 med   5.63  max   6.40
+M8IL2 d1 sliding W  P: after bar 6         med   4.35  max   5.12
+M8IL2 d1 sliding W  P: first TMA issued    med   4.61  max   5.38
+M8IL2 d1 sliding W  C: dry end             med   3.84  max   4.86
+M8IL2 d1 sliding W  C: B loads issued      med   6.14  max   7.42
+M8IL2 d1 sliding W  C: after cluster wait  med   6.40  max   7.42
+M8IL2 d1 sliding W  C: first stage data    med   6.91  max   8.19
+M8IL2 d1 sliding W  W13(0) end             med  10.75  max  12.03
+M8IL2 d1 sliding W  W13(1) end             med  14.59  max  16.13
+M8IL2 d1 sliding W  W2(0) end              med  17.15  max  18.94
+M8IL2 d1 sliding W  C: loop end            med  19.71  max  21.50
+M8IL2 d1 sliding W  exit                   med  20.35  max  22.02
+M8IL2 d1 full cold: 2 local experts, replay event med 75.57 us
+M8IL2 d1 full C  entry                  med   0.26  max   1.54
+M8IL2 d1 full C  R: after PDL wait      med   1.54  max   2.43
+M8IL2 d1 full C  R: logits + sigmoid    med   1.79  max   2.82
+M8IL2 d1 full C  R: sort done           med   3.07  max   3.84
+M8IL2 d1 full C  R: tables built        med   4.10  max   4.86
+M8IL2 d1 full C  R: tables ready        med   4.10  max   4.86
+M8IL2 d1 full C  R: FRB (p) landed      med   4.10  max   4.86
+M8IL2 d1 full C  R: XLB                 med   5.38  max   6.14
+M8IL2 d1 full C  P: after bar 6         med   4.10  max   4.86
+M8IL2 d1 full C  P: first TMA issued    med   4.35  max   5.12
+M8IL2 d1 full C  C: dry end             med   3.58  max   4.61
+M8IL2 d1 full C  C: B loads issued      med   6.14  max   7.17
+M8IL2 d1 full C  C: after cluster wait  med   6.27  max   7.42
+M8IL2 d1 full C  C: first stage data    med   6.91  max   8.19
+M8IL2 d1 full C  W13(0) end             med  10.75  max  12.03
+M8IL2 d1 full C  W13(1) end             med  14.72  max  16.13
+M8IL2 d1 full C  W2(0) end              med  17.15  max  18.69
+M8IL2 d1 full C  C: loop end            med  19.97  max  21.38
+M8IL2 d1 full C  exit                   med  20.48  max  21.76
+M8IL2 d1 full WARM: 2 local experts, replay event med 72.61 us
+M8IL2 d1 full W  entry                  med   0.51  max   1.79
+M8IL2 d1 full W  R: after PDL wait      med   1.54  max   2.56
+M8IL2 d1 full W  R: logits + sigmoid    med   1.79  max   2.82
+M8IL2 d1 full W  R: sort done           med   3.07  max   4.10
+M8IL2 d1 full W  R: tables built        med   4.10  max   4.86
+M8IL2 d1 full W  R: tables ready        med   4.10  max   4.86
+M8IL2 d1 full W  R: FRB (p) landed      med   4.10  max   4.99
+M8IL2 d1 full W  R: XLB                 med   5.38  max   6.40
+M8IL2 d1 full W  P: after bar 6         med   4.10  max   5.12
+M8IL2 d1 full W  P: first TMA issued    med   4.35  max   5.38
+M8IL2 d1 full W  C: dry end             med   3.71  max   4.61
+M8IL2 d1 full W  C: B loads issued      med   6.14  max   7.42
+M8IL2 d1 full W  C: after cluster wait  med   6.14  max   7.42
+M8IL2 d1 full W  C: first stage data    med   6.66  max   8.19
+M8IL2 d1 full W  W13(0) end             med  10.50  max  12.03
+M8IL2 d1 full W  W13(1) end             med  14.59  max  16.38
+M8IL2 d1 full W  W2(0) end              med  16.90  max  18.94
+M8IL2 d1 full W  C: loop end            med  19.71  max  21.63
+M8IL2 d1 full W  exit                   med  20.22  max  22.27
+M8IL2 done (31 s)
