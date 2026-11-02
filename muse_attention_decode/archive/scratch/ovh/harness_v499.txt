@@ -1,0 +1,21 @@
+submission prepare: 0.1s
+graph fixed cost 5.02 us (subtracted)
+  decode 1 | batch=1 ctx=80000 heads=tp8 layer=sliding page=1 dist=soft             | sglang      20.6 us | sub       2.9 us |  6.992x
+  decode 1 | batch=1 ctx=80000 heads=tp8 layer=full page=1 dist=coherent            | sglang      34.9 us | sub      11.5 us |  3.027x
+ decode 16 | batch=16 ctx=80000 heads=tp8 layer=sliding page=1 spread=agentic dist=soft | sglang      29.3 us | sub       6.5 us |  4.494x
+ decode 16 | batch=16 ctx=80000 heads=tp8 layer=full page=1 spread=agentic dist=coherent | sglang     218.8 us | sub     119.0 us |  1.839x
+ decode 32 | batch=32 ctx=80000 heads=tp8 layer=sliding page=1 spread=agentic dist=soft | sglang      34.2 us | sub       9.7 us |  3.533x
+ decode 32 | batch=32 ctx=80000 heads=tp8 layer=full page=1 spread=agentic dist=coherent | sglang     421.4 us | sub     231.4 us |  1.821x
+  verify 1 | batch=1 ctx=80000 heads=tp8 layer=sliding page=1 q_len=8 dist=soft     | sglang      25.1 us | sub       3.9 us |  6.362x
+  verify 1 | batch=1 ctx=80000 heads=tp8 layer=full page=1 q_len=8 dist=coherent    | sglang      39.6 us | sub      13.3 us |  2.973x
+ verify 16 | batch=16 ctx=80000 heads=tp8 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang      30.7 us | sub       8.0 us |  3.828x
+ verify 16 | batch=16 ctx=80000 heads=tp8 layer=full page=1 q_len=8 spread=agentic dist=coherent | sglang     219.0 us | sub     126.4 us |  1.732x
+ verify 32 | batch=32 ctx=80000 heads=tp8 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang      36.9 us | sub      11.3 us |  3.273x
+ verify 32 | batch=32 ctx=80000 heads=tp8 layer=full page=1 q_len=8 spread=agentic dist=coherent | sglang     427.3 us | sub     245.7 us |  1.739x
+load     decode 1: sglang     1504.8 us  sub      319.8 us  speedup  4.705x
+load    decode 16: sglang     4849.9 us  sub     2204.1 us  speedup  2.200x
+load    decode 32: sglang     8316.6 us  sub     4148.6 us  speedup  2.005x
+load     verify 1: sglang     1788.6 us  sub      394.6 us  speedup  4.533x
+load    verify 16: sglang     4917.0 us  sub     2392.1 us  speedup  2.056x
+load    verify 32: sglang     8532.5 us  sub     4450.0 us  speedup  1.917x
+GEOMEAN SPEEDUP 2.6803x over 6 loads

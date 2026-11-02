@@ -1,0 +1,17 @@
+Attention session: attn8ys / attn8y H200 results + portable PQ/PDL spans.
+H200 (tonight, same-run A/Bs vs duplicate columns): <fill: ab118 / ab118b G3_WS and G3_W128 columns for v16s / v32s / v1f>.
+Portable version: sub_v505.py (= v499 + PQ two-plane queries + ATTN_PDL hooks; with PQ=0 / ATTN_PDL=0 all 96 instances are
+loop-identical to v499). Copy:
+ - lines 69-72: #ifndef ATTN_PDL / #define ATTN_PDL 0 (set it to 1 in your build to get griddepcontrol.launch_dependents at entry and
+   griddepcontrol.wait before the consumers' qkv staging, tid < 384, both kernels);
+ - 6843-7434: attn8y section (TW, GSW, GSW11, IDX11, GWPD, GWSLOT, wgmma_ss_n128h, fence_u32a, softmax_w, attn8y_kernel);
+ - 7437-8012: attn8ys_kernel<CC> (needs attn8y's constants/helpers above, attn8g3's H_VT / PSTR_H1 / desc_sw64 / finalize helpers);
+ - host: the attn8ys block at 9618 (pt_prefetch bit 48: L == 8, window != 0, K == 1, C in {2,3}, Hkv == 2, page_shift == 0, rope;
+   smemy uses QPL * 64 * 64) and the attn8y block at 9659 inside the attn8g3 branch (bit 47: window == 0, B == 1, (K == 15 && C == 4)
+   || C == 2, Hkv == 2, page_shift == 0, chunk <= 2 * GSW * TW; under PQ the 11-slot path is off: c11 = !PQ && ...);
+ - Python: bit 47 when G3_W128 and headf and length == 8 and batch == 1; bit 48 when G3_WS and length == 8 and window and page == 1
+   and hkv == 2 and rope_theta and K == 1 and C in (2, 3).
+PQ build check (local H100, -DPQ=1; BALQ's static_assert(!PQ) had to be neutralized in my test copy, Q_BAL off): errors v16s / v32s /
+v1f 1.61 / 1.64 / 0.58 % (PQ attn8g3: 1.56 / 1.60 / 0.57 %); timing (real DRAM) v16s 8.35-8.48 vs PQ attn8g3 8.51-8.67, v32s
+11.50-11.65 vs 11.68-11.98 (gain holds with two planes), v1f attn8y-PQ 13.25-13.57 vs 12.96-13.18 (attn8y loses on H100 DRAM; use it
+only if the H200 numbers above show a v1f win).
