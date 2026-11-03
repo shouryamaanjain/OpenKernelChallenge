@@ -1,0 +1,51 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.0 | ('mk', 16, 4, 3, 4) 17.1 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.0 | ('mk', 32, 4, 3, 4) 18.3 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.6 us, chosen 1 32.1 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.6 us, chosen 1 28.0 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.4 us, chosen 32 35.5 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.4 us, chosen 33 29.1 us cfg [66, 20, 1, 0, 0, 7, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.4 us, chosen 1 20.3 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 25.2 us, chosen 0 22.4 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.4 us, chosen 2 12.1 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.4 us, chosen cuBLAS 13.4 us (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 73.6 s
+/work/muse_decode_layer/dev/odbg4_run.py:42: RuntimeWarning: All-NaN slice encountered
+  print(f"  {nm:11s}: min {np.nanmedian(np.nanmin(v, 1)):+6.2f}  p10 {np.nanmedian(np.nanpercentile(v, 10, axis=1)):+6.2f}  med {np.nanmedian(np.nanmedian(v, 1)):+6.2f}  p90 {np.nanmedian(np.nanpercentile(v, 90, axis=1)):+6.2f}  max {np.nanmedian(np.nanmax(v, 1)):+6.2f}")
+/opt/sglang/lib/python3.12/site-packages/numpy/lib/_nanfunctions_impl.py:1617: RuntimeWarning: All-NaN slice encountered
+  return fnb._ureduce(a,
+o-proj B=32 L=1 sliding: n CTAs 132; us rel. to the first post-wait return (median over 30 replays)
+  entry      : min  -8.45  p10  -8.32  med  -2.30  p90  -1.02  max  +0.00
+  post-wait  : min  +0.00  p10  +0.00  med  +0.00  p90  +0.00  max  +0.77
+  1st stage  : min  +0.77  p10  +0.77  med  +1.02  p90  +1.28  max  +1.54
+  cons done  : min  +3.33  p10  +3.72  med  +4.10  p90  +4.61  max  +5.38
+  drain done : min  +0.26  p10  +0.26  med  +0.26  p90  +4.10  max  +4.86
+  stage 0    : min  +0.77  p10  +0.77  med  +1.02  p90  +1.28  max  +1.54
+  stage 1    : min  +1.15  p10  +1.28  med  +1.28  p90  +1.65  max  +2.05
+  stage 2    : min  +1.54  p10  +1.54  med  +1.54  p90  +2.05  max  +2.30
+  stage 3    : min  +1.79  p10  +1.79  med  +2.05  p90  +2.30  max  +2.69
+  stage 4    : min  +2.05  p10  +2.05  med  +2.30  p90  +2.80  max  +3.07
+  stage 5    : min  +2.30  p10  +2.30  med  +2.56  p90  +3.07  max  +3.33
+  stage 6    : min  +2.56  p10  +2.56  med  +3.07  p90  +3.33  max  +3.71
+  stage 7    : min  +2.82  p10  +3.07  med  +3.33  p90  +3.84  max  +4.10
+  stage 8    : min   +nan  p10   +nan  med   +nan  p90   +nan  max   +nan
+  stage 9    : min   +nan  p10   +nan  med   +nan  p90   +nan  max   +nan
+  dw loop end: min  -8.19  p10  -7.94  med  -2.05  p90  -0.65  max  +0.26
+  dw wait ret: min  +0.00  p10  +0.00  med  +0.00  p90  +0.00  max  +0.26
+  arrive 0   : min  +0.26  p10  +0.26  med  +0.26  p90  +0.26  max  +0.51
+  arrive 1   : min  +1.02  p10  +1.02  med  +1.28  p90  +1.54  max  +2.05
+  arrive 2   : min  +1.28  p10  +1.28  med  +1.54  p90  +1.92  max  +2.30
+  arrive 3   : min  +1.79  p10  +1.79  med  +1.86  p90  +2.30  max  +2.56
+  arrive 4   : min  +2.05  p10  +2.05  med  +2.30  p90  +2.56  max  +2.82
+  arrive 5   : min  +2.30  p10  +2.30  med  +2.56  p90  +2.93  max  +3.07
+  arrive 6   : min  +2.56  p10  +2.56  med  +2.82  p90  +3.19  max  +3.46
+  arrive 7   : min  +2.82  p10  +2.82  med  +3.07  p90  +3.58  max  +3.97
+  arrive 8   : min   +nan  p10   +nan  med   +nan  p90   +nan  max   +nan
+  arrive 9   : min   +nan  p10   +nan  med   +nan  p90   +nan  max   +nan
+DONE

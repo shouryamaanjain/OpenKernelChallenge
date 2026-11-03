@@ -1,0 +1,54 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 16.9 | ('mk', 16, 4, 3, 4) 16.7 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.3 | ('mk', 32, 4, 3, 4) 18.2 -> ('mk', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.7 us, chosen 3 32.9 us cfg [66, 105, 1, 0, 0, 0, 35, 0, 4, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.9 us, chosen 3 28.4 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.2 us, chosen 32 35.6 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.3 us, chosen 3 29.8 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 2, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.6 us, chosen 3 20.2 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.2 us, chosen 2 22.2 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.5 us, chosen 1 12.3 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.7 us, chosen 33 13.3 us cfg [66, 20, 1, 0, 0, 6, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TL d32 sliding span  183.6 | wq::kern 14.3(+14.3) | attn_kern 25.5(+11.2) | wgemm_ker 33.2(+7.7) | bnd4_kern 36.4(+3.2) | wgemmc_ke 58.2(+21.8) | moeprep_k 60.7(+2.5) | okc::moe_ 158.2(+97.4) | okc::lfin 161.0(+2.8) | wq::kern 177.4(+16.4) | bnd4_kern 180.0(+2.6) | Memset  183.6(+3.6)
+XDBG d32 sliding entry 0.0/1.0 | routed 3.1/3.2 | gathered 5.1/5.6 | joined 5.1/5.6 | phA 65.3/73.1 | phB 91.8/98.2
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLW d32 sliding span  183.2 | wq::kern 14.1(+14.1) | attn_kern 25.2(+11.1) | wgemm_ker 32.4(+7.2) | bnd4_kern 36.0(+3.6) | wgemmc_ke 59.2(+23.1) | moeprep_k 61.6(+2.5) | okc::moe_ 160.8(+99.1) | okc::lfin 163.7(+2.9) | wq::kern 180.4(+16.7) | bnd4_kern 183.2(+2.8)
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TL d32 full    span  410.9 | wq::kern 14.5(+14.5) | attn_kern 250.6(+236.1) | wgemm_ker 257.3(+6.8) | bnd4_kern 260.2(+2.8) | wgemmc_ke 282.5(+22.3) | moeprep_k 285.1(+2.5) | okc::moe_ 384.0(+98.9) | okc::lfin 387.3(+3.3) | wq::kern 403.4(+16.1) | bnd4_kern 406.7(+3.3) | Memset  410.9(+4.2)
+XDBG d32 full    entry 0.0/1.0 | routed 3.1/3.2 | gathered 5.2/5.9 | joined 5.4/5.9 | phA 66.2/74.5 | phB 93.2/100.5
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLW d32 full    span  405.3 | wq::kern 15.3(+15.3) | attn_kern 250.1(+234.8) | wgemm_ker 256.6(+6.5) | bnd4_kern 259.5(+2.8) | wgemmc_ke 281.8(+22.3) | moeprep_k 284.3(+2.5) | okc::moe_ 382.4(+98.2) | okc::lfin 385.9(+3.4) | wq::kern 402.5(+16.7) | bnd4_kern 405.3(+2.8)
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TL v16 sliding span  304.9 | dg::kern 17.5(+17.5) | attn8g3_k 28.8(+11.3) | og::kern 37.6(+8.8) | bnd7_kern 43.5(+5.9) | nvjet_sm9 77.1(+33.7) | moeprep_k 81.4(+4.3) | okc::moe_ 267.0(+185.6) | okc::lfin 270.7(+3.7) | wqx::kern 293.3(+22.6) | bnd7_kern 300.7(+7.4) | Memset  304.9(+4.2)
+XDBG v16 sliding entry 0.3/1.5 | routed 4.1/4.1 | gathered 6.7/7.3 | joined 6.7/7.4 | phA 120.6/130.0 | phB 175.9/185.6
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLW v16 sliding span  303.4 | dg::kern 21.9(+21.9) | attn8g3_k 33.7(+11.9) | og::kern 43.0(+9.2) | bnd7_kern 48.8(+5.8) | nvjet_sm9 82.3(+33.6) | moeprep_k 86.4(+4.1) | okc::moe_ 269.5(+183.0) | okc::lfin 273.2(+3.7) | wqx::kern 296.0(+22.8) | bnd7_kern 303.4(+7.4)
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TL v32 sliding span  392.4 | nvjet_sm9 19.0(+19.0) | attn8g_ke 33.7(+14.7) | nvjet_sm9 44.3(+10.6) | bnd7_kern 52.5(+8.2) | nvjet_sm9 88.5(+36.0) | moeprep_k 93.2(+4.7) | okc::moe_ 338.3(+245.1) | okc::lfin 345.5(+7.2) | nvjet_sm9 376.5(+31.0) | bnd7_kern 388.2(+11.7) | Memset  392.4(+4.1)
+XDBG v32 sliding entry 0.3/1.8 | routed 4.9/4.9 | gathered 8.3/9.7 | joined 8.4/9.9 | phA 157.2/177.2 | phB 230.3/245.1
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLW v32 sliding span  393.1 | nvjet_sm9 25.5(+25.5) | attn8g_ke 40.4(+14.9) | nvjet_sm9 50.8(+10.4) | bnd7_kern 58.9(+8.1) | nvjet_sm9 94.6(+35.7) | moeprep_k 99.6(+5.0) | okc::moe_ 343.5(+243.9) | okc::lfin 350.6(+7.1) | nvjet_sm9 381.3(+30.7) | bnd7_kern 393.1(+11.8)
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TL v32 full    span  611.9 | nvjet_sm9 19.6(+19.6) | attn8q_ke 278.0(+258.4) | nvjet_sm9 288.3(+10.3) | bnd7_kern 296.4(+8.1) | nvjet_sm9 332.4(+36.0) | moeprep_k 337.1(+4.8) | okc::moe_ 558.3(+221.2) | okc::lfin 565.2(+6.9) | nvjet_sm9 596.1(+30.8) | bnd7_kern 607.9(+11.8) | Memset  611.9(+4.0)
+XDBG v32 full    entry 0.3/1.8 | routed 4.9/5.0 | gathered 8.2/11.0 | joined 8.3/11.0 | phA 142.1/159.9 | phB 209.9/220.5
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-03 04:56:25 735152:735152 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLW v32 full    span  611.8 | nvjet_sm9 25.9(+25.9) | attn8q_ke 280.4(+254.5) | nvjet_sm9 291.0(+10.6) | bnd7_kern 299.2(+8.2) | nvjet_sm9 334.9(+35.7) | moeprep_k 339.8(+4.9) | okc::moe_ 562.3(+222.5) | okc::lfin 569.1(+6.8) | nvjet_sm9 600.1(+31.0) | bnd7_kern 611.8(+11.7)
+TL done (2 s)
+submission prepare: 151.4s

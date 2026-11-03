@@ -1,0 +1,51 @@
+"""o-proj (plain wgemm, K == 1024) per-CTA stamps for the Nov 3 layout: entry / producer post-wait / consumer first stage /
+consumers done / drain done.  usage: python dev/build_odbg2.py in.py out.py"""
+import sys
+src, out = sys.argv[1], sys.argv[2]
+s = open(src).read()
+def rep(old, new, cnt=1):
+    global s
+    assert s.count(old) == cnt, (old[:90], s.count(old))
+    s = s.replace(old, new)
+rep("template <int TN, int S, bool ZM = false, int ZMU = 4>\n__global__ void __launch_bounds__(320, 1)\nwgemm_kernel(",
+    "__device__ long long g_odbg[5 * 132];\nDEV long long ogt() { long long t; asm volatile(\"mov.u64 %0, %%globaltimer;\" : \"=l\"(t) :: \"memory\"); return t; }\n"
+    "template <int TN, int S, bool ZM = false, int ZMU = 4>\n__global__ void __launch_bounds__(320, 1)\nwgemm_kernel(")
+rep("""constexpr bool zm = ZM;
+if (tid == 0) {""", """constexpr bool zm = ZM;
+const bool odb = !zm && K == 1024 && blockIdx.x < 132;
+if (odb && tid == 0) g_odbg[blockIdx.x] = ogt();
+if (tid == 0) {""")
+rep("""PDL_WAIT();
+PDL_TRIGGER();
+if (pcap)
+for (int i = 0; i < nw0; i++) mbar_expect_tx(smem_u32(&full[i]), TN * 128);
+if ((prew >> 23) & 1) {   // v421 XFIRST""", """PDL_WAIT();
+PDL_TRIGGER();
+if (odb) g_odbg[132 + blockIdx.x] = ogt();
+if (pcap)
+for (int i = 0; i < nw0; i++) mbar_expect_tx(smem_u32(&full[i]), TN * 128);
+if ((prew >> 23) & 1) {   // v421 XFIRST""")
+rep("""mbar_wait(smem_u32(&full[slot]), (i / S) & 1);
+const uint32_t a0 = smem_u32(smem + slot * STG) + wg * 64 * 128;""", """mbar_wait(smem_u32(&full[slot]), (i / S) & 1);
+if (odb && i == 0 && tid == 0) g_odbg[264 + blockIdx.x] = ogt();
+const uint32_t a0 = smem_u32(smem + slot * STG) + wg * 64 * 128;""")
+rep("""if (cdr && !zm && u >= u1) fl_last<TN>(d, fl, rb, nf++, tid, wg, wi, lane, out0, out1, T, N0, N1);
+else flush(rb);
+}
+}
+static void make_map_rows(""", """if (cdr && !zm && u >= u1) fl_last<TN>(d, fl, rb, nf++, tid, wg, wi, lane, out0, out1, T, N0, N1);
+else flush(rb);
+}
+if (odb && tid == 0) g_odbg[396 + blockIdx.x] = ogt();
+}
+static void make_map_rows(""")
+rep("""if (nu > 0) fl_drain<TN>(fl, (u1 - 1) / KC - u0 / KC + 1 - ((cdr && !zm) ? 1 : 0), out0, out1, T, N0, N1, lane, cm);
+return;""", """if (nu > 0) fl_drain<TN>(fl, (u1 - 1) / KC - u0 / KC + 1 - ((cdr && !zm) ? 1 : 0), out0, out1, T, N0, N1, lane, cm);
+if (odb && lane == 0) g_odbg[528 + blockIdx.x] = ogt();
+return;""")
+rep("int g_lc_pending = 0;\n", "int g_lc_pending = 0;\ntorch::Tensor odbg_read() { auto t = torch::empty({5 * 132}, torch::dtype(torch::kInt64)); cudaMemcpyFromSymbol(t.data_ptr<int64_t>(), g_odbg, sizeof(long long) * 5 * 132); return t; }\n")
+rep('CPP_SRC = """\n', 'CPP_SRC = """\ntorch::Tensor odbg_read();\n')
+rep('functions=["cdr_set", ', 'functions=["odbg_read", "cdr_set", ')
+rep('_ext = load_inline("muse_layer_v384"', '_ext = load_inline("muse_layer_v384odbg2"')
+open(out, "w").write(s)
+print(out, len(s))

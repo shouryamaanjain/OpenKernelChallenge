@@ -1,0 +1,56 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.2 | ('mk', 16, 4, 3, 4) 17.6 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.4 | ('mk', 32, 4, 3, 4) 18.1 -> ('mk', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.4 us, chosen 1 32.4 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.2 us, chosen 3 28.3 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.2 us, chosen 2 35.3 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 3, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.2 us, chosen 33 29.6 us cfg [66, 20, 1, 0, 0, 7, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 24.0 us, chosen 1 19.8 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt qkv T=256: cuBLAS 24.3 us, chosen 0 22.4 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.7 us, chosen 1 12.2 us cfg [66, 17, 1, 0, 0, 0, 35, 0, 3, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.5 us, chosen 1 12.8 us cfg [66, 17, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+prepare done in 3.6 s
+AB probe starts 4 s into prepare
+AB routes decode 32 sliding: A 9e/57r  B 9e/57r d0  T1 9e/57r d0  T2 9e/57r d0  T4 9e/57r d0  E 9e/57r d0  ET 9e/57r d0  P2 9e/57r d0  T1b 9e/57r d0  Eb 9e/57r d0  A2 9e/57r d0
+AB decode 32 sliding: A   188.4  B   189.0 (1.0031)  T1   184.8 (0.9818)  T2   185.3 (0.9849)  T4   185.0 (0.9822)  E   188.8 (1.0024)  ET   187.0 (0.9935)  P2   195.5 (1.0381)  T1b   184.7 (0.9815)  Eb   189.7 (1.0070)  A2   188.9 (1.0030)
+AB routes decode 32 full   : A 9e/69r  B 9e/69r d0  T1 9e/69r d0  T2 9e/69r d0  T4 9e/69r d0  E 9e/69r d0  ET 9e/69r d0  P2 9e/69r d0  T1b 9e/69r d0  Eb 9e/69r d0  A2 9e/69r d0
+AB decode 32 full   : A   406.4  B   407.6 (1.0028)  T1   404.8 (0.9967)  T2   405.6 (0.9988)  T4   404.8 (0.9959)  E   406.3 (1.0000)  ET   406.4 (0.9991)  P2   414.2 (1.0189)  T1b   405.0 (0.9954)  Eb   407.1 (1.0011)  A2   406.8 (1.0001)
+AB routes verify 16 sliding: A 18e/200r  B 18e/200r d0  T1 18e/200r d0  T2 18e/200r d0  T4 18e/200r d0  E 18e/200r d0  ET 18e/200r d0  P2 18e/200r d0  T1b 18e/200r d0  Eb 18e/200r d0  A2 18e/200r d0
+AB verify 16 sliding: A   296.9  B   297.2 (0.9998)  T1   298.4 (1.0052)  T2   298.0 (1.0054)  T4   302.0 (1.0194)  E   298.0 (1.0052)  ET   300.0 (1.0106)  P2   309.5 (1.0430)  T1b   298.3 (1.0051)  Eb   298.6 (1.0053)  A2   296.4 (0.9982)
+AB routes verify 16 full   : A 18e/200r  B 18e/200r d0  T1 18e/200r d0  T2 18e/200r d0  T4 18e/200r d0  E 18e/200r d0  ET 18e/200r d0  P2 18e/200r d0  T1b 18e/200r d0  Eb 18e/200r d0  A2 18e/200r d0
+AB verify 16 full   : A   420.2  B   419.3 (0.9982)  T1   418.9 (0.9970)  T2   419.9 (0.9991)  T4   425.2 (1.0119)  E   423.0 (1.0073)  ET   419.8 (0.9992)  P2   431.5 (1.0260)  T1b   418.2 (0.9963)  Eb   424.2 (1.0097)  A2   420.0 (1.0000)
+AB routes verify 32 sliding: A 22e/351r  B 22e/351r d0  T1 22e/351r d0  T2 22e/351r d0  T4 22e/351r d0  E 22e/351r d0  ET 22e/351r d0  P2 22e/351r d0  T1b 22e/351r d0  Eb 22e/351r d0  A2 22e/351r d0
+AB verify 32 sliding: A   386.5  B   386.7 (1.0020)  T1   387.1 (1.0020)  T2   390.0 (1.0095)  T4   386.1 (0.9981)  E   386.0 (0.9991)  ET   391.7 (1.0132)  P2   399.3 (1.0333)  T1b   386.9 (1.0020)  Eb   386.2 (0.9987)  A2   386.3 (0.9997)
+AB routes verify 32 full   : A 22e/408r  B 22e/408r d0  T1 22e/408r d0  T2 22e/408r d0  T4 22e/408r d0  E 22e/408r d0  ET 22e/408r d0  P2 22e/408r d0  T1b 22e/408r d0  Eb 22e/408r d0  A2 22e/408r d0
+AB verify 32 full   : A   629.3  B   631.0 (1.0026)  T1   631.5 (1.0027)  T2   634.0 (1.0074)  T4   632.5 (1.0049)  E   631.3 (1.0029)  ET   632.8 (1.0054)  P2   642.5 (1.0213)  T1b   631.1 (1.0030)  Eb   631.4 (1.0028)  A2   630.0 (1.0009)
+AB speedup B over A: decode 32 0.9970, verify 16 1.0007, verify 32 0.9978 | geomean 0.9985
+AB speedup T1 over A: decode 32 1.0120, verify 16 0.9975, verify 32 0.9978 | geomean 1.0024
+AB speedup T2 over A: decode 32 1.0092, verify 16 0.9967, verify 32 0.9913 | geomean 0.9990
+AB speedup T4 over A: decode 32 1.0121, verify 16 0.9834, verify 32 0.9994 | geomean 0.9982
+AB speedup E over A: decode 32 0.9987, verify 16 0.9941, verify 32 0.9995 | geomean 0.9974
+AB speedup ET over A: decode 32 1.0041, verify 16 0.9932, verify 32 0.9897 | geomean 0.9957
+AB speedup P2 over A: decode 32 0.9710, verify 16 0.9639, verify 32 0.9718 | geomean 0.9689
+AB speedup T1b over A: decode 32 1.0127, verify 16 0.9978, verify 32 0.9977 | geomean 1.0027
+AB speedup Eb over A: decode 32 0.9956, verify 16 0.9933, verify 32 0.9998 | geomean 0.9962
+AB speedup A2 over A: decode 32 0.9982, verify 16 1.0012, verify 32 0.9999 | geomean 0.9998
+AB done (40 s)
+submission prepare: 43.6s
+test PASS {'batch': 1, 'ctx': 10, 'layer': 'sliding'}: update relative L2 error 8.768e-03 (worst row 8.768e-03) [bound 0.106]; attention input relative L2 error 6.119e-03 (worst row 6.119e-03) [bound 0.070]
+test PASS {'batch': 1, 'ctx': 3000, 'layer': 'full'}: update relative L2 error 6.344e-03 (worst row 6.344e-03) [bound 0.145]; attention input relative L2 error 4.613e-03 (worst row 4.613e-03) [bound 0.091]
+test PASS {'batch': 8, 'ctx': 2047, 'layer': 'sliding'}: update relative L2 error 7.663e-03 (worst row 9.572e-03) [bound 0.150]; attention input relative L2 error 5.196e-03 (worst row 6.756e-03) [bound 0.106]
+test PASS {'batch': 9, 'ctx': 5000, 'layer': 'sliding', 'spread': 'mixed', 'page': 1}: update relative L2 error 6.198e-03 (worst row 7.008e-03) [bound 0.140]; attention input relative L2 error 4.499e-03 (worst row 4.830e-03) [bound 0.088]
+test PASS {'batch': 3, 'ctx': 6000, 'layer': 'full', 'q_len': 8, 'dist': 'outliers'}: update relative L2 error 7.914e-03 (worst row 1.058e-02) [bound 0.150]; attention input relative L2 error 4.641e-03 (worst row 5.799e-03) [bound 0.087]
+test PASS {'batch': 5, 'ctx': 5000, 'layer': 'sliding', 'q_len': 8, 'spread': 'mixed', 'page': 1}: update relative L2 error 1.231e-02 (worst row 1.720e-02) [bound 0.150]; attention input relative L2 error 8.459e-03 (worst row 1.120e-02) [bound 0.109]
+test PASS {'batch': 33, 'ctx': 20000, 'layer': 'full', 'spread': 'mixed', 'page': 1}: update relative L2 error 7.630e-03 (worst row 1.092e-02) [bound 0.150]; attention input relative L2 error 5.264e-03 (worst row 8.236e-03) [bound 0.124]
+test PASS {'batch': 2, 'ctx': 300000, 'layer': 'sliding', 'q_len': 8}: update relative L2 error 1.231e-02 (worst row 1.709e-02) [bound 0.150]; attention input relative L2 error 8.334e-03 (worst row 1.147e-02) [bound 0.118]
+test PASS {'batch': 1, 'ctx': 1048576, 'layer': 'full', 'q_len': 8}: update relative L2 error 1.477e-02 (worst row 1.750e-02) [bound 0.150]; attention input relative L2 error 1.014e-02 (worst row 1.248e-02) [bound 0.135]
+test PASS {'batch': 4, 'ctx': 7000, 'layer': 'sliding', 'q_len': 8, 'page': 1, 'kv_scale': 0.015625}: update relative L2 error 1.198e-02 (worst row 1.642e-02) [bound 0.150]; attention input relative L2 error 8.207e-03 (worst row 1.105e-02) [bound 0.115]
+test PASS {'batch': 1, 'ctx': 80000, 'layer': 'full', 'dist': 'soft', 'page': 1}: update relative L2 error 5.769e-03 (worst row 5.769e-03) [bound 0.132]; attention input relative L2 error 3.362e-03 (worst row 3.362e-03) [bound 0.063]
+test PASS {'batch': 4, 'ctx': 6000, 'layer': 'sliding', 'q_len': 8, 'dist': 'soft'}: update relative L2 error 1.384e-02 (worst row 2.370e-02) [bound 0.150]; attention input relative L2 error 9.414e-03 (worst row 1.266e-02) [bound 0.105]
+test PASS {'batch': 16, 'ctx': 20000, 'layer': 'full', 'spread': 'mixed', 'dist': 'soft', 'page': 1}: update relative L2 error 7.948e-03 (worst row 1.433e-02) [bound 0.150]; attention input relative L2 error 5.737e-03 (worst row 9.713e-03) [bound 0.108]

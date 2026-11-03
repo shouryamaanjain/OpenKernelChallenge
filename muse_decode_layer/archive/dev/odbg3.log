@@ -1,0 +1,83 @@
+UNPACE=0
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 16.6 | ('mk', 16, 4, 3, 4) 16.8 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.6 | ('mk', 32, 4, 3, 4) 18.7 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.8 us, chosen 3 32.6 us cfg [66, 105, 1, 0, 0, 0, 35, 0, 4, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.8 us, chosen 3 28.5 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.4 us, chosen 32 35.9 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.9 us, chosen 1 29.4 us cfg [66, 20, 1, 0, 0, 0, 35, 0, 2, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.9 us, chosen 1 20.1 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 25.1 us, chosen 2 23.0 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.8 us, chosen 1 12.4 us cfg [66, 17, 1, 0, 0, 0, 35, 0, 3, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.8 us, chosen 33 13.1 us cfg [66, 20, 1, 0, 0, 6, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 73.7 s
+/work/muse_decode_layer/dev/odbg3_run.py:42: RuntimeWarning: All-NaN slice encountered
+  print(f"  {nm:11s}: min {np.nanmedian(np.nanmin(v, 1)):+6.2f}  p10 {np.nanmedian(np.nanpercentile(v, 10, axis=1)):+6.2f}  med {np.nanmedian(np.nanmedian(v, 1)):+6.2f}  p90 {np.nanmedian(np.nanpercentile(v, 90, axis=1)):+6.2f}  max {np.nanmedian(np.nanmax(v, 1)):+6.2f}")
+/opt/sglang/lib/python3.12/site-packages/numpy/lib/_nanfunctions_impl.py:1617: RuntimeWarning: All-NaN slice encountered
+  return fnb._ureduce(a,
+o-proj B=1 L=1 sliding: n CTAs 116; us rel. to the first post-wait return (median over 30 replays)
+  entry      : min  -2.30  p10  -2.18  med  -2.05  p90  -2.05  max  -2.05
+  post-wait  : min  +0.00  p10  +0.00  med  +0.00  p90  +0.00  max  +0.00
+  1st stage  : min  +1.02  p10  +1.02  med  +1.28  p90  +1.54  max  +1.54
+  cons done  : min  +4.10  p10  +4.61  med  +5.06  p90  +5.38  max  +5.63
+  drain done : min  +2.82  p10  +3.33  med  +4.10  p90  +4.61  max  +5.12
+  stage 0    : min  +1.02  p10  +1.02  med  +1.28  p90  +1.54  max  +1.54
+  stage 1    : min  +1.54  p10  +1.54  med  +1.79  p90  +1.79  max  +2.05
+  stage 2    : min  +1.79  p10  +1.79  med  +2.05  p90  +2.30  max  +2.30
+  stage 3    : min  +2.05  p10  +2.05  med  +2.30  p90  +2.56  max  +2.82
+  stage 4    : min  +2.56  p10  +2.56  med  +2.82  p90  +3.07  max  +3.07
+  stage 5    : min  +2.82  p10  +2.82  med  +3.07  p90  +3.58  max  +3.97
+  stage 6    : min  +3.07  p10  +3.33  med  +3.58  p90  +3.97  max  +4.35
+  stage 7    : min  +3.58  p10  +3.84  med  +4.10  p90  +4.42  max  +4.86
+  stage 8    : min  +4.10  p10  +4.35  med  +4.61  p90  +4.86  max  +5.12
+  stage 9    : min   +nan  p10   +nan  med   +nan  p90   +nan  max   +nan
+  dw loop end: min  +2.56  p10  +3.07  med  +3.58  p90  +4.35  max  +4.61
+  dw wait ret: min  +2.56  p10  +3.07  med  +3.71  p90  +4.35  max  +4.61
+UNPACE=1
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.0 | ('mk', 16, 4, 3, 4) 16.8 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.6 | ('mk', 32, 4, 3, 4) 18.4 -> ('mk', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 34.3 us, chosen 3 32.9 us cfg [66, 105, 1, 0, 0, 0, 35, 0, 4, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 30.1 us, chosen 1 27.9 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 37.0 us, chosen 32 36.0 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.8 us, chosen 3 29.1 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 2, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 24.4 us, chosen 1 20.5 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.6 us, chosen 2 22.6 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 13.4 us, chosen 1 12.5 us cfg [66, 17, 1, 0, 0, 0, 35, 0, 3, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.6 us, chosen 3 13.1 us cfg [66, 18, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 1.8 s
+/work/muse_decode_layer/dev/odbg3_run.py:42: RuntimeWarning: All-NaN slice encountered
+  print(f"  {nm:11s}: min {np.nanmedian(np.nanmin(v, 1)):+6.2f}  p10 {np.nanmedian(np.nanpercentile(v, 10, axis=1)):+6.2f}  med {np.nanmedian(np.nanmedian(v, 1)):+6.2f}  p90 {np.nanmedian(np.nanpercentile(v, 90, axis=1)):+6.2f}  max {np.nanmedian(np.nanmax(v, 1)):+6.2f}")
+/opt/sglang/lib/python3.12/site-packages/numpy/lib/_nanfunctions_impl.py:1617: RuntimeWarning: All-NaN slice encountered
+  return fnb._ureduce(a,
+o-proj B=1 L=1 sliding: n CTAs 116; us rel. to the first post-wait return (median over 30 replays)
+  entry      : min  -2.30  p10  -2.30  med  -2.05  p90  -2.05  max  -2.05
+  post-wait  : min  +0.00  p10  +0.00  med  +0.00  p90  +0.00  max  +0.00
+  1st stage  : min  +1.28  p10  +1.28  med  +1.54  p90  +1.54  max  +1.54
+  cons done  : min  +4.10  p10  +4.61  med  +5.12  p90  +5.63  max  +5.89
+  drain done : min  +1.79  p10  +1.98  med  +2.30  p90  +4.35  max  +5.38
+  stage 0    : min  +1.28  p10  +1.28  med  +1.54  p90  +1.54  max  +1.54
+  stage 1    : min  +1.54  p10  +1.54  med  +1.79  p90  +1.79  max  +2.18
+  stage 2    : min  +2.05  p10  +2.05  med  +2.05  p90  +2.43  max  +2.56
+  stage 3    : min  +2.30  p10  +2.30  med  +2.56  p90  +2.82  max  +2.82
+  stage 4    : min  +2.56  p10  +2.82  med  +2.82  p90  +3.07  max  +3.46
+  stage 5    : min  +2.82  p10  +3.07  med  +3.33  p90  +3.71  max  +4.22
+  stage 6    : min  +3.33  p10  +3.33  med  +3.84  p90  +4.35  max  +4.61
+  stage 7    : min  +3.58  p10  +3.84  med  +4.35  p90  +4.61  max  +5.12
+  stage 8    : min  +3.84  p10  +4.10  med  +4.61  p90  +5.12  max  +5.38
+  stage 9    : min   +nan  p10   +nan  med   +nan  p90   +nan  max   +nan
+  dw loop end: min  +1.28  p10  +1.54  med  +1.79  p90  +2.05  max  +2.05
+  dw wait ret: min  +1.28  p10  +1.54  med  +1.79  p90  +2.05  max  +2.05
+DONE
