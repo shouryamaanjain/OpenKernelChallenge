@@ -1,0 +1,5 @@
+#!/bin/bash
+cd /work/muse_moe_w4a16
+echo "== d1ab8 native $(date -u +%H:%M:%S)"
+timeout 700 python -u tools/runlab_local.py sub_d1ab8.py 2>&1 | grep "d1ab"
+echo "== done $(date -u +%H:%M:%S)"

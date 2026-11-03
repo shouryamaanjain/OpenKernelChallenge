@@ -1,0 +1,36 @@
+--- sub_v277.py	2026-11-03 05:34:23.741510013 +0000
++++ sub_v281.py	2026-11-03 06:20:40.575167600 +0000
+@@ -5229,9 +5229,14 @@
+ _BUILDS = {}
+ 
+ 
++# 17 <= M <= _A0_HI: the full build (W units for hot experts) instead of the A-only MPASS build (plab2, local: bs32
++# -1.7% vs MPASS, -2.7% vs the external W kernel)
++_A0_HI = 32
++
++
+ def _bucket(M):
+     """smallest build that covers M tokens: 8 -> A units only, 16 / 32 -> W16 / W32 variants only, else all"""
+-    return 8 if M <= 8 else 32 if M <= 32 else 0
++    return 8 if M <= 8 else 32 if M <= 16 else 0 if M <= _A0_HI else 32 if M <= 32 else 0
+ 
+ 
+ NCW16_A = False  # A-only builds (bs <= 32) with 16 consumer warps
+@@ -5454,7 +5459,7 @@
+ # kernel below (its RS-wgmma stream-K path is faster on the H200 for W-heavy routings). The external code is used under
+ # the Apache License 2.0 with its notices retained; its module-level names carry the prefix _X_ so the two coexist.
+ # ===================================================================================================================
+-_HYB_THRESH = 16  # bs 17-32 (decode 32) on the external W kernel
++_HYB_THRESH = 32  # bs 17-32 (decode 32) on our full build (W units for hot experts)
+ _HYB_HI = 384  # above this many tokens: our full build again (0: never)
+ 
+ 
+@@ -7008,7 +7013,7 @@
+                "-DOKC_FINPF=1")
+ _X_MID_MAX_M = 16
+ # 17 <= M <= _X_W32_MAX_M: the WGS MAIN build with a deeper weight ring (tools/patch_w32.py); () = off
+-_X_W32_EXTRA = ('-DOKC_WGSXR=32', '-DOKC_MMAX=32')
++_X_W32_EXTRA = ()  # (bs 17-32 run our full build: no W32 build needed)
+ _X_W32_MAX_M = 32
+ # M 17..63 runs on the WGS MAIN build; M >= 64 is MAIN by default below.
+ # The skinny ring's slot count when the caller does not pin -DOKC_NS.

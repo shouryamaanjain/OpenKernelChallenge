@@ -1,0 +1,5 @@
+cd /work/muse_moe_w4a16
+echo "== hybcheck v291"; flock /work/.gpu.lock timeout 1500 python3 tools/hybcheck.py sub_v291.py 2>&1 | tail -1
+for c in 0 -5; do echo "== freshstress v291 case $c"; flock /work/.gpu.lock timeout 900 python3 tools/freshstress.py sub_v291.py $c 300 2>&1 | tail -1; done
+echo "== heldout v291"; flock /work/.gpu.lock timeout 1500 python3 scratch/heldout_check.py sub_v291.py 2>&1 | tail -2
+echo "== all done $(date -u +%H:%M)"
