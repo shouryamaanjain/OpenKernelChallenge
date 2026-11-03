@@ -1,0 +1,38 @@
+submission prepare: 0.1s
+test PASS {'batch': 1, 'ctx': 10, 'heads': 'tp8', 'layer': 'sliding'}: relative L2 error 4.740e-03 (worst row 4.740e-03) [bound 0.125: 2.5 x the reference's 0.044 with FP8 E4M3 queries + 0.015]
+test PASS {'batch': 3, 'ctx': 2047, 'heads': 'tp8', 'layer': 'sliding'}: relative L2 error 7.219e-03 (worst row 8.723e-03) [bound 0.150: 2.5 x the reference's 0.076 with FP8 E4M3 queries + 0.015]
+test PASS {'batch': 5, 'ctx': 5000, 'heads': 'tp8', 'layer': 'sliding', 'q_len': 8, 'spread': 'mixed', 'page': 1}: relative L2 error 7.692e-02 (worst row 1.133e-01) [bound 0.150: 2.5 x the reference's 0.075 with FP8 E4M3 queries + 0.015]
+test PASS {'batch': 4, 'ctx': 3000, 'heads': 'tp8', 'layer': 'full'}: relative L2 error 5.576e-03 (worst row 6.220e-03) [bound 0.150: 2.5 x the reference's 0.081 with FP8 E4M3 queries + 0.015]
+test PASS {'batch': 8, 'ctx': 8192, 'heads': 'dp', 'layer': 'full', 'spread': 'mixed'}: relative L2 error 5.503e-03 (worst row 5.843e-03) [bound 0.150: 2.5 x the reference's 0.079 with FP8 E4M3 queries + 0.015]
+test PASS {'batch': 2, 'ctx': 100000, 'heads': 'tp8', 'layer': 'full', 'q_len': 8, 'page': 1}: relative L2 error 8.866e-02 (worst row 1.378e-01) [bound 0.150: 2.5 x the reference's 0.089 with FP8 E4M3 queries + 0.015]
+test PASS {'batch': 4, 'ctx': 6000, 'heads': 'tp8', 'layer': 'sliding', 'dist': 'edges', 'page': 1}: relative L2 error 4.596e-03 (worst row 5.168e-03) [bound 0.150: 2.5 x the reference's 0.075 with FP8 E4M3 queries + 0.015]
+test PASS {'batch': 4, 'ctx': 6000, 'heads': 'tp8', 'layer': 'full', 'q_len': 8, 'dist': 'edges'}: relative L2 error 8.076e-02 (worst row 1.131e-01) [bound 0.150: 2.5 x the reference's 0.081 with FP8 E4M3 queries + 0.015]
+test PASS {'batch': 1, 'ctx': 1048576, 'heads': 'tp8', 'layer': 'full', 'q_len': 8}: relative L2 error 1.007e-01 (worst row 1.193e-01) [bound 0.150: 2.5 x the reference's 0.100 with FP8 E4M3 queries + 0.015]
+test PASS {'batch': 3, 'ctx': 4000, 'heads': 'tp8', 'layer': 'sliding', 'q_len': 8, 'page': 1, 'kv_scale': 0.015625}: relative L2 error 8.477e-02 (worst row 1.104e-01) [bound 0.150: 2.5 x the reference's 0.085 with FP8 E4M3 queries + 0.015]
+test PASS {'batch': 2, 'ctx': 9000, 'heads': 'tp8', 'layer': 'full', 'kv_scale': 0.015625}: relative L2 error 4.548e-03 (worst row 4.654e-03) [bound 0.150: 2.5 x the reference's 0.069 with FP8 E4M3 queries + 0.015]
+test PASS {'batch': 4, 'ctx': 80000, 'heads': 'tp8', 'layer': 'full', 'spread': 'mixed', 'dist': 'soft'}: relative L2 error 4.989e-03 (worst row 5.226e-03) [bound 0.150: 2.5 x the reference's 0.070 with FP8 E4M3 queries + 0.015]
+test PASS {'batch': 4, 'ctx': 6000, 'heads': 'tp8', 'layer': 'sliding', 'q_len': 8, 'dist': 'soft', 'page': 1}: relative L2 error 7.551e-02 (worst row 1.058e-01) [bound 0.150: 2.5 x the reference's 0.074 with FP8 E4M3 queries + 0.015]
+test PASS {'batch': 2, 'ctx': 20000, 'heads': 'dp', 'layer': 'full', 'q_len': 8, 'dist': 'soft'}: relative L2 error 7.109e-02 (worst row 8.118e-02) [bound 0.150: 2.5 x the reference's 0.070 with FP8 E4M3 queries + 0.015]
+test PASS {'batch': 4, 'ctx': 80000, 'heads': 'tp8', 'layer': 'full', 'spread': 'mixed', 'dist': 'coherent', 'page': 1}: relative L2 error 3.291e-03 (worst row 3.769e-03) [bound 0.143: 2.5 x the reference's 0.051 with FP8 E4M3 queries + 0.015]
+test PASS {'batch': 2, 'ctx': 20000, 'heads': 'dp', 'layer': 'full', 'q_len': 8, 'dist': 'coherent'}: relative L2 error 4.025e-02 (worst row 4.475e-02) [bound 0.114: 2.5 x the reference's 0.039 with FP8 E4M3 queries + 0.015]
+(waited 50s for the GPU lock)
+graph fixed cost 4.86 us (subtracted)
+  decode 1 | batch=1 ctx=80000 heads=tp8 layer=sliding page=1 dist=soft             | sglang      20.8 us | sub       3.0 us |  6.844x
+  decode 1 | batch=1 ctx=80000 heads=tp8 layer=full page=1 dist=coherent            | sglang      33.4 us | sub      10.7 us |  3.139x
+ decode 16 | batch=16 ctx=80000 heads=tp8 layer=sliding page=1 spread=agentic dist=soft | sglang      26.7 us | sub       6.5 us |  4.100x
+ decode 16 | batch=16 ctx=80000 heads=tp8 layer=full page=1 spread=agentic dist=coherent | sglang     219.6 us | sub     119.6 us |  1.836x
+ decode 32 | batch=32 ctx=80000 heads=tp8 layer=sliding page=1 spread=agentic dist=soft | sglang      32.4 us | sub       8.9 us |  3.644x
+ decode 32 | batch=32 ctx=80000 heads=tp8 layer=full page=1 spread=agentic dist=coherent | sglang     421.5 us | sub     232.6 us |  1.813x
+  verify 1 | batch=1 ctx=80000 heads=tp8 layer=sliding page=1 q_len=8 dist=soft     | sglang      23.8 us | sub       2.9 us |  8.196x
+  verify 1 | batch=1 ctx=80000 heads=tp8 layer=full page=1 q_len=8 dist=coherent    | sglang      38.5 us | sub      12.9 us |  2.976x
+ verify 16 | batch=16 ctx=80000 heads=tp8 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang      30.4 us | sub       7.5 us |  4.042x
+ verify 16 | batch=16 ctx=80000 heads=tp8 layer=full page=1 q_len=8 spread=agentic dist=coherent | sglang     220.2 us | sub     127.0 us |  1.733x
+ verify 32 | batch=32 ctx=80000 heads=tp8 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang      36.2 us | sub      11.3 us |  3.198x
+ verify 32 | batch=32 ctx=80000 heads=tp8 layer=full page=1 q_len=8 spread=agentic dist=coherent | sglang     427.6 us | sub     245.4 us |  1.742x
+load     decode 1: sglang     1491.8 us  sub      310.3 us  speedup  4.808x
+load    decode 16: sglang     4742.0 us  sub     2213.3 us  speedup  2.142x
+load    decode 32: sglang     8235.7 us  sub     4130.1 us  speedup  1.994x
+load     verify 1: sglang     1712.6 us  sub      340.7 us  speedup  5.026x
+load    verify 16: sglang     4921.5 us  sub     2378.3 us  speedup  2.069x
+load    verify 32: sglang     8504.2 us  sub     4446.4 us  speedup  1.913x
+GEOMEAN SPEEDUP 2.7241x over 6 loads
