@@ -1,0 +1,155 @@
+Traceback (most recent call last):
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2906, in _run_ninja_build
+    subprocess.run(
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['ninja', '-v']' returned non-zero exit status 2.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/tmp/muse_bf16_proj-t0bbex8w/run/worker.py", line 423, in child_main
+    send(_setup_op(msg, module, state, sync, perf))
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/muse_bf16_proj-t0bbex8w/run/worker.py", line 322, in _setup_op
+    state["prep"] = prepare(weights)
+                    ^^^^^^^^^^^^^^^^
+  File "/tmp/muse_bf16_proj-t0bbex8w/run/submission.py", line 12755, in prepare
+    _ofk_ext()
+  File "/tmp/muse_bf16_proj-t0bbex8w/run/submission.py", line 10832, in _ofk_ext
+    _ofk = load_inline("muse_proj_ofk_v187", cpp_sources=OFK_CPP, cuda_sources=OFK_SRC, functions=["ofk_run"],
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2295, in load_inline
+    return _jit_compile(
+           ^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2398, in _jit_compile
+    _write_ninja_file_and_build_library(
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2555, in _write_ninja_file_and_build_library
+    _run_ninja_build(
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2923, in _run_ninja_build
+    raise RuntimeError(message) from e
+RuntimeError: Error building extension 'muse_proj_ofk_v187': [1/3] ccache /usr/local/cuda/bin/nvcc -MD -MF cuda.cuda.o.d -DTORCH_EXTENSION_NAME=muse_proj_ofk_v187 -DTORCH_API_INCLUDE_EXTENSION_H -isystem /opt/sglang/lib/python3.12/site-packages/torch/include -isystem /opt/sglang/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -isystem /usr/local/cuda/include -isystem /usr/include/python3.12 -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options '-fPIC' -O3 -gencode=arch=compute_90a,code=sm_90a -std=c++20 -c /tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu -o cuda.cuda.o 
+FAILED: [code=2] cuda.cuda.o 
+ccache /usr/local/cuda/bin/nvcc -MD -MF cuda.cuda.o.d -DTORCH_EXTENSION_NAME=muse_proj_ofk_v187 -DTORCH_API_INCLUDE_EXTENSION_H -isystem /opt/sglang/lib/python3.12/site-packages/torch/include -isystem /opt/sglang/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -isystem /usr/local/cuda/include -isystem /usr/include/python3.12 -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options '-fPIC' -O3 -gencode=arch=compute_90a,code=sm_90a -std=c++20 -c /tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu -o cuda.cuda.o 
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(36): error: function "mbar_init" has already been defined (previous definition at line 32)
+     void mbar_init(uint32_t bar, int count) { asm volatile("mbarrier.init.shared.b64 [%0], %1;" :: "r"(bar), "r"(count)); }
+          ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(37): error: function "mbar_expect_tx" has already been defined (previous definition at line 33)
+     void mbar_expect_tx(uint32_t bar, uint32_t bytes) {
+          ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(40): error: function "mbar_expect_tx" has already been defined (previous definition at line 33)
+     void mbar_expect_tx(uint32_t bar, uint32_t bytes) {
+          ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(63): error: function "wg_commit" has already been defined (previous definition at line 54)
+     void wg_commit() { asm volatile("wgmma.commit_group.sync.aligned;" ::: "memory"); }
+          ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(64): error: function template "wg_wait" has already been defined (previous definition at line 55)
+                      void wg_wait() { asm volatile("wgmma.wait_group.sync.aligned %0;" :: "n"(N) : "memory"); }
+                           ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(65): error: function "make_desc" has already been defined (previous definition at line 56)
+     uint64_t make_desc(uint32_t saddr) {
+              ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(72): error: function template "wg_wait" has already been defined (previous definition at line 64)
+                      void wg_wait() { asm volatile("wgmma.wait_group.sync.aligned %0;" :: "n"(N) : "memory"); }
+                           ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(73): error: function "make_desc" has already been defined (previous definition at line 56)
+     uint64_t make_desc(uint32_t saddr) {
+              ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(95): error: expected a ";"
+     bool mbar_try1(uint32_t bar, uint32_t phase) {
+                                                  ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(115): warning #12-D: parsing restarts here after previous syntax error
+  template <int TN> struct WGS;
+                              ^
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(116): error: a template declaration is not allowed here
+  template <> struct WGS<8> {
+  ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(116): error: WGS is not a template
+  template <> struct WGS<8> {
+                     ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(123): error: a template declaration is not allowed here
+  template <> struct WGS<16> {
+  ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(123): error: WGS is not a template
+  template <> struct WGS<16> {
+                     ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(130): error: a template declaration is not allowed here
+  template <> struct WGS<24> {
+  ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(130): error: WGS is not a template
+  template <> struct WGS<24> {
+                     ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(137): error: a template declaration is not allowed here
+  template <> struct WGS<32> {
+  ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(137): error: WGS is not a template
+  template <> struct WGS<32> {
+                     ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(144): error: a template declaration is not allowed here
+  template <> struct WGS<64> {
+  ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(144): error: WGS is not a template
+  template <> struct WGS<64> {
+                     ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(153): error: a template declaration is not allowed here
+  template <int TN, int NWG> constexpr int ofk_smem() { return 1024 + OFK_KC * 8192 + OFK_KC * TN * 128 + (OFK_KC + 1) * 8; }
+  ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(154): error: a template declaration is not allowed here
+  template <int TN, int NWG, bool OBF>
+  ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(261): error: a template declaration is not allowed here
+  template <int TN, int NWG, bool OBF>
+  ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(269): error: expected a ";"
+  void ofk_run(torch::Tensor wpk, torch::Tensor x, torch::Tensor out, int64_t pcap) {
+                                                                                    ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(278): warning #12-D: parsing restarts here after previous syntax error
+  if (TN == 8) ofk_launch<8, 4, true>(xm3, wp, o, T, N, nullptr, 0, (int)pcap);
+                                                                              ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(279): error: expected a statement
+  else if (TN == 16) ofk_launch<16, 4, true>(xm3, wp, o, T, N, nullptr, 0, (int)pcap);
+  ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(280): error: expected a statement
+  else ofk_launch<32, 4, true>(xm3, wp, o, T, N, nullptr, 0, (int)pcap);
+  ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(281): warning #940-D: missing return statement at end of non-void function "get_encode"
+  } else {
+  ^
+
+/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu(281): error: expected a declaration
+  } else {
+    ^
+
+26 errors detected in the compilation of "/tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/cuda.cu".
+[2/3] ccache c++ -MMD -MF main.o.d -DTORCH_EXTENSION_NAME=muse_proj_ofk_v187 -DTORCH_API_INCLUDE_EXTENSION_H -isystem /opt/sglang/lib/python3.12/site-packages/torch/include -isystem /opt/sglang/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -isystem /usr/local/cuda/include -isystem /usr/include/python3.12 -fPIC -std=c++20 -c /tmp/muse_bf16_proj-t0bbex8w/sandbox/cache/torch_extensions/muse_proj_ofk_v187/main.cpp -o main.o 
+ninja: build stopped: subcommand failed.
+
