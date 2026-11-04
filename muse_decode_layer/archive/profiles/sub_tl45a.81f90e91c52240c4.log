@@ -1,0 +1,42 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 14.0 | ('mk', 16, 4, 3, 4) 14.4 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 15.4 | ('mk', 32, 4, 3, 4) 15.7 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 27.5 us, chosen 0 26.3 us cfg [66, 134, 1, 0, 0, 6, 35, 0, 7, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 22.9 us, chosen 3 22.3 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 32.6 us, chosen 0 30.8 us cfg [66, 125, 1, 0, 0, 4, 35, 0, 5, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 27.6 us, chosen 33 27.0 us cfg [66, 20, 1, 0, 0, 7, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 20.9 us, chosen 256 18.7 us cfg [66, 92, 1, 0, 0, 2, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 23.2 us, chosen 0 20.9 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 2, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 10.8 us, chosen 1 10.4 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 12.5 us, chosen cuBLAS 12.5 us (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+TLR d1 sliding 2e/2r
+TL d1  sliding span   65.6 | rd::kern 0.0/9.3 (+9.3) | attn_kernel 1.9/13.2 (+3.8) | wgemm_kernel 7.7/16.9 (+3.7) | bnd4_kernel 14.1/18.7 (+1.8) | wgemmc_kerne 15.1/35.7 (+17.0) | m8::moe8_ker 31.8/55.1 (+19.4) | wgemm_kernel 47.6/59.7 (+4.6) | bnd4_kernel 57.5/62.4 (+2.6) | Memset  64.7/65.6 (+3.2)
+TLR d1 full 3e/3r
+TL d1  full    span   80.5 | rd::kern 0.0/9.0 (+9.0) | attn_kernel 7.6/20.0 (+11.0) | wgemm_kernel 10.0/25.3 (+5.3) | bnd4_kernel 21.0/27.3 (+2.0) | wgemmc_kerne 22.7/42.8 (+15.5) | m8::moe8_ker 39.9/70.0 (+27.2) | wgemm_kernel 62.2/74.3 (+4.3) | bnd4_kernel 72.5/77.1 (+2.8) | Memset  79.6/80.5 (+3.4)
+TLR d16 sliding 8e/28r
+TL d16 sliding span  121.4 | rd::kern 0.0/9.6 (+9.6) | attn_kernel 2.2/17.7 (+8.1) | wgemm_kernel 10.6/22.2 (+4.5) | bnd4_kernel 18.7/24.6 (+2.4) | wgemmc_kerne 20.4/41.0 (+16.4) | moeprep_kern 25.7/43.2 (+2.2) | moe_kernel 41.8/103.4 (+60.2) | wq::kern 98.4/116.3 (+12.9) | bnd4_kernel 104.0/118.1 (+1.8) | Memset  120.6/121.4 (+3.3)
+TLR d16 full 9e/28r
+TL d16 full    span  209.7 | rd::kern 0.0/9.8 (+9.8) | attn_kernel 2.1/93.8 (+84.0) | wgemm_kernel 15.6/98.4 (+4.5) | bnd4_kernel 95.2/100.4 (+2.0) | wgemmc_kerne 97.1/116.1 (+15.6) | moeprep_kern 102.3/118.2 (+2.2) | moe_kernel 116.7/191.6 (+73.4) | wq::kern 186.7/204.6 (+13.0) | bnd4_kernel 192.4/206.4 (+1.8) | Memset  208.9/209.7 (+3.3)
+TLR d32 sliding 11e/55r
+TL d32 sliding span  159.6 | wq::kern 0.0/11.0 (+11.0) | attn_kernel 2.7/20.7 (+9.7) | wgemm_kernel 12.9/26.3 (+5.6) | bnd4_kernel 22.2/29.0 (+2.7) | wgemmc_kerne 27.0/47.6 (+18.5) | moeprep_kern 31.0/49.9 (+2.3) | okc::moe_fus 48.2/139.0 (+89.2) | okc::lfin_ke 132.1/142.0 (+3.0) | wq::kern 135.1/154.0 (+12.0) | bnd4_kernel 142.6/156.4 (+2.4) | Memset  158.9/159.6 (+3.2)
+TLR d32 full 9e/63r
+TL d32 full    span  296.3 | wq::kern 0.0/11.1 (+11.1) | attn_kernel 2.6/170.4 (+159.3) | wgemm_kernel 14.7/176.2 (+5.8) | bnd4_kernel 171.9/178.7 (+2.5) | wgemmc_kerne 176.8/197.8 (+19.1) | moeprep_kern 181.0/200.1 (+2.3) | okc::moe_fus 198.6/273.2 (+73.1) | okc::lfin_ke 268.4/277.9 (+4.7) | wq::kern 272.6/289.8 (+11.9) | bnd4_kernel 278.7/292.7 (+2.9) | Memset  295.1/296.3 (+3.6)
+TLR v1 sliding 6e/12r
+TL v1  sliding span   94.7 | rd::kern 0.0/9.3 (+9.3) | lv::lean8s_k 8.4/14.7 (+5.4) | wgemm_kernel 10.6/20.3 (+5.6) | bnd4_kernel 15.9/22.5 (+2.2) | wgemmc_kerne 17.3/36.9 (+14.3) | moeprep_kern 23.3/38.7 (+1.9) | moe_kernel 37.8/86.7 (+48.0) | wgemm_kernel 82.0/89.6 (+2.9) | bnd4_kernel 87.4/91.5 (+1.9) | Memset  93.9/94.7 (+3.1)
+TLR v1 full 8e/12r
+TL v1  full    span  117.3 | rd::kern 0.0/9.4 (+9.4) | attn8g3_kern 8.0/23.6 (+14.2) | wgemm_kernel 9.9/29.5 (+5.9) | bnd4_kernel 25.0/31.6 (+2.1) | wgemmc_kerne 26.4/46.1 (+14.5) | moeprep_kern 32.6/48.0 (+1.9) | moe_kernel 47.0/109.0 (+60.9) | wgemm_kernel 104.4/112.0 (+3.1) | bnd4_kernel 109.9/113.9 (+1.9) | Memset  116.4/117.3 (+3.4)
+TLR v16 sliding 18e/182r
+TL v16 sliding span  235.3 | dg::kern 0.0/14.8 (+14.8) | attn8g3_kern 15.6/25.3 (+10.5) | og::kern 25.7/32.6 (+7.3) | bnd7_kernel 33.2/37.8 (+5.1) | nvjet_sm90_t 38.3/62.9 (+25.2) | moeprep_kern 62.9/66.2 (+3.3) | okc::moe_fus 65.0/203.5 (+137.3) | okc::lfin_ke 192.5/207.0 (+3.5) | wqx::kern 207.5/225.4 (+18.3) | bnd7_kernel 225.6/231.9 (+6.5) | Memset  234.3/235.3 (+3.4)
+TLR v16 full 18e/199r
+TL v16 full    span  315.6 | dg::kern 0.0/14.6 (+14.6) | attn8q_kerne 15.3/109.2 (+94.6) | og::kern 109.8/116.6 (+7.4) | bnd7_kernel 117.2/121.8 (+5.1) | nvjet_sm90_t 122.8/147.1 (+25.3) | moeprep_kern 147.3/150.6 (+3.5) | okc::moe_fus 149.2/284.2 (+133.7) | okc::lfin_ke 276.0/287.5 (+3.3) | wqx::kern 287.9/305.6 (+18.1) | bnd7_kernel 305.8/312.1 (+6.4) | Memset  314.6/315.6 (+3.6)
+TLR v32 sliding 21e/380r
+TL v32 sliding span  308.1 | nvjet_sm90_t 0.0/17.5 (+17.5) | attn8g_kerne 18.4/31.4 (+13.9) | nvjet_sm90_t 32.2/41.6 (+10.3) | bnd7_kernel 42.2/48.7 (+7.1) | nvjet_sm90_t 49.3/80.5 (+31.7) | moeprep_kern 80.5/84.6 (+4.2) | okc::moe_fus 83.0/261.9 (+177.2) | okc::lfin_ke 251.3/268.0 (+6.1) | nvjet_sm90_t 268.4/295.0 (+27.0) | bnd7_kernel 294.9/304.6 (+9.6) | Memset  307.3/308.1 (+3.5)
+TLR v32 full 21e/441r
+TL v32 full    span  472.4 | nvjet_sm90_t 0.0/17.4 (+17.4) | attn8q_kerne 18.3/197.4 (+180.0) | nvjet_sm90_t 198.0/207.0 (+9.6) | bnd7_kernel 207.6/214.0 (+7.0) | nvjet_sm90_t 214.5/244.6 (+30.6) | moeprep_kern 244.6/248.6 (+4.0) | okc::moe_fus 247.2/426.2 (+177.6) | okc::lfin_ke 412.8/433.2 (+7.0) | nvjet_sm90_t 433.7/459.3 (+26.0) | bnd7_kernel 459.3/468.9 (+9.6) | Memset  471.5/472.4 (+3.5)
+TL done (1 s)

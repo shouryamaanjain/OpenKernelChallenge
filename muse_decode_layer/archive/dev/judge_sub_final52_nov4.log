@@ -1,0 +1,19 @@
+  decode 1 | batch=1 ctx=80000 layer=sliding page=1 dist=soft                       | sglang     199.7 us | sub      74.1 us |  2.695x
+  decode 1 | batch=1 ctx=80000 layer=full page=1 dist=soft                          | sglang     211.1 us | sub      82.9 us |  2.548x
+ decode 16 | batch=16 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | sglang     303.5 us | sub     142.3 us |  2.133x
+ decode 16 | batch=16 ctx=80000 layer=full page=1 spread=agentic dist=soft          | sglang     512.4 us | sub     276.8 us |  1.851x
+ decode 32 | batch=32 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | sglang     306.9 us | sub     187.5 us |  1.637x
+ decode 32 | batch=32 ctx=80000 layer=full page=1 spread=agentic dist=soft          | sglang     688.8 us | sub     402.1 us |  1.713x
+  verify 1 | batch=1 ctx=80000 layer=sliding page=1 q_len=8 dist=soft               | sglang     286.8 us | sub     111.9 us |  2.562x
+  verify 1 | batch=1 ctx=80000 layer=full page=1 q_len=8 dist=soft                  | sglang     325.5 us | sub     131.8 us |  2.469x
+ verify 16 | batch=16 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang     488.9 us | sub     278.6 us |  1.755x
+ verify 16 | batch=16 ctx=80000 layer=full page=1 q_len=8 spread=agentic dist=soft  | sglang     692.6 us | sub     407.4 us |  1.700x
+ verify 32 | batch=32 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang     733.5 us | sub     387.7 us |  1.892x
+ verify 32 | batch=32 ctx=80000 layer=full page=1 q_len=8 spread=agentic dist=soft  | sglang    1129.6 us | sub     621.1 us |  1.819x
+load     decode 1: sglang    12563.4 us  sub     4734.8 us  speedup  2.653x
+load    decode 16: sglang    22160.3 us  sub    10974.9 us  speedup  2.019x
+load    decode 32: sglang    25139.2 us  sub    15057.9 us  speedup  1.670x
+load     verify 1: sglang    18398.1 us  sub     7258.4 us  speedup  2.535x
+load    verify 16: sglang    33571.7 us  sub    19332.0 us  speedup  1.737x
+load    verify 32: sglang    51812.3 us  sub    27772.0 us  speedup  1.866x
+GEOMEAN SPEEDUP 2.0465x over 6 loads

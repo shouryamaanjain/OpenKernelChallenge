@@ -1,0 +1,123 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.4 | ('mk', 16, 4, 3, 4) 16.8 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.0 | ('mk', 32, 4, 3, 4) 18.4 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.6 us, chosen 3 33.0 us cfg [66, 105, 1, 0, 0, 0, 35, 0, 4, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.7 us, chosen 3 28.3 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.2 us, chosen 2 35.4 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 3, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.0 us, chosen 33 29.3 us cfg [66, 20, 1, 0, 0, 7, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.8 us, chosen 1 20.0 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.2 us, chosen 2 22.3 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.3 us, chosen cuBLAS 12.3 us (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.7 us, chosen 33 12.8 us cfg [66, 20, 1, 0, 0, 6, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+TLR d1 sliding 2e/2r
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA d1  sliding span   79.4 | rd::kern 0.0/11.8 (+11.8) | attn_kernel 2.4/16.2 (+4.4) | wgemm_kernel 10.4/20.3 (+4.1) | bnd4_kernel 17.4/22.4 (+2.1) | wgemmc_kerne 18.4/43.8 (+21.4) | m8::moe8_ker 39.7/69.2 (+25.3) | wgemm_kernel 62.0/72.8 (+3.7) | bnd4_kernel 71.1/75.6 (+2.8) | Memset  78.6/79.4 (+3.7)
+TLR d1 full 2e/2r
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA d1  full    span   88.0 | rd::kern 0.0/11.4 (+11.4) | attn_kernel 10.0/24.2 (+12.7) | wgemm_kernel 12.3/30.0 (+5.9) | bnd4_kernel 25.2/32.4 (+2.4) | wgemmc_kerne 26.7/52.1 (+19.7) | m8::moe8_ker 48.5/77.6 (+25.4) | wgemm_kernel 70.1/81.3 (+3.7) | bnd4_kernel 79.5/84.1 (+2.8) | Memset  86.9/88.0 (+3.9)
+TLR d16 sliding 7e/33r
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA d16 sliding span  147.2 | rd::kern 0.0/11.7 (+11.7) | attn_kernel 2.5/21.5 (+9.8) | wgemm_kernel 12.8/26.5 (+5.0) | bnd4_kernel 22.6/29.2 (+2.8) | wgemmc_kerne 24.6/50.1 (+20.9) | moeprep_kern 30.8/52.4 (+2.2) | moe_kernel 50.8/125.6 (+73.2) | wq::kern 119.4/141.5 (+15.9) | bnd4_kernel 126.3/143.4 (+1.9) | Memset  146.4/147.2 (+3.8)
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLF d16 sliding span  149.3 | rd::kern 0.0/12.2 (+12.2) | attn_kernel 11.4/23.1 (+11.0) | wgemm_kernel 15.3/28.4 (+5.2) | bnd4_kernel 25.0/30.9 (+2.6) | wgemmc_kerne 27.2/52.5 (+21.5) | moeprep_kern 32.4/54.8 (+2.3) | moe_kernel 53.1/127.7 (+73.0) | wq::kern 121.8/143.5 (+15.7) | bnd4_kernel 128.4/145.5 (+2.0) | Memset  148.3/149.3 (+3.8)
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA d16 sliding span  147.6 | rd::kern 0.0/12.0 (+12.0) | attn_kernel 2.6/21.9 (+10.0) | wgemm_kernel 13.0/26.9 (+5.0) | bnd4_kernel 22.8/29.6 (+2.8) | wgemmc_kerne 25.0/50.3 (+20.7) | moeprep_kern 31.4/52.6 (+2.3) | moe_kernel 51.0/125.9 (+73.3) | wq::kern 119.6/141.6 (+15.7) | bnd4_kernel 126.7/143.9 (+2.3) | Memset  146.3/147.6 (+3.7)
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLF d16 sliding span  149.7 | rd::kern 0.0/12.1 (+12.1) | attn_kernel 11.3/23.1 (+11.0) | wgemm_kernel 14.7/28.5 (+5.3) | bnd4_kernel 25.4/31.2 (+2.7) | wgemmc_kerne 27.3/52.6 (+21.5) | moeprep_kern 32.6/54.9 (+2.2) | moe_kernel 53.2/127.8 (+72.9) | wq::kern 122.0/143.7 (+15.9) | bnd4_kernel 128.5/145.8 (+2.1) | Memset  148.8/149.7 (+3.8)
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA d16 sliding span  148.4 | rd::kern 0.0/12.0 (+12.0) | attn_kernel 2.8/21.8 (+9.9) | wgemm_kernel 13.0/26.6 (+4.8) | bnd4_kernel 22.8/29.2 (+2.6) | wgemmc_kerne 25.1/50.5 (+21.3) | moeprep_kern 31.2/52.8 (+2.2) | moe_kernel 51.2/126.1 (+73.3) | wq::kern 119.9/142.2 (+16.1) | bnd4_kernel 126.8/144.1 (+1.9) | Memset  147.2/148.4 (+4.2)
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLF d16 sliding span  149.2 | rd::kern 0.0/12.3 (+12.3) | attn_kernel 11.2/23.0 (+10.7) | wgemm_kernel 15.3/28.3 (+5.3) | bnd4_kernel 25.1/30.7 (+2.4) | wgemmc_kerne 27.2/52.5 (+21.8) | moeprep_kern 32.1/54.7 (+2.2) | moe_kernel 53.1/127.3 (+72.6) | wq::kern 121.1/143.8 (+16.5) | bnd4_kernel 128.1/146.0 (+2.2) | Memset  148.2/149.2 (+3.2)
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA d16 sliding span  146.7 | rd::kern 0.0/11.9 (+11.9) | attn_kernel 3.0/21.6 (+9.7) | wgemm_kernel 12.9/26.6 (+4.9) | bnd4_kernel 22.6/29.2 (+2.7) | wgemmc_kerne 24.6/50.1 (+20.9) | moeprep_kern 31.1/52.4 (+2.3) | moe_kernel 50.8/125.3 (+72.9) | wq::kern 119.2/141.2 (+15.9) | bnd4_kernel 126.0/143.4 (+2.2) | Memset  145.9/146.7 (+3.3)
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLF d16 sliding span  149.4 | rd::kern 0.0/12.2 (+12.2) | attn_kernel 11.2/23.2 (+11.0) | wgemm_kernel 14.6/28.4 (+5.2) | bnd4_kernel 25.4/31.0 (+2.6) | wgemmc_kerne 27.3/52.6 (+21.6) | moeprep_kern 33.2/54.9 (+2.3) | moe_kernel 53.2/128.2 (+73.3) | wq::kern 121.4/143.9 (+15.7) | bnd4_kernel 128.9/146.0 (+2.1) | Memset  148.7/149.4 (+3.5)
+TLR d16 full 5e/27r
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA d16 full    span  240.0 | rd::kern 0.0/12.3 (+12.3) | attn_kernel 2.9/131.2 (+118.9) | wgemm_kernel 60.1/136.0 (+4.8) | bnd4_kernel 132.7/138.6 (+2.6) | wgemmc_kerne 134.5/160.4 (+21.8) | moeprep_kern 140.6/162.6 (+2.2) | moe_kernel 161.0/219.0 (+56.4) | wq::kern 212.4/234.5 (+15.5) | bnd4_kernel 219.7/236.4 (+1.9) | Memset  239.2/240.0 (+3.6)
+TLR d32 sliding 8e/51r
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA d32 sliding span  174.4 | wq::kern 0.0/14.1 (+14.1) | attn_kernel 2.8/24.7 (+10.7) | wgemm_kernel 15.7/30.8 (+6.1) | bnd4_kernel 26.5/34.0 (+3.2) | wgemmc_kerne 31.6/57.0 (+22.9) | moeprep_kern 36.9/59.4 (+2.4) | okc::moe_fus 57.8/147.9 (+88.5) | okc::lfin_ke 140.5/151.9 (+4.0) | wq::kern 144.5/167.7 (+15.8) | bnd4_kernel 152.8/170.4 (+2.7) | Memset  173.3/174.4 (+4.0)
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLF d32 sliding span  175.6 | wq::kern 0.0/13.9 (+13.9) | attn_kernel 10.4/25.7 (+11.7) | wgemm_kernel 16.8/32.0 (+6.4) | bnd4_kernel 28.0/35.1 (+3.0) | wgemmc_kerne 32.7/58.3 (+23.3) | moeprep_kern 38.2/60.8 (+2.4) | okc::moe_fus 59.5/148.1 (+87.3) | okc::lfin_ke 141.4/152.6 (+4.5) | wq::kern 145.1/169.2 (+16.5) | bnd4_kernel 153.3/171.9 (+2.8) | Memset  174.8/175.6 (+3.6)
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA d32 sliding span  174.2 | wq::kern 0.0/14.2 (+14.2) | attn_kernel 2.8/24.9 (+10.7) | wgemm_kernel 15.9/30.8 (+5.9) | bnd4_kernel 26.4/33.8 (+3.0) | wgemmc_kerne 31.5/57.0 (+23.2) | moeprep_kern 36.0/59.4 (+2.4) | okc::moe_fus 57.7/146.5 (+87.1) | okc::lfin_ke 140.1/151.4 (+5.0) | wq::kern 143.9/167.4 (+16.0) | bnd4_kernel 152.2/170.2 (+2.8) | Memset  173.1/174.2 (+4.0)
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLF d32 sliding span  175.8 | wq::kern 0.0/13.9 (+13.9) | attn_kernel 10.6/25.8 (+11.9) | wgemm_kernel 17.0/32.8 (+7.0) | bnd4_kernel 27.5/35.8 (+3.0) | wgemmc_kerne 33.4/58.5 (+22.8) | moeprep_kern 38.0/61.0 (+2.4) | okc::moe_fus 59.3/147.9 (+87.0) | okc::lfin_ke 141.7/152.6 (+4.7) | wq::kern 145.8/168.7 (+16.1) | bnd4_kernel 153.6/171.8 (+3.1) | Memset  174.8/175.8 (+3.9)
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA d32 sliding span  173.9 | wq::kern 0.0/14.2 (+14.2) | attn_kernel 3.0/25.2 (+11.0) | wgemm_kernel 15.8/31.2 (+6.0) | bnd4_kernel 26.9/34.4 (+3.2) | wgemmc_kerne 31.9/57.5 (+23.0) | moeprep_kern 37.2/59.8 (+2.4) | okc::moe_fus 58.3/147.0 (+87.1) | okc::lfin_ke 140.0/151.5 (+4.6) | wq::kern 144.4/167.4 (+15.9) | bnd4_kernel 152.3/170.1 (+2.7) | Memset  173.1/173.9 (+3.8)
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLF d32 sliding span  175.5 | wq::kern 0.0/13.9 (+13.9) | attn_kernel 10.7/25.9 (+12.0) | wgemm_kernel 16.4/32.4 (+6.6) | bnd4_kernel 28.2/35.7 (+3.3) | wgemmc_kerne 33.0/59.0 (+23.3) | moeprep_kern 37.9/61.4 (+2.4) | okc::moe_fus 59.8/149.1 (+87.7) | okc::lfin_ke 141.6/152.6 (+3.5) | wq::kern 145.4/168.7 (+16.0) | bnd4_kernel 153.8/171.8 (+3.2) | Memset  174.7/175.5 (+3.6)
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA d32 sliding span  173.9 | wq::kern 0.0/14.1 (+14.1) | attn_kernel 2.9/25.1 (+11.0) | wgemm_kernel 15.9/30.9 (+5.8) | bnd4_kernel 26.8/34.0 (+3.1) | wgemmc_kerne 31.6/57.1 (+23.1) | moeprep_kern 36.8/59.5 (+2.4) | okc::moe_fus 57.8/148.2 (+88.7) | okc::lfin_ke 139.5/151.7 (+3.5) | wq::kern 143.8/167.3 (+15.6) | bnd4_kernel 152.4/170.1 (+2.8) | Memset  173.1/173.9 (+3.8)
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLF d32 sliding span  175.1 | wq::kern 0.0/13.9 (+13.9) | attn_kernel 10.6/25.7 (+11.9) | wgemm_kernel 16.6/32.0 (+6.3) | bnd4_kernel 27.6/35.3 (+3.3) | wgemmc_kerne 32.6/58.7 (+23.4) | moeprep_kern 37.7/61.1 (+2.4) | okc::moe_fus 59.5/148.2 (+87.1) | okc::lfin_ke 141.2/152.5 (+4.3) | wq::kern 145.2/168.5 (+16.0) | bnd4_kernel 153.2/171.5 (+2.9) | Memset  174.3/175.1 (+3.6)
+TLR d32 full 9e/52r
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA d32 full    span  404.8 | wq::kern 0.0/14.6 (+14.6) | attn_kernel 3.1/243.3 (+228.6) | wgemm_kernel 18.7/249.0 (+5.8) | bnd4_kernel 244.9/252.2 (+3.2) | wgemmc_kerne 249.6/275.9 (+23.7) | moeprep_kern 254.9/278.3 (+2.4) | okc::moe_fus 276.7/379.2 (+101.0) | okc::lfin_ke 370.9/382.1 (+2.9) | wq::kern 373.1/398.2 (+16.1) | bnd4_kernel 383.3/400.9 (+2.7) | Memset  403.6/404.8 (+3.9)
+TLR v1 sliding 6e/15r
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA v1  sliding span  118.8 | rd::kern 0.0/11.6 (+11.6) | lv::lean8s_k 10.8/17.6 (+6.0) | wgemm_kernel 13.1/23.0 (+5.4) | bnd4_kernel 19.6/26.2 (+3.2) | wgemmc_kerne 21.2/45.1 (+18.9) | moeprep_kern 27.6/47.1 (+2.1) | moe_kernel 46.0/110.0 (+62.9) | wgemm_kernel 103.8/112.9 (+2.9) | bnd4_kernel 110.7/114.9 (+2.0) | Memset  117.8/118.8 (+3.9)
+TLR v1 full 5e/13r
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA v1  full    span  119.3 | rd::kern 0.0/11.6 (+11.6) | attn8g3_kern 10.5/25.9 (+14.3) | wgemm_kernel 12.1/33.3 (+7.4) | bnd4_kernel 28.4/36.2 (+2.9) | wgemmc_kerne 31.2/55.4 (+19.2) | moeprep_kern 37.8/57.5 (+2.1) | moe_kernel 56.0/110.6 (+53.1) | wgemm_kernel 104.8/113.6 (+3.0) | bnd4_kernel 111.4/115.5 (+2.0) | Memset  118.4/119.3 (+3.8)
+TLR v16 sliding 16e/192r
+USDT:2026-11-04 14:22:13 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:14 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA v16 sliding span  284.5 | dg::kern 0.0/18.0 (+18.0) | attn8g3_kern 18.9/28.9 (+10.8) | og::kern 29.3/37.5 (+8.6) | bnd7_kernel 38.2/43.4 (+5.9) | nvjet_sm90_t 43.8/77.1 (+33.7) | moeprep_kern 77.1/80.6 (+3.5) | okc::moe_fus 79.3/247.7 (+167.1) | okc::lfin_ke 234.1/251.0 (+3.3) | wqx::kern 251.6/273.2 (+22.3) | bnd7_kernel 273.7/280.9 (+7.7) | Memset  283.5/284.5 (+3.6)
+TLR v16 full 14e/182r
+USDT:2026-11-04 14:22:14 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:14 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA v16 full    span  396.8 | dg::kern 0.0/17.8 (+17.8) | attn8q_kerne 18.7/149.3 (+131.6) | og::kern 149.9/158.3 (+9.0) | bnd7_kernel 158.9/164.1 (+5.8) | nvjet_sm90_t 164.5/198.6 (+34.5) | moeprep_kern 198.6/202.2 (+3.6) | okc::moe_fus 200.8/359.3 (+157.1) | okc::lfin_ke 343.5/362.5 (+3.2) | wqx::kern 363.0/385.2 (+22.7) | bnd7_kernel 385.4/392.6 (+7.4) | Memset  395.6/396.8 (+4.2)
+TLR v32 sliding 20e/372r
+USDT:2026-11-04 14:22:14 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:14 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA v32 sliding span  381.1 | nvjet_sm90_t 0.0/18.9 (+18.9) | attn8g_kerne 19.8/33.5 (+14.6) | nvjet_sm90_t 34.2/44.4 (+10.9) | bnd7_kernel 45.1/52.5 (+8.1) | nvjet_sm90_t 52.9/88.8 (+36.3) | moeprep_kern 88.8/93.3 (+4.5) | okc::moe_fus 91.6/328.6 (+235.2) | okc::lfin_ke 292.4/334.7 (+6.1) | nvjet_sm90_t 335.1/365.8 (+31.1) | bnd7_kernel 365.7/377.2 (+11.5) | Memset  380.4/381.1 (+3.8)
+TLR v32 full 22e/389r
+USDT:2026-11-04 14:22:14 39153:39153 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 14:22:14 39153:39153 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TLA v32 full    span  644.1 | nvjet_sm90_t 0.0/19.0 (+19.0) | attn8q_kerne 19.8/277.4 (+258.4) | nvjet_sm90_t 278.0/287.8 (+10.4) | bnd7_kernel 288.4/295.7 (+7.9) | nvjet_sm90_t 296.1/332.2 (+36.5) | moeprep_kern 332.2/336.9 (+4.7) | okc::moe_fus 335.0/590.9 (+254.0) | okc::lfin_ke 552.8/597.2 (+6.3) | nvjet_sm90_t 597.7/628.8 (+31.6) | bnd7_kernel 628.9/640.4 (+11.6) | Memset  643.3/644.1 (+3.7)
+TL done (2 s)
+submission prepare: 75.9s
+test PASS {'batch': 1, 'ctx': 10, 'layer': 'sliding'}: update relative L2 error 8.767e-03 (worst row 8.767e-03) [bound 0.106]; attention input relative L2 error 6.118e-03 (worst row 6.118e-03) [bound 0.070]
+test PASS {'batch': 1, 'ctx': 3000, 'layer': 'full'}: update relative L2 error 6.344e-03 (worst row 6.344e-03) [bound 0.145]; attention input relative L2 error 4.594e-03 (worst row 4.594e-03) [bound 0.091]
+test PASS {'batch': 8, 'ctx': 2047, 'layer': 'sliding'}: update relative L2 error 7.663e-03 (worst row 9.572e-03) [bound 0.150]; attention input relative L2 error 5.190e-03 (worst row 6.756e-03) [bound 0.106]
+test PASS {'batch': 9, 'ctx': 5000, 'layer': 'sliding', 'spread': 'mixed', 'page': 1}: update relative L2 error 6.198e-03 (worst row 7.008e-03) [bound 0.140]; attention input relative L2 error 4.499e-03 (worst row 4.830e-03) [bound 0.088]
+test PASS {'batch': 3, 'ctx': 6000, 'layer': 'full', 'q_len': 8, 'dist': 'outliers'}: update relative L2 error 7.913e-03 (worst row 1.058e-02) [bound 0.150]; attention input relative L2 error 4.644e-03 (worst row 5.805e-03) [bound 0.087]
+test PASS {'batch': 5, 'ctx': 5000, 'layer': 'sliding', 'q_len': 8, 'spread': 'mixed', 'page': 1}: update relative L2 error 1.231e-02 (worst row 1.720e-02) [bound 0.150]; attention input relative L2 error 8.458e-03 (worst row 1.120e-02) [bound 0.109]
+test PASS {'batch': 33, 'ctx': 20000, 'layer': 'full', 'spread': 'mixed', 'page': 1}: update relative L2 error 7.631e-03 (worst row 1.092e-02) [bound 0.150]; attention input relative L2 error 5.266e-03 (worst row 8.239e-03) [bound 0.124]
+test PASS {'batch': 2, 'ctx': 300000, 'layer': 'sliding', 'q_len': 8}: update relative L2 error 1.231e-02 (worst row 1.709e-02) [bound 0.150]; attention input relative L2 error 8.334e-03 (worst row 1.147e-02) [bound 0.118]
+test PASS {'batch': 1, 'ctx': 1048576, 'layer': 'full', 'q_len': 8}: update relative L2 error 8.132e-02 (worst row 1.033e-01) [bound 0.150]; attention input relative L2 error 5.466e-02 (worst row 7.265e-02) [bound 0.135]
+test PASS {'batch': 4, 'ctx': 7000, 'layer': 'sliding', 'q_len': 8, 'page': 1, 'kv_scale': 0.015625}: update relative L2 error 1.198e-02 (worst row 1.642e-02) [bound 0.150]; attention input relative L2 error 8.207e-03 (worst row 1.105e-02) [bound 0.115]
+test PASS {'batch': 1, 'ctx': 80000, 'layer': 'full', 'dist': 'soft', 'page': 1}: update relative L2 error 5.769e-03 (worst row 5.769e-03) [bound 0.132]; attention input relative L2 error 3.363e-03 (worst row 3.363e-03) [bound 0.063]
+test PASS {'batch': 4, 'ctx': 6000, 'layer': 'sliding', 'q_len': 8, 'dist': 'soft'}: update relative L2 error 1.384e-02 (worst row 2.370e-02) [bound 0.150]; attention input relative L2 error 9.412e-03 (worst row 1.266e-02) [bound 0.105]
+test PASS {'batch': 16, 'ctx': 20000, 'layer': 'full', 'spread': 'mixed', 'dist': 'soft', 'page': 1}: update relative L2 error 7.946e-03 (worst row 1.432e-02) [bound 0.150]; attention input relative L2 error 5.736e-03 (worst row 9.699e-03) [bound 0.108]
+EXIT 0

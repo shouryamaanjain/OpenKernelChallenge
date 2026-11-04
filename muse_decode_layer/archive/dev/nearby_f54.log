@@ -1,0 +1,28 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.2 | ('mk', 16, 4, 3, 4) 17.1 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.1 | ('mk', 32, 4, 3, 4) 18.7 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.4 us, chosen 1 32.5 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.5 us, chosen 3 28.2 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.5 us, chosen 32 35.2 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.5 us, chosen 3 29.4 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.5 us, chosen 1 20.3 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.1 us, chosen 2 22.3 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.3 us, chosen 1 12.1 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.8 us, chosen 33 13.2 us cfg [66, 20, 1, 0, 0, 6, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 1.7 s
+fixed graph cost 5.41 us
+bs  15 sliding q_len 8 ctx  80000: T  120 ours   288.8 us  sglang   491.6 us  speedup  1.70  check ok
+bs  16 sliding q_len 8 ctx  80000: T  128 ours   294.5 us  sglang   524.6 us  speedup  1.78  check ok
+bs  17 sliding q_len 8 ctx  80000: T  136 ours   319.6 us  sglang   558.7 us  speedup  1.75  check ok
+bs  16 full    q_len 8 ctx  80000: T  128 ours   405.6 us  sglang   700.9 us  speedup  1.73  check ok
+bs  31 sliding q_len 8 ctx  80000: T  248 ours   376.2 us  sglang   738.6 us  speedup  1.96  check ok
+bs  32 sliding q_len 8 ctx  80000: T  256 ours   353.6 us  sglang   674.9 us  speedup  1.91  check ok
+bs  33 sliding q_len 8 ctx  80000: T  264 ours   392.9 us  sglang   740.5 us  speedup  1.88  check ok
+bs  32 full    q_len 8 ctx  80000: T  256 ours   600.6 us  sglang  1085.6 us  speedup  1.81  check ok
+EXIT 0

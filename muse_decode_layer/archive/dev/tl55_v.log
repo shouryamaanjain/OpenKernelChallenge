@@ -1,0 +1,35 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.1 | ('mk', 16, 4, 3, 4) 17.1 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.3 | ('mk', 32, 4, 3, 4) 18.6 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.4 us, chosen 1 32.1 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.3 us, chosen 1 28.0 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.3 us, chosen 2 35.4 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 3, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.5 us, chosen 1 29.5 us cfg [66, 20, 1, 0, 0, 0, 35, 0, 2, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.9 us, chosen 1 20.2 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.5 us, chosen 0 22.2 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.6 us, chosen 1 12.1 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 14.0 us, chosen 33 12.9 us cfg [66, 20, 1, 0, 0, 6, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+TLR d32 full 8e/55r
+USDT:2026-11-04 19:18:19 69814:69814 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 19:18:19 69814:69814 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TL d32 full    span  396.9 | wq::kern 0.0/14.5 (+14.5) | attn_kernel 3.5/246.2 (+231.7) | wgemm_kernel 18.8/252.3 (+6.1) | bnd4_kernel 248.0/255.1 (+2.8) | wgemmc_kerne 253.0/278.7 (+23.6) | moeprep_kern 257.9/281.1 (+2.4) | okc::moe_fus 279.4/371.5 (+90.5) | okc::lfin_ke 360.8/374.7 (+3.1) | wq::kern 366.2/390.5 (+15.8) | bnd4_kernel 375.9/393.2 (+2.8) | Memset  396.2/396.9 (+3.7)
+TLR v16 sliding 16e/185r
+USDT:2026-11-04 19:18:19 69814:69814 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 19:18:19 69814:69814 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TL v16 sliding span  281.4 | dg::kern 0.0/18.1 (+18.1) | attn8g3_kern 4.1/28.4 (+10.3) | og::kern 18.4/34.8 (+6.3) | bnd7_kernel 35.0/40.2 (+5.4) | nvjet_sm90_t 40.6/73.3 (+33.2) | moeprep_kern 73.3/76.8 (+3.5) | okc::moe_fus 75.4/245.3 (+168.5) | okc::lfin_ke 228.9/249.4 (+4.1) | wqx::kern 246.2/270.6 (+21.2) | bnd7_kernel 269.2/277.7 (+7.0) | Memset  280.5/281.4 (+3.7)
+TLR v16 full 18e/185r
+USDT:2026-11-04 19:18:19 69814:69814 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 19:18:19 69814:69814 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TL v16 full    span  417.0 | dg::kern 0.0/18.8 (+18.8) | attn8q_kerne 4.3/150.0 (+131.2) | og::kern 19.4/155.5 (+5.4) | bnd7_kernel 155.5/160.6 (+5.2) | nvjet_sm90_t 161.2/194.2 (+33.5) | moeprep_kern 194.2/197.7 (+3.5) | okc::moe_fus 196.4/381.9 (+184.3) | okc::lfin_ke 368.8/385.7 (+3.7) | wqx::kern 380.6/406.3 (+20.7) | bnd7_kernel 404.9/413.3 (+6.9) | Memset  416.3/417.0 (+3.7)
+TLR v32 sliding 21e/387r
+USDT:2026-11-04 19:18:19 69814:69814 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-11-04 19:18:19 69814:69814 SyncActivityProfilerHandler.cpp:46] profiler_stop
+TL v32 sliding span  380.3 | nvjet_sm90_t 0.0/18.9 (+18.9) | attn8g_kerne 19.4/33.1 (+14.1) | og::kern 20.8/43.1 (+10.1) | bnd7_kernel 42.6/50.3 (+7.1) | nvjet_sm90_t 50.7/86.9 (+36.6) | moeprep_kern 86.9/91.4 (+4.4) | okc::moe_fus 89.9/327.4 (+236.1) | okc::lfin_ke 296.3/334.0 (+6.6) | nvjet_sm90_t 334.3/365.1 (+31.0) | bnd7_kernel 365.1/376.6 (+11.5) | Memset  379.5/380.3 (+3.8)
+TL done (1 s)
+EXIT 0

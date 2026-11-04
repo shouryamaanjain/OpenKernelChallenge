@@ -1,0 +1,36 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 14.4 | ('mk', 16, 4, 3, 4) 14.9 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 15.8 | ('mk', 32, 4, 3, 4) 16.3 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 28.7 us, chosen 0 26.1 us cfg [66, 134, 1, 0, 0, 6, 35, 0, 7, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 22.9 us, chosen 1 22.0 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 33.2 us, chosen 2 31.5 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 3, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 28.2 us, chosen 33 27.9 us cfg [66, 20, 1, 0, 0, 7, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 20.9 us, chosen 256 19.4 us cfg [66, 92, 1, 0, 0, 2, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 23.3 us, chosen 0 21.6 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 2, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 11.2 us, chosen 1 10.8 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.2 us, chosen 1 12.7 us cfg [66, 17, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 145.8 s
+AB probe starts 146 s into prepare
+AB routes verify 16 sliding: A 17e/195r  B 17e/195r d0  T 17e/195r d0  A2 17e/195r d0  T2 17e/195r d0
+AB verify 16 sliding: A   231.1  B   231.3 (1.0008)  T   230.2 (0.9960)  A2   231.1 (1.0003)  T2   230.6 (0.9982)
+AB routes verify 16 full   : A 20e/202r  B 20e/202r d0  T 20e/202r d0  A2 20e/202r d0  T2 20e/202r d0
+AB verify 16 full   : A   332.5  B   332.3 (0.9999)  T   332.1 (0.9999)  A2   332.2 (0.9990)  T2   331.9 (0.9983)
+AB routes verify 32 sliding: A 24e/413r  B 24e/413r d0  T 24e/413r d0  A2 24e/413r d0  T2 24e/413r d0
+AB verify 32 sliding: A   343.4  B   343.1 (0.9999)  T   341.4 (0.9961)  A2   343.6 (1.0006)  T2   342.4 (0.9964)
+AB routes verify 32 full   : A 22e/382r  B 22e/382r d0  T 22e/382r d0  A2 22e/382r d0  T2 22e/382r d0
+AB verify 32 full   : A   497.7  B   498.0 (1.0000)  T   495.7 (0.9962)  A2   496.9 (1.0001)  T2   495.5 (0.9966)
+AB routes decode 32 sliding: A 9e/52r  B 9e/52r d0  T 9e/52r d0  A2 9e/52r d0  T2 9e/52r d0
+AB decode 32 sliding: A   144.6  B   144.5 (0.9989)  T   144.6 (1.0003)  A2   144.7 (1.0003)  T2   144.7 (1.0000)
+AB routes decode 32 full   : A 10e/57r  B 10e/57r d0  T 10e/57r d0  A2 10e/57r d0  T2 10e/57r d0
+AB decode 32 full   : A   303.5  B   303.8 (1.0013)  T   303.4 (0.9997)  A2   304.0 (1.0016)  T2   303.8 (1.0003)
+AB speedup B over A: verify 16 0.9995, verify 32 1.0001, decode 32 1.0001 | geomean 0.9999
+AB speedup T over A: verify 16 1.0027, verify 32 1.0039, decode 32 0.9999 | geomean 1.0022
+AB speedup A2 over A: verify 16 1.0001, verify 32 0.9996, decode 32 0.9991 | geomean 0.9996
+AB speedup T2 over A: verify 16 1.0017, verify 32 1.0036, decode 32 0.9999 | geomean 1.0017
+AB done (3 s)

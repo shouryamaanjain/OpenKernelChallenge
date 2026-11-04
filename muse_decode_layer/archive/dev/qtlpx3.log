@@ -1,0 +1,53 @@
+Traceback (most recent call last):
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2906, in _run_ninja_build
+    subprocess.run(
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['ninja', '-v']' returned non-zero exit status 255.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/work/muse_decode_layer/dev/run_judge.py", line 18, in <module>
+    H.main()
+  File "/work/harness/run.py", line 155, in main
+    sub = Impl(sub_path, "submission", weights)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/harness/run.py", line 39, in __init__
+    self.state = self.mod.prepare(weights) if self.has_prepare else None
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/muse_decode_layer/sub_tlpx.py", line 16841, in prepare
+    _build_join(ths, errs)
+  File "/work/muse_decode_layer/sub_tlpx.py", line 13065, in _build_join
+    raise errs[0]
+  File "/work/muse_decode_layer/sub_tlpx.py", line 13051, in run
+    f()
+  File "/work/muse_decode_layer/sub_tlpx.py", line 2579, in _px_mod
+    _px = load_inline("muse_layer_pxpdl_px", cpp_sources=PX_CPP, cuda_sources=PX_SRC, functions=["dg_run", "og_run"],
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2295, in load_inline
+    return _jit_compile(
+           ^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2398, in _jit_compile
+    _write_ninja_file_and_build_library(
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2555, in _write_ninja_file_and_build_library
+    _run_ninja_build(
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2923, in _run_ninja_build
+    raise RuntimeError(message) from e
+RuntimeError: Error building extension 'muse_layer_pxpdl_px': [1/2] ccache /usr/local/cuda/bin/nvcc -MD -MF cuda.cuda.o.d -DTORCH_EXTENSION_NAME=muse_layer_pxpdl_px -DTORCH_API_INCLUDE_EXTENSION_H -isystem /opt/sglang/lib/python3.12/site-packages/torch/include -isystem /opt/sglang/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -isystem /usr/local/cuda/include -isystem /usr/include/python3.12 -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options '-fPIC' -O3 -gencode=arch=compute_90a,code=sm_90a -std=c++20 -c /root/.cache/torch_extensions/py312_cu130/muse_layer_pxpdl_px/cuda.cu -o cuda.cuda.o 
+FAILED: [code=255] cuda.cuda.o 
+ccache /usr/local/cuda/bin/nvcc -MD -MF cuda.cuda.o.d -DTORCH_EXTENSION_NAME=muse_layer_pxpdl_px -DTORCH_API_INCLUDE_EXTENSION_H -isystem /opt/sglang/lib/python3.12/site-packages/torch/include -isystem /opt/sglang/lib/python3.12/site-packages/torch/include/torch/csrc/api/include -isystem /usr/local/cuda/include -isystem /usr/include/python3.12 -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr --compiler-options '-fPIC' -O3 -gencode=arch=compute_90a,code=sm_90a -std=c++20 -c /root/.cache/torch_extensions/py312_cu130/muse_layer_pxpdl_px/cuda.cu -o cuda.cuda.o 
+/root/.cache/torch_extensions/py312_cu130/muse_layer_pxpdl_px/cuda.cu(82): warning #177-D: variable "NTH" was declared but never referenced
+  constexpr int NCW = MT / 64, NTH = (NCW + 1) * 128;
+                               ^
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+/root/.cache/torch_extensions/py312_cu130/muse_layer_pxpdl_px/cuda.cu(340): warning #821-D: extern inline function "og::wgmma_ss<N>(float *, uint64_t, uint64_t, int) [with N=256]" was referenced but not defined
+                      void wgmma_ss(float* d, uint64_t da, uint64_t db, int acc);
+                           ^
+
+ptxas fatal   : Unresolved extern function '_ZN2og8wgmma_ssILi256EEEvPfmmi'
+ninja: build stopped: subcommand failed.
+
+EXIT 1
