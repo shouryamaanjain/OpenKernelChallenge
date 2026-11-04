@@ -1,0 +1,47 @@
+========= COMPUTE-SANITIZER
+[12:02:52 +0s] modules loaded
+[12:02:52 +0s] lock acquired (waited 0s)
+[12:02:53 +1s] weights generated
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 262.5 | ('mk', 16, 4, 3, 4) 265.1 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 285.0 | ('mk', 32, 4, 3, 4) 288.9 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 1820.4 us, chosen 3 1783.2 us cfg [66, 18, 1, 0, 0, 0, 35, 0, 6, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 1551.0 us, chosen 3 1526.3 us cfg [66, 17, 1, 0, 0, 5, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 3046.2 us, chosen 32 1881.2 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 1559.6 us, chosen 1 1532.6 us cfg [66, 20, 1, 0, 0, 0, 35, 0, 3, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 2 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 976.8 us, chosen cuBLAS 976.8 us (5 cands, 0 split-K, best split-K -1.0 us; t 2 s)
+lt qkv T=256: cuBLAS 1813.7 us, chosen cuBLAS 1813.7 us (4 cands, 0 split-K, best split-K -1.0 us; t 2 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 421.1 us, chosen 0 386.2 us cfg [66, 28, 1, 0, 0, 0, 35, 0, 4, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 2 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 431.8 us, chosen 1 407.2 us cfg [66, 21, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 2 s)
+prepare done in 9.0 s
+[12:03:02 +10s] prepared
+[12:03:02 +10s] lock released
+[12:03:02 +10s] lock acquired (waited 0s)
+[12:03:02 +10s] bench4 {'batch': 32, 'ctx': 80000, 'layer': 'sliding', 'load': 'decode 32'}: ran in 0s (local_start 32)
+[12:03:02 +10s] lock released
+[12:03:02 +10s] lock acquired (waited 0s)
+[12:03:02 +10s] test7 {'batch': 2, 'ctx': 300000, 'layer': 'sliding', 'q_len': 8}: ran in 0s (local_start 32)
+[12:03:02 +10s] lock released
+[12:03:02 +10s] lock acquired (waited 0s)
+[12:03:02 +10s] test9 {'batch': 4, 'ctx': 7000, 'layer': 'sliding', 'q_len': 8}: ran in 0s (local_start 32)
+[12:03:02 +10s] lock released
+[12:03:02 +10s] lock acquired (waited 0s)
+[12:03:04 +12s] bench1 {'batch': 1, 'ctx': 80000, 'layer': 'full', 'load': 'decode 1'}: ran in 0s (local_start 128)
+[12:03:04 +12s] lock released
+[12:03:04 +12s] lock acquired (waited 0s)
+[12:03:04 +12s] bench3 {'batch': 16, 'ctx': 80000, 'layer': 'full', 'load': 'decode 16'}: ran in 0s (local_start 32)
+[12:03:04 +12s] lock released
+[12:03:04 +12s] lock acquired (waited 0s)
+[12:03:04 +12s] bench5 {'batch': 32, 'ctx': 80000, 'layer': 'full', 'load': 'decode 32'}: ran in 0s (local_start 32)
+[12:03:04 +12s] lock released
+[12:03:04 +12s] lock acquired (waited 0s)
+[12:03:04 +12s] bench7 {'batch': 1, 'ctx': 80000, 'layer': 'full', 'q_len': 8, 'load': 'verify 1'}: ran in 0s (local_start 128)
+[12:03:04 +12s] lock released
+[12:03:04 +12s] SANLOCK RUN DONE
+========= ERROR SUMMARY: 0 errors

@@ -1,0 +1,47 @@
+okc run bd8a492bea6e46d8 on muse_moe_w4a16
+submission  /home/ubuntu/okc-work/muse_moe_w4a16/sub_alab2.py
+status      ok
+passed      true
+speedup     2.470468422472102
+speedup_ci  [2.4334113961350203 2.5075254488091834]
+score_us    5443.70447226466
+tests       5/5 passed
+
+scored shapes (µs; speed of light is the reference's bound)
+case                                                         sglang      yours  speedup        sol  
+bs=1 load=decode 1 sharding=ep8                               79.74      23.28   3.425x      11.42  
+bs=16 load=decode 16 sharding=ep8                            188.26      90.04   2.091x      52.52  
+bs=32 load=decode 32 sharding=ep8                            205.68     119.68   1.719x      70.76  
+bs=8 load=verify 1 sharding=ep8                              142.77      61.63   2.317x      37.32  
+bs=128 load=verify 16 sharding=ep8                           474.56     177.59   2.672x     101.34  
+bs=256 load=verify 32 sharding=ep8                           616.74     206.68   2.984x     108.94  
+
+profile 0: bs=1 load=decode 1 sharding=ep8
+kernel                                                           GPU time  share  calls
+d1k::d1k_kernel(d1k::Params)                                      19.9 µs 100.0%      1
+total                                                             19.9 µs
+
+profile 1: bs=16 load=decode 16 sharding=ep8
+kernel                                                           GPU time  share  calls
+(anonymous namespace)::moe_kernel((anonymous namespace)::...      72.0 µs 100.0%      1
+total                                                             72.0 µs
+
+profile 2: bs=32 load=decode 32 sharding=ep8
+kernel                                                           GPU time  share  calls
+void okc::moe_fused<false>(okc::Params)                          114.4 µs 100.0%      1
+total                                                            114.4 µs
+
+profile 3: bs=8 load=verify 1 sharding=ep8
+kernel                                                           GPU time  share  calls
+(anonymous namespace)::moe_kernel((anonymous namespace)::...      52.7 µs 100.0%      1
+total                                                             52.7 µs
+
+profile 4: bs=128 load=verify 16 sharding=ep8
+kernel                                                           GPU time  share  calls
+void okc::moe_fused<true>(okc::Params)                           176.3 µs 100.0%      1
+total                                                            176.3 µs
+
+profile 5: bs=256 load=verify 32 sharding=ep8
+kernel                                                           GPU time  share  calls
+void okc::moe_fused<true>(okc::Params)                           206.4 µs 100.0%      1
+total                                                            206.4 µs
