@@ -1,0 +1,88 @@
+==WARNING== Note: Running with unmodified GPU clocks. If not controlled otherwise, profiling results may be inconsistent.
+==PROF== Connected to process 42961 (/usr/bin/python3.12)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 170.8 | ('mk', 16, 4, 3, 4) 162.5 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 161.1 | ('mk', 32, 4, 3, 4) 159.3 -> ('mk', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 193.6 us, chosen 1 191.6 us cfg [66, 15, 1, 0, 0, 5, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 160.2 us, chosen 33 159.3 us cfg [66, 18, 1, 0, 0, 3, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 159.8 us, chosen 1 153.9 us cfg [66, 20, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 160.3 us, chosen 33 157.4 us cfg [66, 20, 1, 0, 0, 7, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 228.9 us, chosen 256 157.8 us cfg [66, 92, 1, 0, 0, 2, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt qkv T=256: cuBLAS 168.0 us, chosen 2 159.1 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 155.5 us, chosen 1 155.1 us cfg [66, 17, 1, 0, 0, 0, 35, 0, 3, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 167.5 us, chosen 1 156.5 us cfg [66, 17, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+prepare done in 74.3 s
+==PROF== Profiling "void <unnamed>::attn_kernel<(int)1, (int)3, (bool)0, (bool)0, (bool)1, (bool)0, (bool)0, (int)2, (int)0, (bool)0, (int)0>(<unnamed>::Params, int)": 0%....50%....100% - 1 pass
+==PROF== Profiling "void <unnamed>::attn_kernel<(int)1, (int)3, (bool)0, (bool)0, (bool)1, (bool)0, (bool)0, (int)2, (int)0, (bool)0, (int)0>(<unnamed>::Params, int)": 0%....50%....100% - 1 pass
+submission prepare: 74.3s
+(waited 126s for the GPU lock)
+graph fixed cost 178.91 us (subtracted)
+ decode 16 | batch=16 ctx=80000 layer=full page=1 spread=agentic dist=soft          | sglang    2679.7 us | sub     534.8 us |  5.011x
+load    decode 16: sglang    42875.1 us  sub     8556.3 us  speedup  5.011x
+GEOMEAN SPEEDUP 5.0110x over 1 loads
+==PROF== Disconnected from process 42961
+[42961] python3.12@127.0.0.1
+  void <unnamed>::attn_kernel<1, 3, 0, 0, 1, 0, 0, 2, 0, 0, 0>(<unnamed>::Params, int) (2, 128, 1)x(256, 1, 1), Context 1, Stream 7, Device 0, CC 9.0
+    Warning: Data collection happened without fixed GPU frequencies. Profiling results may be inconsistent.
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                   256
+    Cluster Scheduling Policy                           PolicySpread
+    Cluster Size                                                   2
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                    256
+    Registers Per Thread             register/thread              96
+    Shared Memory Configuration Size           Kbyte          200.70
+    Driver Shared Memory Per Block       Kbyte/block            1.02
+    Dynamic Shared Memory Per Block      Kbyte/block           90.58
+    Static Shared Memory Per Block        byte/block               0
+    # SMs                                         SM             132
+    Stack Size                                                 1,024
+    Threads                                   thread          65,536
+    # TPCs                                                        66
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                                0.97
+    -------------------------------- --------------- ---------------
+
+    OPT   If you execute __syncthreads() to synchronize the threads of a block, it is recommended to have at least two  
+          blocks per multiprocessor (compared to the currently executed 1.9 blocks) This way, blocks that aren't        
+          waiting for __syncthreads() can keep the hardware busy.                                                       
+
+  void <unnamed>::attn_kernel<1, 3, 0, 0, 1, 0, 0, 2, 0, 0, 0>(<unnamed>::Params, int) (2, 128, 1)x(256, 1, 1), Context 1, Stream 38, Device 0, CC 9.0
+    Warning: Data collection happened without fixed GPU frequencies. Profiling results may be inconsistent.
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                   256
+    Cluster Scheduling Policy                           PolicySpread
+    Cluster Size                                                   2
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                    256
+    Registers Per Thread             register/thread              96
+    Shared Memory Configuration Size           Kbyte          200.70
+    Driver Shared Memory Per Block       Kbyte/block            1.02
+    Dynamic Shared Memory Per Block      Kbyte/block           90.58
+    Static Shared Memory Per Block        byte/block               0
+    # SMs                                         SM             132
+    Stack Size                                                 1,024
+    Threads                                   thread          65,536
+    # TPCs                                                        66
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                                0.97
+    -------------------------------- --------------- ---------------
+
+    OPT   If you execute __syncthreads() to synchronize the threads of a block, it is recommended to have at least two  
+          blocks per multiprocessor (compared to the currently executed 1.9 blocks) This way, blocks that aren't        
+          waiting for __syncthreads() can keep the hardware busy.                                                       
+

@@ -1,0 +1,69 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.3 | ('mk', 16, 4, 3, 4) 17.4 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.7 | ('mk', 32, 4, 3, 4) 18.9 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.7 us, chosen 3 32.7 us cfg [66, 105, 1, 0, 0, 0, 35, 0, 4, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.6 us, chosen 1 28.3 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.5 us, chosen 2 35.4 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 3, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.3 us, chosen 33 29.6 us cfg [66, 20, 1, 0, 0, 7, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.7 us, chosen 3 20.2 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.5 us, chosen 2 22.3 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.8 us, chosen 1 12.3 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.7 us, chosen 33 13.0 us cfg [66, 20, 1, 0, 0, 6, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 118.2 s
+(waited 64s for the GPU lock)
+== decode 1 sliding (T 1)
+  qkv rd/wq     144 CTAs | entry    0.00    0.03    0.16 | exit   10.30   10.59   11.23
+  attn_kernel    16 CTAs | entry    2.46    2.46    2.50 | exit   17.18   17.28   17.31
+  wgemm         116 CTAs | entry   11.23   11.36   11.74 | exit   21.12   21.34   21.73
+  attn WAIT-RETURNED   16 CTAs | entry   11.97   11.97   11.97 | exit   11.97   11.97   11.97
+  bnd4            4 CTAs | entry   18.82   18.82   18.82 | exit   24.03   24.03   24.03
+  wgemmc        132 CTAs | entry   19.68   22.21   24.67 | exit   39.90   43.07   44.10
+  moe8          132 CTAs | entry   42.05   43.74   44.77 | exit   62.14   66.75   70.40
+  wgemm         132 CTAs | entry   64.00   67.33   70.91 | exit   72.16   73.73   74.94
+  bnd4            4 CTAs | entry   74.11   74.11   74.11 | exit   78.02   78.11   78.11
+== decode 1 sliding (T 1)
+  qkv rd/wq     144 CTAs | entry    0.00    0.03    0.16 | exit   10.24   10.56   11.26
+  attn_kernel    16 CTAs | entry    2.30    2.30    2.30 | exit   17.09   17.22   17.25
+  wgemm         116 CTAs | entry   11.20   11.30   11.78 | exit   21.06   21.25   21.60
+  attn WAIT-RETURNED   16 CTAs | entry   12.00   12.00   12.00 | exit   12.00   12.00   12.00
+  bnd4            4 CTAs | entry   18.72   18.72   18.72 | exit   23.94   23.94   23.94
+  wgemmc        132 CTAs | entry   19.68   22.11   24.58 | exit   39.71   43.01   44.06
+  moe8          132 CTAs | entry   42.05   43.71   44.70 | exit   62.50   67.17   70.02
+  wgemm         132 CTAs | entry   64.19   67.71   70.66 | exit   71.65   73.60   74.08
+  bnd4            4 CTAs | entry   73.92   73.92   73.92 | exit   76.90   76.99   76.99
+== decode 1 sliding (T 1)
+  qkv rd/wq     144 CTAs | entry    0.00    0.03    0.13 | exit   10.24   10.53   11.10
+  attn_kernel    16 CTAs | entry    2.34    2.34    2.34 | exit   17.25   17.31   17.41
+  wgemm         116 CTAs | entry   11.26   11.36   11.62 | exit   21.15   21.41   21.73
+  attn WAIT-RETURNED   16 CTAs | entry   11.84   11.84   11.84 | exit   11.84   11.84   11.84
+  bnd4            4 CTAs | entry   18.91   18.91   18.91 | exit   24.03   24.03   24.03
+  wgemmc        132 CTAs | entry   19.78   22.18   24.70 | exit   39.58   43.01   43.97
+  moe8          132 CTAs | entry   42.05   43.74   44.70 | exit   62.37   67.04   70.08
+  wgemm         132 CTAs | entry   64.61   67.68   70.66 | exit   71.84   73.79   74.56
+  bnd4            4 CTAs | entry   73.09   73.09   73.12 | exit   77.47   77.57   77.57
+== decode 1 sliding (T 1)
+  qkv rd/wq     144 CTAs | entry    0.00    0.03    0.16 | exit   10.27   10.56   11.23
+  attn_kernel    16 CTAs | entry    2.27    2.27    2.30 | exit   18.69   18.72   18.72
+  wgemm         116 CTAs | entry   11.30   11.39   11.81 | exit   22.50   22.72   23.07
+  attn WAIT-RETURNED   16 CTAs | entry   12.03   12.03   12.06 | exit   12.03   12.03   12.06
+  bnd4            4 CTAs | entry   20.19   20.19   20.19 | exit   25.47   25.47   25.50
+  wgemmc        132 CTAs | entry   21.31   23.58   26.14 | exit   40.96   44.42   45.66
+  moe8          132 CTAs | entry   43.49   45.15   46.34 | exit   63.39   68.58   71.42
+  wgemm         132 CTAs | entry   66.08   69.15   72.03 | exit   73.06   74.98   75.55
+  bnd4            4 CTAs | entry   75.39   75.42   75.42 | exit   78.40   78.50   78.50
+== decode 1 sliding (T 1)
+  qkv rd/wq     144 CTAs | entry    0.00    0.03    0.16 | exit   10.21   10.59   11.14
+  attn_kernel    16 CTAs | entry    2.30    2.30    2.30 | exit   16.90   16.96   16.99
+  wgemm         116 CTAs | entry   11.20   11.33   11.68 | exit   20.83   21.06   21.44
+  attn WAIT-RETURNED   16 CTAs | entry   11.90   11.90   11.90 | exit   11.90   11.90   11.90
+  bnd4            4 CTAs | entry   18.53   18.53   18.53 | exit   23.78   23.78   23.78
+  wgemmc        132 CTAs | entry   19.36   21.95   24.42 | exit   39.42   43.04   44.61
+  moe8          132 CTAs | entry   42.14   43.78   45.31 | exit   62.43   67.68   70.62
+  wgemm         132 CTAs | entry   64.80   68.19   71.26 | exit   72.42   74.27   75.23
+  bnd4            4 CTAs | entry   73.66   73.66   73.66 | exit   78.18   78.27   78.27

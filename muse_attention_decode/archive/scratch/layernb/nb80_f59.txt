@@ -1,0 +1,56 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.1 | ('mk', 16, 4, 3, 4) 17.4 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.6 | ('mk', 32, 4, 3, 4) 18.2 -> ('mk', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.7 us, chosen 1 32.8 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 30.2 us, chosen 1 28.6 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.3 us, chosen 0 36.0 us cfg [66, 125, 1, 0, 0, 4, 35, 0, 5, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.3 us, chosen 3 29.3 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 24.0 us, chosen 3 20.4 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.9 us, chosen 0 23.2 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 13.0 us, chosen 1 12.5 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.8 us, chosen 33 13.0 us cfg [66, 20, 1, 0, 0, 6, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 1.7 s
+fixed graph cost 5.30 us
+bs   1 sliding q_len 1 ctx  80000: T    1 ours    73.0 us  sglang   200.2 us  speedup  2.74  check ok
+bs   2 sliding q_len 1 ctx  80000: T    2 ours    84.0 us  sglang   255.7 us  speedup  3.04  check ok
+bs   3 sliding q_len 1 ctx  80000: T    3 ours    83.5 us  sglang   279.4 us  speedup  3.34  check ok
+bs   4 sliding q_len 1 ctx  80000: T    4 ours   102.0 us  sglang   280.6 us  speedup  2.75  check ok
+bs   5 sliding q_len 1 ctx  80000: T    5 ours   102.3 us  sglang   283.9 us  speedup  2.77  check ok
+bs   8 sliding q_len 1 ctx  80000: T    8 ours   131.7 us  sglang   311.3 us  speedup  2.36  check ok
+bs  15 sliding q_len 1 ctx  80000: T   15 ours   139.2 us  sglang   313.0 us  speedup  2.25  check ok
+bs  16 sliding q_len 1 ctx  80000: T   16 ours   142.1 us  sglang   301.7 us  speedup  2.12  check ok
+bs  17 sliding q_len 1 ctx  80000: T   17 ours   160.1 us  sglang   298.7 us  speedup  1.87  check ok
+bs  31 sliding q_len 1 ctx  80000: T   31 ours   170.4 us  sglang   331.0 us  speedup  1.94  check ok
+bs  32 sliding q_len 1 ctx  80000: T   32 ours   181.7 us  sglang   296.2 us  speedup  1.63  check ok
+bs  33 sliding q_len 1 ctx  80000: T   33 ours   203.5 us  sglang   299.4 us  speedup  1.47  check ok
+bs   1 sliding q_len 8 ctx  80000: T    8 ours   147.6 us  sglang   328.2 us  speedup  2.22  check ok
+bs   2 sliding q_len 8 ctx  80000: T   16 ours   157.6 us  sglang   309.0 us  speedup  1.96  check ok
+bs   3 sliding q_len 8 ctx  80000: T   24 ours   167.8 us  sglang   319.3 us  speedup  1.90  check ok
+bs   4 sliding q_len 8 ctx  80000: T   32 ours   210.7 us  sglang   309.2 us  speedup  1.47  check ok
+bs   5 sliding q_len 8 ctx  80000: T   40 ours   244.6 us  sglang   337.2 us  speedup  1.38  check ok
+bs   8 sliding q_len 8 ctx  80000: T   64 ours   269.7 us  sglang   415.5 us  speedup  1.54  check ok
+bs   1 full    q_len 1 ctx  80000: T    1 ours    91.2 us  sglang   211.6 us  speedup  2.32  check ok
+bs   2 full    q_len 1 ctx  80000: T    2 ours   118.7 us  sglang   299.4 us  speedup  2.52  check ok
+bs   3 full    q_len 1 ctx  80000: T    3 ours   107.6 us  sglang   291.3 us  speedup  2.71  check ok
+bs   4 full    q_len 1 ctx  80000: T    4 ours   133.1 us  sglang   325.7 us  speedup  2.45  check ok
+bs   5 full    q_len 1 ctx  80000: T    5 ours   140.5 us  sglang   340.9 us  speedup  2.43  check ok
+bs   8 full    q_len 1 ctx  80000: T    8 ours   186.0 us  sglang   402.1 us  speedup  2.16  check ok
+bs  15 full    q_len 1 ctx  80000: T   15 ours   233.6 us  sglang   580.7 us  speedup  2.49  check ok
+bs  16 full    q_len 1 ctx  80000: T   16 ours   269.5 us  sglang   501.4 us  speedup  1.86  check ok
+bs  17 full    q_len 1 ctx  80000: T   17 ours   290.6 us  sglang   656.8 us  speedup  2.26  check ok
+bs  31 full    q_len 1 ctx  80000: T   31 ours   404.5 us  sglang   836.2 us  speedup  2.07  check ok
+bs  32 full    q_len 1 ctx  80000: T   32 ours   394.6 us  sglang   666.1 us  speedup  1.69  check ok
+bs  33 full    q_len 1 ctx  80000: T   33 ours   426.7 us  sglang   674.5 us  speedup  1.58  check ok
+bs   1 full    q_len 8 ctx  80000: T    8 ours   140.5 us  sglang   324.0 us  speedup  2.31  check ok
+bs   2 full    q_len 8 ctx  80000: T   16 ours   185.5 us  sglang   345.3 us  speedup  1.86  check ok
+bs   3 full    q_len 8 ctx  80000: T   24 ours   232.7 us  sglang   397.8 us  speedup  1.71  check ok
+bs   4 full    q_len 8 ctx  80000: T   32 ours   273.5 us  sglang   380.9 us  speedup  1.39  check ok
+bs   5 full    q_len 8 ctx  80000: T   40 ours   285.6 us  sglang   375.7 us  speedup  1.32  check ok
+bs   8 full    q_len 8 ctx  80000: T   64 ours   348.6 us  sglang   496.0 us  speedup  1.42  check ok
+DONE80

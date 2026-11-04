@@ -1,0 +1,139 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.5 | ('mk', 16, 4, 3, 4) 17.4 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.7 | ('mk', 32, 4, 3, 4) 18.9 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.3 us, chosen 0 32.1 us cfg [66, 134, 1, 0, 0, 6, 35, 0, 7, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.2 us, chosen 33 28.4 us cfg [66, 18, 1, 0, 0, 3, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 37.0 us, chosen 32 36.1 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.9 us, chosen 1 29.5 us cfg [66, 20, 1, 0, 0, 0, 35, 0, 2, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.9 us, chosen 1 20.2 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 25.0 us, chosen 0 22.6 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.4 us, chosen cuBLAS 12.4 us (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.8 us, chosen 33 13.2 us cfg [66, 20, 1, 0, 0, 6, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 1.8 s
+(waited 10s for the GPU lock)
+== decode 16 sliding (T 16)
+  qkv rd/wq     576 CTAs | entry    0.00    0.13    0.22 | exit   11.71   12.13   13.18
+  attn_kernel   128 CTAs | entry    2.24    2.37    2.53 | exit   19.42   19.68   20.26
+  wgemm         132 CTAs | entry    8.58   20.16   20.80 | exit   25.98   27.04   28.26
+  bnd4           64 CTAs | entry   23.78   24.19   24.90 | exit   30.53   30.72   31.07
+  wgemmc        132 CTAs | entry   26.91   27.78   28.90 | exit   48.64   52.22   53.02
+  moeprep        18 CTAs | entry   33.63   33.82   33.86 | exit   55.17   55.81   55.81
+  moe(sib)      132 CTAs | entry   54.59   54.66   56.45 | exit  122.91  124.64  129.31
+  qkv rd/wq     128 CTAs | entry  123.87  125.15  128.45 | exit  143.39  145.06  145.54
+  bnd4           64 CTAs | entry  130.56  130.69  130.72 | exit  147.39  147.39  147.71
+  attention phases over 128 CTAs (K 1, C 8, ntiles 4): us after the layer's first entry (min / p50 / max)
+    1 pre-wait gathers issued     5.41    5.79    7.10  (128 CTAs)
+    2 PDL wait returned          13.82   13.82   13.86  (128 CTAs)
+    9 rows staged (before csync)   14.53   14.72   14.91  (128 CTAs)
+    10 csync 1 done               14.59   14.78   14.98  (128 CTAs)
+    14 mbar_init+fence done (t NTHR-32)   14.62   14.85   15.01  (128 CTAs)
+    11 cluster_arrive done        14.82   14.94   15.14  (128 CTAs)
+    12 row loop done              15.14   15.26   15.46  (128 CTAs)
+    13 gates done                 15.39   15.52   15.71  (128 CTAs)
+    3 csync 2 + patch_new done   15.49   15.65   16.06  (128 CTAs)
+    4 first tile landed          15.78   15.94   16.35  (128 CTAs)
+    5 loop+CTA merge done        17.95   18.53   19.23  (128 CTAs)
+    6 cluster_wait done          18.02   18.62   19.33  (128 CTAs)
+    7 rx landed                  18.88   19.14   19.74  (128 CTAs)
+== decode 16 sliding (T 16)
+  qkv rd/wq     576 CTAs | entry    0.00    0.13    0.16 | exit   11.55   12.00   12.51
+  attn_kernel   128 CTAs | entry    2.21    2.30    2.40 | exit   18.82   19.10   19.58
+  wgemm         132 CTAs | entry    7.23   19.58   20.10 | exit   25.25   26.62   27.78
+  bnd4           64 CTAs | entry   23.97   24.06   24.35 | exit   30.02   30.11   30.27
+  wgemmc        132 CTAs | entry   26.46   27.33   28.35 | exit   49.57   51.74   52.93
+  moeprep        18 CTAs | entry   34.37   34.50   34.53 | exit   55.07   55.30   55.36
+  moe(sib)      132 CTAs | entry   54.27   54.43   56.00 | exit  122.02  123.58  126.30
+  qkv rd/wq     128 CTAs | entry  122.98  124.10  125.70 | exit  142.02  143.58  144.48
+  bnd4           64 CTAs | entry  128.35  128.42  128.45 | exit  146.40  146.43  146.50
+  attention phases over 128 CTAs (K 1, C 8, ntiles 4): us after the layer's first entry (min / p50 / max)
+    1 pre-wait gathers issued     4.74    5.18    5.98  (128 CTAs)
+    2 PDL wait returned          13.34   13.34   13.34  (128 CTAs)
+    9 rows staged (before csync)   14.02   14.21   14.40  (128 CTAs)
+    10 csync 1 done               14.11   14.30   14.50  (128 CTAs)
+    14 mbar_init+fence done (t NTHR-32)   14.14   14.34   14.53  (128 CTAs)
+    11 cluster_arrive done        14.24   14.43   14.62  (128 CTAs)
+    12 row loop done              14.53   14.82   14.98  (128 CTAs)
+    13 gates done                 14.78   15.07   15.30  (128 CTAs)
+    3 csync 2 + patch_new done   14.88   15.17   15.62  (128 CTAs)
+    4 first tile landed          15.17   15.49   15.94  (128 CTAs)
+    5 loop+CTA merge done        17.50   17.98   18.56  (128 CTAs)
+    6 cluster_wait done          17.60   18.05   18.66  (128 CTAs)
+    7 rx landed                  18.30   18.59   19.01  (128 CTAs)
+== decode 16 sliding (T 16)
+  qkv rd/wq     576 CTAs | entry    0.00    0.10    0.19 | exit   11.58   11.97   12.51
+  attn_kernel   128 CTAs | entry    2.85    2.94    3.01 | exit   18.91   19.30   19.71
+  wgemm         132 CTAs | entry    8.22   19.78   20.22 | exit   25.31   26.37   27.26
+  bnd4           64 CTAs | entry   24.48   24.54   24.58 | exit   29.44   29.50   29.57
+  wgemmc        132 CTAs | entry   26.56   27.01   27.78 | exit   47.04   49.63   51.71
+  moeprep        18 CTAs | entry   34.66   34.75   34.78 | exit   53.89   54.11   54.21
+  moe(sib)      132 CTAs | entry   53.41   53.54   54.78 | exit  121.92  123.36  128.77
+  qkv rd/wq     128 CTAs | entry  122.85  123.87  126.69 | exit  143.36  144.58  145.60
+  bnd4           64 CTAs | entry  130.37  130.46  130.50 | exit  147.52  147.55  147.62
+  attention phases over 128 CTAs (K 1, C 8, ntiles 4): us after the layer's first entry (min / p50 / max)
+    1 pre-wait gathers issued     5.31    5.60    6.62  (128 CTAs)
+    2 PDL wait returned          13.41   13.41   13.41  (128 CTAs)
+    9 rows staged (before csync)   14.08   14.27   14.56  (128 CTAs)
+    10 csync 1 done               14.18   14.37   14.62  (128 CTAs)
+    14 mbar_init+fence done (t NTHR-32)   14.21   14.40   14.69  (128 CTAs)
+    11 cluster_arrive done        14.37   14.50   14.75  (128 CTAs)
+    12 row loop done              14.69   14.85   15.10  (128 CTAs)
+    13 gates done                 14.94   15.10   15.36  (128 CTAs)
+    3 csync 2 + patch_new done   15.04   15.26   15.68  (128 CTAs)
+    4 first tile landed          15.33   15.55   16.00  (128 CTAs)
+    5 loop+CTA merge done        17.60   18.05   18.62  (128 CTAs)
+    6 cluster_wait done          17.70   18.14   18.75  (128 CTAs)
+    7 rx landed                  18.37   18.75   19.14  (128 CTAs)
+== decode 16 sliding (T 16)
+  qkv rd/wq     576 CTAs | entry    0.00    0.16    0.22 | exit   11.68   12.03   12.51
+  attn_kernel   128 CTAs | entry    2.78    2.88    2.98 | exit   18.85   19.23   19.81
+  wgemm         132 CTAs | entry    8.03   19.71   20.35 | exit   25.31   26.37   27.49
+  bnd4           64 CTAs | entry   24.64   24.67   24.74 | exit   29.73   29.79   29.89
+  wgemmc        132 CTAs | entry   26.40   26.98   28.10 | exit   47.90   50.53   52.13
+  moeprep        18 CTAs | entry   33.60   33.66   33.70 | exit   54.30   54.50   54.56
+  moe(sib)      132 CTAs | entry   53.79   53.92   55.23 | exit  122.50  123.81  126.78
+  qkv rd/wq     128 CTAs | entry  123.46  124.32  126.43 | exit  141.92  143.23  143.94
+  bnd4           64 CTAs | entry  128.99  129.06  129.09 | exit  145.86  145.89  145.95
+  attention phases over 128 CTAs (K 1, C 8, ntiles 4): us after the layer's first entry (min / p50 / max)
+    1 pre-wait gathers issued     5.02    5.57    6.37  (128 CTAs)
+    2 PDL wait returned          13.50   13.50   13.54  (128 CTAs)
+    9 rows staged (before csync)   14.18   14.37   14.66  (128 CTAs)
+    10 csync 1 done               14.27   14.46   14.75  (128 CTAs)
+    14 mbar_init+fence done (t NTHR-32)   14.30   14.50   14.78  (128 CTAs)
+    11 cluster_arrive done        14.40   14.59   14.85  (128 CTAs)
+    12 row loop done              14.69   14.94   15.20  (128 CTAs)
+    13 gates done                 14.94   15.17   15.46  (128 CTAs)
+    3 csync 2 + patch_new done   15.04   15.33   15.81  (128 CTAs)
+    4 first tile landed          15.36   15.65   16.13  (128 CTAs)
+    5 loop+CTA merge done        17.66   18.08   18.75  (128 CTAs)
+    6 cluster_wait done          17.76   18.18   18.85  (128 CTAs)
+    7 rx landed                  18.34   18.72   19.26  (128 CTAs)
+== decode 16 sliding (T 16)
+  qkv rd/wq     576 CTAs | entry    0.00    0.13    0.19 | exit   11.65   12.10   12.61
+  attn_kernel   128 CTAs | entry    3.36    3.42    3.49 | exit   18.94   19.23   19.90
+  wgemm         132 CTAs | entry    8.26   19.81   20.42 | exit   25.38   26.75   27.97
+  bnd4           64 CTAs | entry   24.61   24.74   24.80 | exit   30.21   30.30   30.40
+  wgemmc        132 CTAs | entry   26.94   27.42   28.58 | exit   48.32   50.94   52.45
+  moeprep        18 CTAs | entry   34.05   34.11   34.14 | exit   54.62   54.85   54.91
+  moe(sib)      132 CTAs | entry   54.11   54.27   55.58 | exit  122.62  124.19  128.61
+  qkv rd/wq     128 CTAs | entry  123.62  124.70  127.87 | exit  142.62  144.70  145.50
+  bnd4           64 CTAs | entry  130.27  130.37  130.40 | exit  147.33  147.36  147.39
+  attention phases over 128 CTAs (K 1, C 8, ntiles 4): us after the layer's first entry (min / p50 / max)
+    1 pre-wait gathers issued     5.38    5.82    6.40  (128 CTAs)
+    2 PDL wait returned          13.38   13.41   13.41  (128 CTAs)
+    9 rows staged (before csync)   14.08   14.27   14.72  (128 CTAs)
+    10 csync 1 done               14.18   14.37   14.82  (128 CTAs)
+    14 mbar_init+fence done (t NTHR-32)   14.21   14.40   14.85  (128 CTAs)
+    11 cluster_arrive done        14.37   14.50   14.91  (128 CTAs)
+    12 row loop done              14.69   14.85   15.26  (128 CTAs)
+    13 gates done                 14.98   15.10   15.52  (128 CTAs)
+    3 csync 2 + patch_new done   15.07   15.23   15.87  (128 CTAs)
+    4 first tile landed          15.36   15.55   16.19  (128 CTAs)
+    5 loop+CTA merge done        17.60   18.08   18.82  (128 CTAs)
+    6 cluster_wait done          17.70   18.14   18.91  (128 CTAs)
+    7 rx landed                  18.43   18.72   19.33  (128 CTAs)

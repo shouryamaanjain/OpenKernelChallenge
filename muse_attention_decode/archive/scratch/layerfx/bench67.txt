@@ -1,0 +1,204 @@
+=== MUSE_A_FXS=0 MUSE_LV8_VAR=3
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 16.8 | ('mk', 16, 4, 3, 4) 17.6 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 17.8 | ('mk', 32, 4, 3, 4) 18.4 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.7 us, chosen 3 32.6 us cfg [66, 105, 1, 0, 0, 0, 35, 0, 4, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.3 us, chosen 1 28.1 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.8 us, chosen 0 36.3 us cfg [66, 183, 1, 0, 0, 4, 35, 0, 3, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.8 us, chosen 3 29.2 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.6 us, chosen 1 20.2 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.3 us, chosen 0 22.8 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.9 us, chosen 1 11.9 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.8 us, chosen 1 12.8 us cfg [66, 21, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+prepare done in 2.2 s
+submission prepare: 2.2s
+(waited 16s for the GPU lock)
+graph fixed cost 5.22 us (subtracted)
+  graph-output check: PASS update relative L2 error 5.753e-03 (worst row 5.753e-03) [bound 0.135]; attention input relative L2 error 4.835e-03 (worst row 4.835e-03) [bound 0.102]
+  decode 1 | batch=1 ctx=80000 layer=sliding page=1 dist=soft                       | sglang     198.2 us | sub      73.4 us |  2.701x
+  graph-output check: PASS update relative L2 error 8.660e-03 (worst row 1.767e-02) [bound 0.128]; attention input relative L2 error 5.861e-03 (worst row 8.962e-03) [bound 0.080]
+ decode 16 | batch=16 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | sglang     304.9 us | sub     141.8 us |  2.151x
+  graph-output check: PASS update relative L2 error 7.325e-03 (worst row 1.209e-02) [bound 0.137]; attention input relative L2 error 5.256e-03 (worst row 8.560e-03) [bound 0.090]
+ decode 32 | batch=32 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | sglang     306.1 us | sub     188.7 us |  1.622x
+  graph-output check: PASS update relative L2 error 7.354e-03 (worst row 9.750e-03) [bound 0.142]; attention input relative L2 error 5.290e-03 (worst row 6.952e-03) [bound 0.094]
+  verify 1 | batch=1 ctx=80000 layer=sliding page=1 q_len=8 dist=soft               | sglang     273.0 us | sub     111.7 us |  2.445x
+  graph-output check: PASS update relative L2 error 5.527e-02 (worst row 8.374e-02) [bound 0.130]; attention input relative L2 error 3.624e-02 (worst row 5.272e-02) [bound 0.085]
+ verify 16 | batch=16 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang     479.1 us | sub     275.5 us |  1.739x
+  graph-output check: PASS update relative L2 error 5.818e-02 (worst row 9.660e-02) [bound 0.139]; attention input relative L2 error 3.802e-02 (worst row 5.930e-02) [bound 0.091]
+ verify 32 | batch=32 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang     723.6 us | sub     158.9 us |  4.554x
+load     decode 1: sglang     9116.1 us  sub     3374.8 us  speedup  2.701x
+load    decode 16: sglang    14027.4 us  sub     6522.4 us  speedup  2.151x
+load    decode 32: sglang    14079.7 us  sub     8681.0 us  speedup  1.622x
+load     verify 1: sglang    12556.2 us  sub     5136.1 us  speedup  2.445x
+load    verify 16: sglang    22040.3 us  sub    12672.4 us  speedup  1.739x
+load    verify 32: sglang    33287.8 us  sub     7309.9 us  speedup  4.554x
+GEOMEAN SPEEDUP 2.3815x over 6 loads
+=== MUSE_A_FXS=1 MUSE_LV8_VAR=67
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.3 | ('mk', 16, 4, 3, 4) 17.4 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 17.7 | ('mk', 32, 4, 3, 4) 18.2 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.5 us, chosen 1 32.7 us cfg [66, 17, 1, 0, 0, 7, 35, 0, 4, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.1 us, chosen 1 28.3 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 35.8 us, chosen 32 35.1 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.5 us, chosen 1 29.6 us cfg [66, 20, 1, 0, 0, 0, 35, 0, 2, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.4 us, chosen 1 20.0 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt qkv T=256: cuBLAS 24.7 us, chosen 0 22.2 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.2 us, chosen 129 11.9 us cfg [66, 18, 1, 0, 0, 3, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.1 us, chosen 33 12.4 us cfg [66, 20, 1, 0, 0, 6, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+prepare done in 2.7 s
+submission prepare: 2.7s
+(waited 8s for the GPU lock)
+graph fixed cost 5.33 us (subtracted)
+  graph-output check: PASS update relative L2 error 5.753e-03 (worst row 5.753e-03) [bound 0.135]; attention input relative L2 error 4.835e-03 (worst row 4.835e-03) [bound 0.102]
+  decode 1 | batch=1 ctx=80000 layer=sliding page=1 dist=soft                       | sglang     197.9 us | sub      72.8 us |  2.719x
+  graph-output check: PASS update relative L2 error 8.654e-03 (worst row 1.759e-02) [bound 0.128]; attention input relative L2 error 5.849e-03 (worst row 8.859e-03) [bound 0.080]
+ decode 16 | batch=16 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | sglang     303.0 us | sub     143.0 us |  2.120x
+  graph-output check: PASS update relative L2 error 7.337e-03 (worst row 1.216e-02) [bound 0.137]; attention input relative L2 error 5.264e-03 (worst row 8.694e-03) [bound 0.090]
+ decode 32 | batch=32 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | sglang     306.1 us | sub     187.5 us |  1.633x
+  graph-output check: PASS update relative L2 error 7.359e-03 (worst row 9.750e-03) [bound 0.142]; attention input relative L2 error 5.292e-03 (worst row 6.952e-03) [bound 0.094]
+  verify 1 | batch=1 ctx=80000 layer=sliding page=1 q_len=8 dist=soft               | sglang     286.1 us | sub     112.7 us |  2.538x
+  graph-output check: PASS update relative L2 error 5.527e-02 (worst row 8.374e-02) [bound 0.130]; attention input relative L2 error 3.624e-02 (worst row 5.272e-02) [bound 0.085]
+ verify 16 | batch=16 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang     488.9 us | sub     279.4 us |  1.750x
+  graph-output check: PASS update relative L2 error 5.818e-02 (worst row 9.660e-02) [bound 0.139]; attention input relative L2 error 3.802e-02 (worst row 5.930e-02) [bound 0.091]
+ verify 32 | batch=32 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang     735.8 us | sub     388.1 us |  1.896x
+load     decode 1: sglang     9101.4 us  sub     3346.8 us  speedup  2.719x
+load    decode 16: sglang    13939.8 us  sub     6576.1 us  speedup  2.120x
+load    decode 32: sglang    14079.7 us  sub     8622.9 us  speedup  1.633x
+load     verify 1: sglang    13162.6 us  sub     5185.7 us  speedup  2.538x
+load    verify 16: sglang    22490.0 us  sub    12853.2 us  speedup  1.750x
+load    verify 32: sglang    33847.2 us  sub    17852.8 us  speedup  1.896x
+GEOMEAN SPEEDUP 2.0725x over 6 loads
+=== MUSE_A_FXS=2 MUSE_LV8_VAR=67
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.1 | ('mk', 16, 4, 3, 4) 17.3 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 17.7 | ('mk', 32, 4, 3, 4) 18.1 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.2 us, chosen 1 32.3 us cfg [66, 17, 1, 0, 0, 7, 35, 0, 4, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.5 us, chosen 33 28.0 us cfg [66, 18, 1, 0, 0, 3, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.6 us, chosen 32 35.7 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.4 us, chosen 3 29.3 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 2, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.4 us, chosen 1 19.7 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt qkv T=256: cuBLAS 24.4 us, chosen 0 22.4 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.3 us, chosen 2 11.8 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.6 us, chosen 1 13.0 us cfg [66, 17, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+prepare done in 2.9 s
+submission prepare: 2.9s
+(waited 3s for the GPU lock)
+graph fixed cost 5.38 us (subtracted)
+  graph-output check: PASS update relative L2 error 5.753e-03 (worst row 5.753e-03) [bound 0.135]; attention input relative L2 error 4.835e-03 (worst row 4.835e-03) [bound 0.102]
+  decode 1 | batch=1 ctx=80000 layer=sliding page=1 dist=soft                       | sglang     198.2 us | sub      72.9 us |  2.718x
+  graph-output check: PASS update relative L2 error 8.653e-03 (worst row 1.759e-02) [bound 0.128]; attention input relative L2 error 5.848e-03 (worst row 8.859e-03) [bound 0.080]
+ decode 16 | batch=16 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | sglang     304.1 us | sub     143.0 us |  2.127x
+  graph-output check: PASS update relative L2 error 7.337e-03 (worst row 1.216e-02) [bound 0.137]; attention input relative L2 error 5.264e-03 (worst row 8.694e-03) [bound 0.090]
+ decode 32 | batch=32 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | sglang     306.4 us | sub     190.3 us |  1.610x
+  graph-output check: PASS update relative L2 error 7.354e-03 (worst row 9.750e-03) [bound 0.142]; attention input relative L2 error 5.290e-03 (worst row 6.952e-03) [bound 0.094]
+  verify 1 | batch=1 ctx=80000 layer=sliding page=1 q_len=8 dist=soft               | sglang     285.6 us | sub     112.3 us |  2.543x
+  graph-output check: PASS update relative L2 error 5.527e-02 (worst row 8.374e-02) [bound 0.130]; attention input relative L2 error 3.624e-02 (worst row 5.272e-02) [bound 0.085]
+ verify 16 | batch=16 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang     489.4 us | sub     278.2 us |  1.759x
+  graph-output check: PASS update relative L2 error 5.818e-02 (worst row 9.660e-02) [bound 0.139]; attention input relative L2 error 3.802e-02 (worst row 5.930e-02) [bound 0.091]
+ verify 32 | batch=32 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang     733.8 us | sub     390.8 us |  1.877x
+load     decode 1: sglang     9117.6 us  sub     3354.4 us  speedup  2.718x
+load    decode 16: sglang    13989.2 us  sub     6576.3 us  speedup  2.127x
+load    decode 32: sglang    14093.7 us  sub     8753.2 us  speedup  1.610x
+load     verify 1: sglang    13139.1 us  sub     5166.7 us  speedup  2.543x
+load    verify 16: sglang    22511.3 us  sub    12798.3 us  speedup  1.759x
+load    verify 32: sglang    33753.0 us  sub    17978.6 us  speedup  1.877x
+GEOMEAN SPEEDUP 2.0678x over 6 loads
+=== MUSE_A_FXS=0 MUSE_LV8_VAR=3
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.1 | ('mk', 16, 4, 3, 4) 16.9 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.3 | ('mk', 32, 4, 3, 4) 18.2 -> ('mk', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.2 us, chosen 1 32.5 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.6 us, chosen 3 28.0 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 35.8 us, chosen 32 35.4 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.6 us, chosen 33 29.0 us cfg [66, 20, 1, 0, 0, 7, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.5 us, chosen 3 19.8 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.7 us, chosen 0 21.8 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.5 us, chosen 2 12.1 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.1 us, chosen 33 12.8 us cfg [66, 20, 1, 0, 0, 6, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 2.4 s
+submission prepare: 2.4s
+graph fixed cost 5.34 us (subtracted)
+  graph-output check: PASS update relative L2 error 5.753e-03 (worst row 5.753e-03) [bound 0.135]; attention input relative L2 error 4.837e-03 (worst row 4.837e-03) [bound 0.102]
+  decode 1 | batch=1 ctx=80000 layer=sliding page=1 dist=soft                       | sglang     198.8 us | sub      73.6 us |  2.699x
+  graph-output check: PASS update relative L2 error 8.659e-03 (worst row 1.767e-02) [bound 0.128]; attention input relative L2 error 5.859e-03 (worst row 8.962e-03) [bound 0.080]
+ decode 16 | batch=16 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | sglang     302.4 us | sub     142.3 us |  2.124x
+  graph-output check: PASS update relative L2 error 7.324e-03 (worst row 1.209e-02) [bound 0.137]; attention input relative L2 error 5.255e-03 (worst row 8.538e-03) [bound 0.090]
+ decode 32 | batch=32 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | sglang     305.8 us | sub     188.4 us |  1.623x
+  graph-output check: PASS update relative L2 error 7.358e-03 (worst row 9.750e-03) [bound 0.142]; attention input relative L2 error 5.294e-03 (worst row 6.952e-03) [bound 0.094]
+  verify 1 | batch=1 ctx=80000 layer=sliding page=1 q_len=8 dist=soft               | sglang     286.2 us | sub     112.9 us |  2.535x
+  graph-output check: PASS update relative L2 error 5.527e-02 (worst row 8.374e-02) [bound 0.130]; attention input relative L2 error 3.624e-02 (worst row 5.272e-02) [bound 0.085]
+ verify 16 | batch=16 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang     489.6 us | sub     276.7 us |  1.769x
+  graph-output check: PASS update relative L2 error 5.818e-02 (worst row 9.660e-02) [bound 0.139]; attention input relative L2 error 3.802e-02 (worst row 5.930e-02) [bound 0.091]
+ verify 32 | batch=32 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang     734.3 us | sub     386.7 us |  1.899x
+load     decode 1: sglang     9143.3 us  sub     3387.2 us  speedup  2.699x
+load    decode 16: sglang    13908.9 us  sub     6548.1 us  speedup  2.124x
+load    decode 32: sglang    14067.2 us  sub     8665.8 us  speedup  1.623x
+load     verify 1: sglang    13166.3 us  sub     5192.8 us  speedup  2.535x
+load    verify 16: sglang    22521.6 us  sub    12729.5 us  speedup  1.769x
+load    verify 32: sglang    33777.2 us  sub    17790.2 us  speedup  1.899x
+GEOMEAN SPEEDUP 2.0726x over 6 loads
+=== MUSE_A_FXS=2 MUSE_LV8_VAR=67
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.0 | ('mk', 16, 4, 3, 4) 17.3 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.3 | ('mk', 32, 4, 3, 4) 18.8 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.8 us, chosen 0 32.8 us cfg [66, 134, 1, 0, 0, 6, 35, 0, 7, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.7 us, chosen 3 28.1 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.1 us, chosen 0 35.5 us cfg [66, 125, 1, 0, 0, 4, 35, 0, 5, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 32.0 us, chosen 3 29.6 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 2, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.9 us, chosen 1 20.2 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 4, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.4 us, chosen 2 22.5 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.4 us, chosen cuBLAS 12.4 us (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.6 us, chosen 33 12.8 us cfg [66, 20, 1, 0, 0, 6, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 1.7 s
+submission prepare: 1.7s
+graph fixed cost 5.66 us (subtracted)
+  graph-output check: PASS update relative L2 error 5.753e-03 (worst row 5.753e-03) [bound 0.135]; attention input relative L2 error 4.835e-03 (worst row 4.835e-03) [bound 0.102]
+  decode 1 | batch=1 ctx=80000 layer=sliding page=1 dist=soft                       | sglang     199.1 us | sub      73.2 us |  2.718x
+  graph-output check: PASS update relative L2 error 8.654e-03 (worst row 1.759e-02) [bound 0.128]; attention input relative L2 error 5.848e-03 (worst row 8.859e-03) [bound 0.080]
+ decode 16 | batch=16 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | sglang     302.2 us | sub     142.3 us |  2.124x
+  graph-output check: PASS update relative L2 error 7.337e-03 (worst row 1.216e-02) [bound 0.137]; attention input relative L2 error 5.264e-03 (worst row 8.694e-03) [bound 0.090]
+ decode 32 | batch=32 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | sglang     305.0 us | sub     189.0 us |  1.614x
+  graph-output check: PASS update relative L2 error 7.359e-03 (worst row 9.750e-03) [bound 0.142]; attention input relative L2 error 5.292e-03 (worst row 6.952e-03) [bound 0.094]
+  verify 1 | batch=1 ctx=80000 layer=sliding page=1 q_len=8 dist=soft               | sglang     287.1 us | sub     112.3 us |  2.556x
+  graph-output check: PASS update relative L2 error 5.527e-02 (worst row 8.374e-02) [bound 0.130]; attention input relative L2 error 3.624e-02 (worst row 5.272e-02) [bound 0.085]
+ verify 16 | batch=16 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang     487.2 us | sub     276.0 us |  1.766x
+  graph-output check: PASS update relative L2 error 5.818e-02 (worst row 9.660e-02) [bound 0.139]; attention input relative L2 error 3.802e-02 (worst row 5.930e-02) [bound 0.091]
+ verify 32 | batch=32 ctx=80000 layer=sliding page=1 q_len=8 spread=agentic dist=soft | sglang     732.7 us | sub     386.8 us |  1.894x
+load     decode 1: sglang     9157.3 us  sub     3369.4 us  speedup  2.718x
+load    decode 16: sglang    13903.0 us  sub     6544.6 us  speedup  2.124x
+load    decode 32: sglang    14030.4 us  sub     8693.0 us  speedup  1.614x
+load     verify 1: sglang    13206.0 us  sub     5166.3 us  speedup  2.556x
+load    verify 16: sglang    22411.9 us  sub    12693.8 us  speedup  1.766x
+load    verify 32: sglang    33702.2 us  sub    17793.2 us  speedup  1.894x
+GEOMEAN SPEEDUP 2.0743x over 6 loads
+ALLDONE

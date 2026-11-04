@@ -1,0 +1,163 @@
+==WARNING== Note: Running with unmodified GPU clocks. If not controlled otherwise, profiling results may be inconsistent.
+==PROF== Connected to process 40716 (/usr/bin/python3.12)
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 158.8 | ('mk', 16, 4, 3, 4) 161.7 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 158.1 | ('mk', 32, 4, 3, 4) 159.6 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 153.7 us, chosen cuBLAS 153.7 us (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 153.6 us, chosen cuBLAS 153.6 us (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 159.2 us, chosen 0 151.4 us cfg [66, 183, 1, 0, 0, 4, 35, 0, 3, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 152.6 us, chosen 1 152.6 us cfg [66, 20, 1, 0, 0, 0, 35, 0, 3, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 219.7 us, chosen 3 154.2 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt qkv T=256: cuBLAS 163.7 us, chosen 2 152.2 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 155.2 us, chosen 129 154.7 us cfg [66, 18, 1, 0, 0, 3, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 152.1 us, chosen cuBLAS 152.1 us (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+prepare done in 7.7 s
+==PROF== Profiling "void wq::kern<(int)32, (int)1, (int)3, (int)16, (int)16, (int)0, (int)1, (int)4>(CUtensorMap_st, wq::Params, CUtensorMap_st)": 0%....50%....100% - 1 pass
+==PROF== Profiling "void wq::kern<(int)32, (int)1, (int)1, (int)16, (int)8, (int)0, (int)1, (int)4>(CUtensorMap_st, wq::Params, CUtensorMap_st)": 0%....50%....100% - 1 pass
+==PROF== Profiling "void wq::kern<(int)32, (int)1, (int)3, (int)16, (int)16, (int)0, (int)1, (int)4>(CUtensorMap_st, wq::Params, CUtensorMap_st)": 0%....50%....100% - 1 pass
+==PROF== Profiling "void wq::kern<(int)32, (int)1, (int)1, (int)16, (int)8, (int)0, (int)1, (int)4>(CUtensorMap_st, wq::Params, CUtensorMap_st)": 0%....50%....100% - 1 pass
+submission prepare: 7.7s
+graph fixed cost 192.08 us (subtracted)
+ decode 32 | batch=32 ctx=80000 layer=sliding page=1 spread=agentic dist=soft       | sglang    1945.8 us | sub     598.3 us |  3.252x
+load    decode 32: sglang    89508.6 us  sub    27522.7 us  speedup  3.252x
+GEOMEAN SPEEDUP 3.2522x over 1 loads
+==PROF== Disconnected from process 40716
+[40716] python3.12@127.0.0.1
+  void kern<32, 1, 3, 16, 16, 0, 1, 4>(CUtensorMap_st, Params, CUtensorMap_st) (108, 1, 1)x(576, 1, 1), Context 1, Stream 7, Device 0, CC 9.0
+    Warning: Data collection happened without fixed GPU frequencies. Profiling results may be inconsistent.
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                   576
+    Cluster Scheduling Policy                           PolicySpread
+    Cluster Size                                                   3
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                    108
+    Registers Per Thread             register/thread              66
+    Shared Memory Configuration Size           Kbyte          200.70
+    Driver Shared Memory Per Block       Kbyte/block            1.02
+    Dynamic Shared Memory Per Block      Kbyte/block          176.16
+    Static Shared Memory Per Block        byte/block               0
+    # SMs                                         SM             132
+    Stack Size                                                 1,024
+    Threads                                   thread          62,208
+    # TPCs                                                        66
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                                0.82
+    -------------------------------- --------------- ---------------
+
+    OPT   Est. Speedup: 18.18%                                                                                          
+          The grid for this launch is configured to execute only 108 blocks, which is less than the GPU's 132           
+          multiprocessors. This can underutilize some multiprocessors. If you do not intend to execute this kernel      
+          concurrently with other workloads, consider reducing the block size to have at least one block per            
+          multiprocessor or increase the size of the grid to fully utilize the available hardware resources. See the    
+          Hardware Model (https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html#metrics-hw-model)            
+          description for more details on launch configurations.                                                        
+
+  void kern<32, 1, 1, 16, 8, 0, 1, 4>(CUtensorMap_st, Params, CUtensorMap_st) (128, 1, 1)x(576, 1, 1), Context 1, Stream 7, Device 0, CC 9.0
+    Warning: Data collection happened without fixed GPU frequencies. Profiling results may be inconsistent.
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                   576
+    Cluster Scheduling Policy                           PolicySpread
+    Cluster Size                                                   0
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                    128
+    Registers Per Thread             register/thread              64
+    Shared Memory Configuration Size           Kbyte          167.94
+    Driver Shared Memory Per Block       Kbyte/block            1.02
+    Dynamic Shared Memory Per Block      Kbyte/block          135.07
+    Static Shared Memory Per Block        byte/block               0
+    # SMs                                         SM             132
+    Stack Size                                                 1,024
+    Threads                                   thread          73,728
+    # TPCs                                                        66
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                                0.97
+    -------------------------------- --------------- ---------------
+
+    OPT   Est. Speedup: 3.03%                                                                                           
+          The grid for this launch is configured to execute only 128 blocks, which is less than the GPU's 132           
+          multiprocessors. This can underutilize some multiprocessors. If you do not intend to execute this kernel      
+          concurrently with other workloads, consider reducing the block size to have at least one block per            
+          multiprocessor or increase the size of the grid to fully utilize the available hardware resources. See the    
+          Hardware Model (https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html#metrics-hw-model)            
+          description for more details on launch configurations.                                                        
+
+  void kern<32, 1, 3, 16, 16, 0, 1, 4>(CUtensorMap_st, Params, CUtensorMap_st) (108, 1, 1)x(576, 1, 1), Context 1, Stream 38, Device 0, CC 9.0
+    Warning: Data collection happened without fixed GPU frequencies. Profiling results may be inconsistent.
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                   576
+    Cluster Scheduling Policy                           PolicySpread
+    Cluster Size                                                   3
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                    108
+    Registers Per Thread             register/thread              66
+    Shared Memory Configuration Size           Kbyte          200.70
+    Driver Shared Memory Per Block       Kbyte/block            1.02
+    Dynamic Shared Memory Per Block      Kbyte/block          176.16
+    Static Shared Memory Per Block        byte/block               0
+    # SMs                                         SM             132
+    Stack Size                                                 1,024
+    Threads                                   thread          62,208
+    # TPCs                                                        66
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                                0.82
+    -------------------------------- --------------- ---------------
+
+    OPT   Est. Speedup: 18.18%                                                                                          
+          The grid for this launch is configured to execute only 108 blocks, which is less than the GPU's 132           
+          multiprocessors. This can underutilize some multiprocessors. If you do not intend to execute this kernel      
+          concurrently with other workloads, consider reducing the block size to have at least one block per            
+          multiprocessor or increase the size of the grid to fully utilize the available hardware resources. See the    
+          Hardware Model (https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html#metrics-hw-model)            
+          description for more details on launch configurations.                                                        
+
+  void kern<32, 1, 1, 16, 8, 0, 1, 4>(CUtensorMap_st, Params, CUtensorMap_st) (128, 1, 1)x(576, 1, 1), Context 1, Stream 38, Device 0, CC 9.0
+    Warning: Data collection happened without fixed GPU frequencies. Profiling results may be inconsistent.
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                   576
+    Cluster Scheduling Policy                           PolicySpread
+    Cluster Size                                                   0
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                    128
+    Registers Per Thread             register/thread              64
+    Shared Memory Configuration Size           Kbyte          167.94
+    Driver Shared Memory Per Block       Kbyte/block            1.02
+    Dynamic Shared Memory Per Block      Kbyte/block          135.07
+    Static Shared Memory Per Block        byte/block               0
+    # SMs                                         SM             132
+    Stack Size                                                 1,024
+    Threads                                   thread          73,728
+    # TPCs                                                        66
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                                0.97
+    -------------------------------- --------------- ---------------
+
+    OPT   Est. Speedup: 3.03%                                                                                           
+          The grid for this launch is configured to execute only 128 blocks, which is less than the GPU's 132           
+          multiprocessors. This can underutilize some multiprocessors. If you do not intend to execute this kernel      
+          concurrently with other workloads, consider reducing the block size to have at least one block per            
+          multiprocessor or increase the size of the grid to fully utilize the available hardware resources. See the    
+          Hardware Model (https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html#metrics-hw-model)            
+          description for more details on launch configurations.                                                        
+

@@ -1,0 +1,98 @@
+template <int NM = 2, bool SP1 = false>
+DEVI void tile_l1(const uint8_t* tile, int pos0, int v0, int v1, bool need_mask, const uint32_t (&qb)[4][2],
+Acc1& A, float cs, int h, int key_off, int g, int t) {
+float s[NM][4];
+#pragma unroll
+for (int mi = 0; mi < NM; mi++) {
+const int k0 = key_off + 16 * mi + g, k1 = k0 + 8;
+const uint4 x0 = *reinterpret_cast<const uint4*>(krow(tile, k0, 4 * h + t));
+const uint4 x1 = *reinterpret_cast<const uint4*>(krow(tile, k1, 4 * h + t));
+const uint32_t xa[4] = {x0.x, x0.y, x0.z, x0.w}, xb[4] = {x1.x, x1.y, x1.z, x1.w};
+float s2[4] = {0.f, 0.f, 0.f, 0.f};
+s[mi][0] = s[mi][1] = s[mi][2] = s[mi][3] = 0.f;
+#pragma unroll
+for (int r = 0; r < 4; r++) {
+uint32_t a0, a1, a2, a3;
+fp8x4_to_f16(xa[r], a0, a2);
+fp8x4_to_f16(xb[r], a1, a3);
+hmma(r < 2 ? s[mi] : s2, a0, a1, a2, a3, qb[r][0], qb[r][1]);
+}
+#pragma unroll
+for (int e = 0; e < 4; e++) s[mi][e] += s2[e];
+}
+if (need_mask) {
+#pragma unroll
+for (int mi = 0; mi < NM; mi++)
+#pragma unroll
+for (int e = 0; e < 4; e++) {
+const int kp = pos0 + key_off + 16 * mi + g + ((e >> 1) << 3);
+if (kp < v0 || kp >= v1) s[mi][e] = -INFINITY;
+}
+}
+float mn[2];
+bool grow = false;
+#pragma unroll
+for (int c = 0; c < 2; c++) {
+float mx = fmaxf(fmaxf(s[0][c], s[0][c + 2]), fmaxf(s[1][c], s[1][c + 2]));
+#pragma unroll
+for (int mi = 2; mi < NM; mi++) mx = fmaxf(mx, fmaxf(s[mi][c], s[mi][c + 2]));
+if constexpr (SP1) {
+mn[c] = mx;
+grow |= !(mx * cs <= A.m[c] + 6.f);
+} else {
+mx = fmaxf(mx, __shfl_xor_sync(0xffffffffu, mx, 4));
+mx = fmaxf(mx, __shfl_xor_sync(0xffffffffu, mx, 8));
+mx = fmaxf(mx, __shfl_xor_sync(0xffffffffu, mx, 16));
+mn[c] = fmaxf(A.m[c], mx * cs);
+grow |= mn[c] > A.m[c];
+}
+}
+if (__any_sync(0xffffffffu, grow)) {
+if constexpr (SP1) {
+#pragma unroll
+for (int c = 0; c < 2; c++) {
+float mx = mn[c];
+mx = fmaxf(mx, __shfl_xor_sync(0xffffffffu, mx, 4));
+mx = fmaxf(mx, __shfl_xor_sync(0xffffffffu, mx, 8));
+mx = fmaxf(mx, __shfl_xor_sync(0xffffffffu, mx, 16));
+mn[c] = fmaxf(A.m[c], mx * cs);
+}
+}
+#pragma unroll
+for (int c = 0; c < 2; c++) {
+const float alpha = (mn[c] == -INFINITY) ? 1.f : ex2(A.m[c] - mn[c]);
+A.l[c] *= alpha;
+#pragma unroll
+for (int dm = 0; dm < 4; dm++) { A.o[dm][c] *= alpha; A.o[dm][c + 2] *= alpha; }
+A.m[c] = mn[c];
+}
+}
+const float nm0 = (A.m[0] == -INFINITY) ? 0.f : OFFSET - A.m[0];
+const float nm1 = (A.m[1] == -INFINITY) ? 0.f : OFFSET - A.m[1];
+#pragma unroll
+for (int mi = 0; mi < NM; mi++) {
+const float p0 = ex2(fmaf(s[mi][0], cs, nm0)), p1 = ex2(fmaf(s[mi][1], cs, nm1));
+const float p2 = ex2(fmaf(s[mi][2], cs, nm0)), p3 = ex2(fmaf(s[mi][3], cs, nm1));
+A.l[0] += p0 + p2;
+A.l[1] += p1 + p3;
+const uint32_t b0 = movtrans(f16x2(p0, p1)), b1 = movtrans(f16x2(p2, p3));
+const int kb = key_off + 16 * mi + 2 * t;
+const int ch = 4 * h + (g >> 1), sub = (g & 1) << 3;
+const uint2 v0_ = *reinterpret_cast<const uint2*>(vrow(tile, kb, ch) + sub);
+const uint2 v1_ = *reinterpret_cast<const uint2*>(vrow(tile, kb + 1, ch) + sub);
+const uint2 v2_ = *reinterpret_cast<const uint2*>(vrow(tile, kb + 8, ch) + sub);
+const uint2 v3_ = *reinterpret_cast<const uint2*>(vrow(tile, kb + 9, ch) + sub);
+#pragma unroll
+for (int hf = 0; hf < 2; hf++) {
+const uint32_t x0 = hf ? v0_.y : v0_.x, x1 = hf ? v1_.y : v1_.x;
+const uint32_t x2 = hf ? v2_.y : v2_.x, x3 = hf ? v3_.y : v3_.x;
+uint32_t r0, r1, r2, r3;
+fp8x4_to_f16(__byte_perm(x0, x1, 0x5140), r0, r1);
+fp8x4_to_f16(__byte_perm(x2, x3, 0x5140), r2, r3);
+hmma(A.o[2 * hf], r0, r1, r2, r3, b0, b1);
+fp8x4_to_f16(__byte_perm(x0, x1, 0x7362), r0, r1);
+fp8x4_to_f16(__byte_perm(x2, x3, 0x7362), r2, r3);
+hmma(A.o[2 * hf + 1], r0, r1, r2, r3, b0, b1);
+}
+}
+}
