@@ -1,0 +1,43 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 16.2 | ('mk', 16, 4, 3, 4) 16.1 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.2 | ('mk', 32, 4, 3, 4) 18.3 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.6 us, chosen 3 32.9 us cfg [66, 105, 1, 0, 0, 0, 35, 0, 4, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 28.8 us, chosen 3 27.5 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.2 us, chosen 0 35.5 us cfg [66, 183, 1, 0, 0, 4, 35, 0, 3, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.6 us, chosen 1 29.2 us cfg [66, 20, 1, 0, 0, 0, 35, 0, 2, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.6 us, chosen 1 20.2 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt qkv T=256: cuBLAS 25.1 us, chosen 0 22.1 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.0 us, chosen 1 11.8 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.5 us, chosen 33 12.9 us cfg [66, 20, 1, 0, 0, 6, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+prepare done in 3.3 s
+decode 16 sliding seed 0 base 156.48 us | nul +0.37 grid128 +5.50 grid124 +0.85
+decode 16 sliding seed 1 base 156.00 us | nul +0.05 grid128 +5.90 grid124 +2.18
+decode 16 sliding seed 2 base 174.14 us | nul +0.29 grid128 +5.07 grid124 +5.07
+decode 16 full seed 0 base 289.60 us | nul -0.40 grid128 +4.94 grid124 +3.74
+decode 16 full seed 1 base 248.56 us | nul +0.32 grid128 +0.72 grid124 -1.18
+decode 16 full seed 2 base 264.42 us | nul -0.11 grid128 +7.76 grid124 +2.85
+verify 1 sliding seed 0 base 125.09 us | nul +0.22 grid128 +5.28 grid124 +3.71
+verify 1 sliding seed 1 base 153.87 us | nul -0.32 grid128 +5.54 grid124 +3.31
+verify 1 sliding seed 2 base 133.79 us | nul +0.02 grid128 +4.40 grid124 +1.94
+verify 1 full seed 0 base 146.38 us | nul +0.14 grid128 +3.46 grid124 +1.73
+verify 1 full seed 1 base 146.19 us | nul -0.27 grid128 +3.86 grid124 +2.22
+verify 1 full seed 2 base 175.49 us | nul -0.45 grid128 +4.08 grid124 +2.05
+== decode 16 sliding nul        saved median +0.29 mean +0.23 us  [+0.37 +0.05 +0.29]
+== decode 16 sliding grid128    saved median +5.50 mean +5.49 us  [+5.50 +5.90 +5.07]
+== decode 16 sliding grid124    saved median +2.18 mean +2.70 us  [+0.85 +2.18 +5.07]
+== decode 16 full nul        saved median -0.11 mean -0.06 us  [-0.40 +0.32 -0.11]
+== decode 16 full grid128    saved median +4.94 mean +4.47 us  [+4.94 +0.72 +7.76]
+== decode 16 full grid124    saved median +2.85 mean +1.80 us  [+3.74 -1.18 +2.85]
+== verify 1 sliding nul        saved median +0.02 mean -0.03 us  [+0.22 -0.32 +0.02]
+== verify 1 sliding grid128    saved median +5.28 mean +5.07 us  [+5.28 +5.54 +4.40]
+== verify 1 sliding grid124    saved median +3.31 mean +2.99 us  [+3.71 +3.31 +1.94]
+== verify 1 full nul        saved median -0.27 mean -0.19 us  [+0.14 -0.27 -0.45]
+== verify 1 full grid128    saved median +3.86 mean +3.80 us  [+3.46 +3.86 +4.08]
+== verify 1 full grid124    saved median +2.05 mean +2.00 us  [+1.73 +2.22 +2.05]
+done in 8 s

@@ -1,0 +1,45 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.1 | ('mk', 16, 4, 3, 4) 17.5 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 17.8 | ('mk', 32, 4, 3, 4) 18.0 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.0 us, chosen 1 32.3 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.5 us, chosen 1 28.1 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 35.6 us, chosen 32 35.3 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.4 us, chosen 33 29.1 us cfg [66, 20, 1, 0, 0, 7, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.5 us, chosen 3 20.0 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt qkv T=256: cuBLAS 24.4 us, chosen 2 22.1 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.0 us, chosen 2 11.8 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.8 us, chosen 3 13.8 us cfg [66, 18, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 1 s)
+prepare done in 3.7 s
+decode 1 sliding seed 0 base 82.62 us | nul -0.11 cdry0 -0.21 cdry1 -0.72 fastr0 -0.40 dryr1 -0.53 cxb0 +0.10 xb0 -0.30 front0 +0.16 mpetrig0 +0.18 m8fr0 -0.30
+decode 1 sliding seed 1 base 82.64 us | nul +0.66 cdry0 +0.13 cdry1 -0.34 fastr0 +0.22 dryr1 -0.88 cxb0 +0.05 xb0 +0.06 front0 +0.38 mpetrig0 -0.19 m8fr0 -0.13
+decode 1 sliding seed 2 base 83.23 us | nul +0.85 cdry0 +0.94 cdry1 +0.32 fastr0 +0.58 dryr1 +0.19 cxb0 +1.30 xb0 +0.78 front0 +1.04 mpetrig0 +1.12 m8fr0 +0.54
+decode 1 full seed 0 base 94.58 us | nul -0.13 cdry0 +0.14 cdry1 -0.69 fastr0 -0.72 dryr1 -0.77 cxb0 -0.05 xb0 +0.27 front0 -0.34 mpetrig0 -0.14 m8fr0 -0.10
+decode 1 full seed 1 base 94.82 us | nul +0.30 cdry0 +0.77 cdry1 +0.19 fastr0 +0.11 dryr1 +0.14 cxb0 +0.62 xb0 +0.86 front0 +0.42 mpetrig0 +0.54 m8fr0 +0.34
+decode 1 full seed 2 base 94.58 us | nul +0.03 cdry0 +0.22 cdry1 -0.38 fastr0 +0.06 dryr1 -0.11 cxb0 +0.27 xb0 +0.22 front0 +0.30 mpetrig0 +0.02 m8fr0 +0.43
+== decode 1 sliding nul        saved median +0.66 mean +0.46 us  [-0.11 +0.66 +0.85]
+== decode 1 sliding cdry0      saved median +0.13 mean +0.29 us  [-0.21 +0.13 +0.94]
+== decode 1 sliding cdry1      saved median -0.34 mean -0.25 us  [-0.72 -0.34 +0.32]
+== decode 1 sliding fastr0     saved median +0.22 mean +0.13 us  [-0.40 +0.22 +0.58]
+== decode 1 sliding dryr1      saved median -0.53 mean -0.41 us  [-0.53 -0.88 +0.19]
+== decode 1 sliding cxb0       saved median +0.10 mean +0.48 us  [+0.10 +0.05 +1.30]
+== decode 1 sliding xb0        saved median +0.06 mean +0.18 us  [-0.30 +0.06 +0.78]
+== decode 1 sliding front0     saved median +0.38 mean +0.53 us  [+0.16 +0.38 +1.04]
+== decode 1 sliding mpetrig0   saved median +0.18 mean +0.37 us  [+0.18 -0.19 +1.12]
+== decode 1 sliding m8fr0      saved median -0.13 mean +0.04 us  [-0.30 -0.13 +0.54]
+== decode 1 full nul        saved median +0.03 mean +0.07 us  [-0.13 +0.30 +0.03]
+== decode 1 full cdry0      saved median +0.22 mean +0.38 us  [+0.14 +0.77 +0.22]
+== decode 1 full cdry1      saved median -0.38 mean -0.29 us  [-0.69 +0.19 -0.38]
+== decode 1 full fastr0     saved median +0.06 mean -0.18 us  [-0.72 +0.11 +0.06]
+== decode 1 full dryr1      saved median -0.11 mean -0.25 us  [-0.77 +0.14 -0.11]
+== decode 1 full cxb0       saved median +0.27 mean +0.28 us  [-0.05 +0.62 +0.27]
+== decode 1 full xb0        saved median +0.27 mean +0.45 us  [+0.27 +0.86 +0.22]
+== decode 1 full front0     saved median +0.30 mean +0.13 us  [-0.34 +0.42 +0.30]
+== decode 1 full mpetrig0   saved median +0.02 mean +0.14 us  [-0.14 +0.54 +0.02]
+== decode 1 full m8fr0      saved median +0.34 mean +0.22 us  [-0.10 +0.34 +0.43]
+done in 6 s
