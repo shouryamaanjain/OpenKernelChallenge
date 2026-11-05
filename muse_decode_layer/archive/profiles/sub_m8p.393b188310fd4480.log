@@ -1,0 +1,70 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 14.2 | ('mk', 16, 4, 3, 4) 14.7 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 15.9 | ('mk', 32, 4, 3, 4) 16.4 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 27.1 us, chosen 0 26.4 us cfg [66, 134, 1, 0, 0, 6, 35, 0, 7, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 23.4 us, chosen 3 22.3 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 33.5 us, chosen 32 31.1 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 28.0 us, chosen 3 27.8 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 5, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 21.1 us, chosen 1 19.5 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 23.2 us, chosen 0 21.1 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 2, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 11.0 us, chosen 1 10.7 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 12.9 us, chosen 33 12.5 us cfg [66, 20, 1, 0, 0, 6, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+M8P builds joined after 0.0 s: ['base'] errors []
+M8P d1s stamp->stamp (empty graph) med 1.02 us
+M8P d1s prod: routes 2 / experts 2 [1, 1] ls 192; graph event med 65.12 min 63.52 us
+M8P d1s sk  : routes 2 / experts 2 [1, 1] ls 192; graph event med 67.22 min 66.34 us
+M8P d1s base output rel diff vs prod 6.79e-08
+M8P d1s base: routes 2 / experts 2 [1, 1] ls 192; graph event med 71.26 min 69.15 us; moe8 entry 32.26 us after the layer-start stamp; tail (end stamp - last moe8 exit) 7.42 us; first TMA -> last W2 end 17.41 us = 3.25 TB/s for 56.6 MB
+M8P d1s base   layer span (stamps) 61.95 us; PDL release - last moe8 entry -0.26 us; clock64 after the PDL wait (median CTA): logits+keys 0.633, sort done 1.334, tables built 2.149, TABB arrived 2.161, P after TABB 2.269, first TMA 2.648
+M8P d1s base   entry              min   0.00  med   0.77  max   1.79
+M8P d1s base   R after PDL wait   min   1.79  med   1.79  max   3.07
+M8P d1s base   R FRB (p) landed   min   3.71  med   4.22  max   5.38
+M8P d1s base   R XLB (rr)         min   5.63  med   6.14  max   7.17
+M8P d1s base   P first TMA        min   4.10  med   4.61  max   5.63
+M8P d1s base   C dry end          min   2.56  med   4.10  max   5.38
+M8P d1s base   C B built          min   5.12  med   5.63  max   6.91
+M8P d1s base   C after cl wait    min   5.12  med   5.76  max   6.91
+M8P d1s base   C data0            min   5.38  med   6.27  max   8.19
+M8P d1s base   W13(0) end         min   9.47  med  10.62  max  12.03
+M8P d1s base   R inter(0) sent    min  10.24  med  11.52  max  12.80
+M8P d1s base   inter(0) ready     min  12.03  med  15.10  max  16.64
+M8P d1s base   W13(1) end         min  13.57  med  14.59  max  16.13
+M8P d1s base   R inter(1) sent    min  14.34  med  15.62  max  16.90
+M8P d1s base   inter(1) ready     min  16.64  med  17.79  max  19.46
+M8P d1s base   W2(0) end          min  14.34  med  17.15  max  18.94
+M8P d1s base   W2(1) end          min  18.56  med  19.71  max  21.50
+M8P d1s base   C loop end         min  14.34  med  19.71  max  21.50
+M8P d1s base   exit               min  14.85  med  20.22  max  22.02
+M8P d1f stamp->stamp (empty graph) med 1.02 us
+M8P d1f prod: routes 2 / experts 2 [1, 1] ls 96; graph event med 72.80 min 71.42 us
+M8P d1f sk  : routes 2 / experts 2 [1, 1] ls 96; graph event med 75.41 min 74.24 us
+M8P d1f base output rel diff vs prod 6.72e-08
+M8P d1f base: routes 2 / experts 2 [1, 1] ls 96; graph event med 79.44 min 76.64 us; moe8 entry 40.19 us after the layer-start stamp; tail (end stamp - last moe8 exit) 7.42 us; first TMA -> last W2 end 17.41 us = 3.25 TB/s for 56.6 MB
+M8P d1f base   layer span (stamps) 69.89 us; PDL release - last moe8 entry +0.00 us; clock64 after the PDL wait (median CTA): logits+keys 0.646, sort done 1.367, tables built 2.236, TABB arrived 2.250, P after TABB 2.348, first TMA 2.730
+M8P d1f base   entry              min   0.00  med   0.77  max   1.79
+M8P d1f base   R after PDL wait   min   1.54  med   1.66  max   2.82
+M8P d1f base   R FRB (p) landed   min   3.58  med   4.10  max   5.12
+M8P d1f base   R XLB (rr)         min   5.38  med   5.89  max   6.91
+M8P d1f base   P first TMA        min   4.10  med   4.61  max   5.38
+M8P d1f base   C dry end          min   2.82  med   4.10  max   5.12
+M8P d1f base   C B built          min   5.12  med   5.63  max   6.66
+M8P d1f base   C after cl wait    min   5.12  med   5.76  max   6.66
+M8P d1f base   C data0            min   5.38  med   6.14  max   8.19
+M8P d1f base   W13(0) end         min   9.47  med  10.50  max  12.03
+M8P d1f base   R inter(0) sent    min  10.24  med  11.39  max  12.80
+M8P d1f base   inter(0) ready     min  11.78  med  15.10  max  16.64
+M8P d1f base   W13(1) end         min  13.57  med  14.59  max  16.13
+M8P d1f base   R inter(1) sent    min  14.34  med  15.36  max  16.90
+M8P d1f base   inter(1) ready     min  16.64  med  17.66  max  19.46
+M8P d1f base   W2(0) end          min  14.08  med  17.15  max  18.94
+M8P d1f base   W2(1) end          min  18.56  med  19.71  max  21.50
+M8P d1f base   C loop end         min  14.34  med  19.71  max  21.50
+M8P d1f base   exit               min  14.85  med  20.22  max  22.02
+M8P probe done in 0.2 s
+prepare done in 156.4 s

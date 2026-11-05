@@ -1,0 +1,44 @@
+Traceback (most recent call last):
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2906, in _run_ninja_build
+    subprocess.run(
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['ninja', '-v']' returned non-zero exit status 2.
+The above exception was the direct cause of the following exception:
+Traceback (most recent call last):
+  File "/work/muse_decode_layer/dev/robust_sweep.py", line 13, in <module>
+    st = L.prepare(w)
+         ^^^^^^^^^^^^
+  File "/work/muse_decode_layer/sub_final62b.py", line 16934, in prepare
+    _build_join(ths, errs)
+  File "/work/muse_decode_layer/sub_final62b.py", line 13282, in _build_join
+    raise errs[0]
+  File "/work/muse_decode_layer/sub_final62b.py", line 13268, in run
+    f()
+  File "/work/muse_decode_layer/sub_final62b.py", line 2135, in _load
+    _ext = load_inline("muse_layer_v384z62b", cpp_sources=CPP_SRC, cuda_sources=CUDA_SRC,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2295, in load_inline
+    return _jit_compile(
+           ^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2398, in _jit_compile
+    _write_ninja_file_and_build_library(
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2555, in _write_ninja_file_and_build_library
+    _run_ninja_build(
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/cpp_extension.py", line 2923, in _run_ninja_build
+    raise RuntimeError(message) from e
+RuntimeError: Error building extension 'muse_layer_v384z62b': [1/2] ccache /usr/local/cuda/bin/nvcc -MD -MF cuda.cuda.o.d -DTORCH_EXTENSION_NAME=muse_layer_v384z62b -DTORCH_API_INCLUDE_EXTENSION_H -is
+FAILED: [code=2] cuda.cuda.o 
+ccache /usr/local/cuda/bin/nvcc -MD -MF cuda.cuda.o.d -DTORCH_EXTENSION_NAME=muse_layer_v384z62b -DTORCH_API_INCLUDE_EXTENSION_H -isystem /opt/sglang/lib/python3.12/site-packages/torch/include -isyste
+/root/.cache/torch_extensions/py312_cu130/muse_layer_v384z62b/cuda.cu(656): error: expected a statement
+  else if (zk > 4) wgemm_launch<8, 8, true, 8>(xm, wp, yo, yo, T, (int)N, K, (int)N, (int)N, zbp, zbn, pr, 132, nullptr, 0, 0, 0, 0, zr, zi, zl, zg, zw, zs);
+  ^
+/root/.cache/torch_extensions/py312_cu130/muse_layer_v384z62b/cuda.cu(657): error: expected a statement
+  else if (zpar) wgemm_launch<8, 6, true, 4, true>(xm, wp, yo, yo, T, (int)N, K, (int)N, (int)N, zbp, zbn, pr, 132, nullptr, 0, 0, 0, 0, zr, zi, zl, zg, zw, zs);
+  ^
+/root/.cache/torch_extensions/py312_cu130/muse_layer_v384z62b/cuda.cu(658): error: expected a statement
+  else wgemm_launch<8, 6, true>(xm, wp, yo, yo, T, (int)N, K, (int)N, (int)N, zbp, zbn, pr, 132, nullptr, 0, 0, 0, 0, zr, zi, zl, zg, zw, zs);
+  ^
+3 errors detected in the compilation of "/root/.cache/torch_extensions/py312_cu130/muse_layer_v384z62b/cuda.cu".
+ninja: build stopped: subcommand failed.
+DONE

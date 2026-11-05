@@ -1,0 +1,111 @@
+--- sub_final62a.py	2026-11-05 02:43:00.578503732 +0000
++++ sub_f62b3.py	2026-11-05 03:06:33.595249811 +0000
+@@ -10417,6 +10417,7 @@
+ constexpr int XS_OFF = (BAR_OFF + NBARS * 8 + 15) / 16 * 16;
+ constexpr int ZST_LD = 68;
+ constexpr int ZST_OFF = XS_OFF + XS_BYTES;
++static_assert(ZST_OFF % 16 == 0 && (ZST_LD * 4) % 16 == 0, "M8BR: 16-byte aligned zst rows");
+ constexpr int TAB_OFF = ZST_OFF + NCW * MAXT * ZST_LD * 4;
+ struct Tab {
+ int E;
+@@ -10476,6 +10477,7 @@
+ int cxb;
+ const int* rflag;
+ int ecap;
++int bred;
+ };
+ __device__ __forceinline__ int m8_u0(int cl, int N, int ncl, int front) {
+ if (front) { const int q = N / ncl, r = N % ncl; return cl * q + (cl < r ? cl : r); }
+@@ -10620,6 +10622,10 @@
+ #pragma unroll
+ for (int k = 0; k < 4; k++) acc[k] += acc2[k];
+ }
++__device__ __forceinline__ void bulk_red_f32(float* gdst, const float* ssrc, uint32_t bytes) {
++asm volatile("cp.reduce.async.bulk.global.shared::cta.bulk_group.add.f32 [%0], [%1], %2;"
++:: "l"(gdst), "r"((uint32_t)__cvta_generic_to_shared(ssrc)), "r"(bytes) : "memory");
++}
+ __device__ __forceinline__ void stage_z(float* zst, const float (&acc)[4][4], int g, int c, int nt) {
+ #pragma unroll
+ for (int ii = 0; ii < 4; ii++) {
+@@ -11083,6 +11089,7 @@
+ const int j = kk % NXB;
+ if (!dry) mbar_wait_cl(bars_s + (XCH + j) * 8, (kk / NXB) & 1);
+ if (!dry) M8T(4 + 2 * kk);
++const bool lastu = !dry && getu(kk + 1) == UL_END;
+ const __nv_bfloat16* ib = inter + j * (MAXT * 64);
+ const uint4 b0 = *reinterpret_cast<const uint4*>(ib + g * 64 + 16 * c);
+ const uint4 b1 = *reinterpret_cast<const uint4*>(ib + g * 64 + 16 * c + 8);
+@@ -11109,11 +11116,23 @@
+ mma16816(acc[ii], a0, a1, a2, a3, (s & 1) ? b.z : b.x, (s & 1) ? b.w : b.y);
+ }
+ }
++if (p.bred && (lane & 15) == 0) asm volatile("cp.async.bulk.wait_group.read 0;" ::: "memory");
+ __syncwarp();
+ stage_z(zst, acc, g, c, nt);
++if (p.bred) asm volatile("fence.proxy.async.shared::cta;" ::: "memory");
+ __syncwarp();
+ if (hb == NBAT - 1 && lane == 0 && !dry) mbar_arrive(bars_s + (NSLOT + slot) * 8);
+ const int rb = 16 * (128 * (int)rank + 64 * h + RPW * warp + 4 * hb);
++if (p.bred && lastu && (p.bred == 1 || h == 1)) {
++if ((lane & 15) == 0 && !dry) {
++#pragma unroll
++for (int i = 0; i < MAXT / 2; i++) {
++const int t = (lane + 32 * i) >> 4;
++if (t < nt) bulk_red_f32(zt[i] + rb, zst + t * ZST_LD, 256);
++}
++asm volatile("cp.async.bulk.commit_group;" ::: "memory");
++}
++} else {
+ #pragma unroll
+ for (int i = 0; i < MAXT / 2; i++) {
+ const int idx = lane + 32 * i;
+@@ -11124,6 +11143,7 @@
+ }
+ }
+ }
++}
+ if (dry) M8T(50); else if (kk < 16) M8T(32 + kk);
+ __syncwarp();
+ if (lane == 0 && !dry) mbar_arrive(bars_s + (IFR + j) * 8);
+@@ -11132,6 +11152,7 @@
+ if (!has) break;
+ }
+ M8T(59);
++if (p.bred && (lane & 15) == 0) asm volatile("cp.async.bulk.wait_group.read 0;" ::: "memory");
+ }
+ __syncwarp();
+ cluster_sync();
+@@ -12006,6 +12027,7 @@
+ p.xbulk = (int)((grid >> 50) & 0x1) && x.size(0) == 1;
+ p.froute = (int)((grid >> 51) & 0x1) && x.size(0) == 1;
+ p.fastr = (int)((grid >> 56) & 0x1);
++p.bred = (int)((grid >> 58) & 0x3);
+ p.cdry = (int)((grid >> 54) & 0x3);
+ p.dryr = (int)((grid >> 52) & 0x1);
+ p.cxb = (int)((grid >> 53) & 0x1);
+@@ -12127,7 +12149,7 @@
+     global _m8
+     if fixed not in _m8_builds:
+         os.environ["TORCH_CUDA_ARCH_LIST"] = "9.0a"
+-        _m8_builds[fixed] = load_inline("muse_layer_v384_m8" + (("f" if fixed == 1 else "f2") if fixed else ""), cpp_sources=MOE8_CPP, cuda_sources=MOE8_SRC,
++        _m8_builds[fixed] = load_inline("muse_layer_v384b3_m8" + (("f" if fixed == 1 else "f2") if fixed else ""), cpp_sources=MOE8_CPP, cuda_sources=MOE8_SRC,
+                                         functions=["moe8_run", "moe8c_run"],
+                                         extra_cuda_cflags=["-O3", "-gencode=arch=compute_90a,code=sm_90a"] + (["-DM8_FIXED"] if fixed else []) + (["-DM8_PWC"] if fixed == 2 else []), verbose=False)
+     _m8 = _m8_builds[False] if False in _m8_builds else _m8_builds[fixed]
+@@ -20325,6 +20347,7 @@
+ _XEFIN = int(os.environ.get("MUSE_XEFIN", "1"))
+ _XEFIN_MINT = int(os.environ.get("MUSE_XEFIN_MINT", "9999"))
+ _XMERGEF_MINT = int(os.environ.get("MUSE_XMERGEF_MINT", "129"))
++_M8BR = int(os.environ.get("MUSE_M8BR", "0"))   # moe8 W2: z partials via cp.reduce.async.bulk (TMA engine) instead of red.v4
+ _XMERGEF = int(os.environ.get("MUSE_XMERGEF", "1"))
+ _XRBN = int(os.environ.get("MUSE_XRBN", "2"))   # v373: XMOE finisher read-back batch (2 = alygg77's)
+ _XNOFENCE = int(os.environ.get("MUSE_XNOFENCE", "1"))
+@@ -20558,7 +20581,7 @@
+                       1 | ((_MPETRIG if (_MOE8 and T <= _MOE8_MAXT) else _MPETRIGS) << 1) | (8 if ert else 0) | (32 if (_MP256 and T >= _MP256) else 0), rfl, 132)
+           if _MOE8 and T <= _MOE8_MAXT:
+             m8 = _moe8_mod(_M8FIXV if _m8_fixed_ok() else False)
+-            m8.moe8_run(pn, ids, data["local_start"], st["mw1"], st["mw2q"], st["mgs1"], st["mgs2"], st["m8z"], st["mgrid"] | (_M8CAP << 16) | (_M8DYN << 32) | (_M8FRONT << 49) | (_M8WARM << 40) | (_M8ETMA << 41) | (_M8LTRIG << 42 | (_M8XB << 50) | ((1 << 51) if fr else 0) | (_M8FASTR << 56) | (_M8CDRY << 54) | (_M8DRYR << 52) | (_M8CXB << 53)) | (_M8IDF << 43) | (_M8PW << 44)
++            m8.moe8_run(pn, ids, data["local_start"], st["mw1"], st["mw2q"], st["mgs1"], st["mgs2"], st["m8z"], st["mgrid"] | (_M8CAP << 16) | (_M8DYN << 32) | (_M8FRONT << 49) | (_M8WARM << 40) | (_M8ETMA << 41) | (_M8LTRIG << 42 | (_M8XB << 50) | ((1 << 51) if fr else 0) | (_M8FASTR << 56) | (_M8BR << 58) | (_M8CDRY << 54) | (_M8DRYR << 52) | (_M8CXB << 53)) | (_M8IDF << 43) | (_M8PW << 44)
+                         | (((1 << 45) | (min(_ECAP, 7) << 46)) if ert else 0),
+                         p if fr else _NOZERO[0], (logits if fr else (rfl if ert else _NOZERO[0])), st["router_bias"] if fr else _NOZERO[0],
+                         st["g_preexp"] if fr else _NOZERO[0], wts, st["m8am"])
