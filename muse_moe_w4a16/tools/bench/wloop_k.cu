@@ -1,0 +1,245 @@
+
+#include <torch/extension.h>
+#include <cuda_bf16.h>
+#include <stdint.h>
+constexpr int NSLOT = 4, GRAN = 1152, STAGE = 32 * GRAN, WMT = 16, WST = WMT * GRAN;
+__device__ __forceinline__ uint32_t smem_u32(const void* p) { return (uint32_t)__cvta_generic_to_shared(p); }
+__device__ __forceinline__ void mbar_init(uint32_t bar, int count) { asm volatile("mbarrier.init.shared::cta.b64 [%0], %1;" ::"r"(bar), "r"(count)); }
+__device__ __forceinline__ void mbar_arrive_lane0(uint32_t bar, int lane) {
+  asm volatile("{\n.reg .pred p;\nsetp.eq.s32 p, %1, 0;\n@p mbarrier.arrive.relaxed.cta.shared::cta.b64 _, [%0];\n}\n" ::"r"(bar), "r"(lane) : "memory"); }
+__device__ __forceinline__ void mbar_expect_tx(uint32_t bar, uint32_t bytes) {
+  asm volatile("mbarrier.arrive.expect_tx.shared::cta.b64 _, [%0], %1;" ::"r"(bar), "r"(bytes) : "memory"); }
+__device__ __forceinline__ bool mbar_try1(uint32_t bar, uint32_t parity) {
+  uint32_t ok; asm volatile("{\n.reg .pred p;\nmbarrier.try_wait.parity.shared::cta.b64 p, [%1], %2;\nselp.u32 %0, 1, 0, p;\n}\n" : "=r"(ok) : "r"(bar), "r"(parity) : "memory"); return ok; }
+__device__ __forceinline__ void mbar_wait(uint32_t bar, uint32_t parity) {
+  const long long t0 = clock64();
+  while (!mbar_try1(bar, parity)) if (clock64() - t0 > 4000000000ll) asm volatile("trap;"); }
+__device__ __forceinline__ void tma_load(uint32_t dst, const void* src, uint32_t bytes, uint32_t bar) {
+  asm volatile("cp.async.bulk.shared::cluster.global.mbarrier::complete_tx::bytes [%0], [%1], %2, [%3];" ::"r"(dst), "l"(src), "r"(bytes), "r"(bar) : "memory"); }
+__device__ __forceinline__ uint32_t hmul2(uint32_t a, uint32_t b) { uint32_t d; asm("mul.rn.bf16x2 %0, %1, %2;" : "=r"(d) : "r"(a), "r"(b)); return d; }
+__device__ __forceinline__ void wg_fence() { asm volatile("wgmma.fence.sync.aligned;\n" ::: "memory"); }
+__device__ __forceinline__ void wg_commit() { asm volatile("wgmma.commit_group.sync.aligned;\n" ::: "memory"); }
+template <int K> __device__ __forceinline__ void wg_wait() { asm volatile("wgmma.wait_group.sync.aligned %0;\n" ::"n"(K) : "memory"); }
+__device__ __forceinline__ void wgmma_n16(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+  asm volatile("wgmma.mma_async.sync.aligned.m64n16k16.f32.bf16.bf16 {%0,%1,%2,%3,%4,%5,%6,%7}, {%8,%9,%10,%11}, %12, 1, 1, 1, 0;\n"
+               : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]), "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7])
+               : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "l"(desc)); }
+__device__ __forceinline__ void wgmma_n32(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+  asm volatile("wgmma.mma_async.sync.aligned.m64n32k16.f32.bf16.bf16 {%0,%1,%2,%3,%4,%5,%6,%7,%8,%9,%10,%11,%12,%13,%14,%15}, {%16,%17,%18,%19}, %20, 1, 1, 1, 0;\n"
+               : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]), "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7]), "+f"(d[8]), "+f"(d[9]), "+f"(d[10]), "+f"(d[11]), "+f"(d[12]), "+f"(d[13]), "+f"(d[14]), "+f"(d[15])
+               : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "l"(desc)); }
+__device__ __forceinline__ void wgmma_n48(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+  asm volatile("wgmma.mma_async.sync.aligned.m64n48k16.f32.bf16.bf16 {%0,%1,%2,%3,%4,%5,%6,%7,%8,%9,%10,%11,%12,%13,%14,%15,%16,%17,%18,%19,%20,%21,%22,%23}, {%24,%25,%26,%27}, %28, 1, 1, 1, 0;\n"
+               : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]), "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7]), "+f"(d[8]), "+f"(d[9]), "+f"(d[10]), "+f"(d[11]), "+f"(d[12]), "+f"(d[13]), "+f"(d[14]), "+f"(d[15]), "+f"(d[16]), "+f"(d[17]), "+f"(d[18]), "+f"(d[19]), "+f"(d[20]), "+f"(d[21]), "+f"(d[22]), "+f"(d[23])
+               : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "l"(desc)); }
+__device__ __forceinline__ void wgmma_n64(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+  asm volatile("wgmma.mma_async.sync.aligned.m64n64k16.f32.bf16.bf16 {%0,%1,%2,%3,%4,%5,%6,%7,%8,%9,%10,%11,%12,%13,%14,%15,%16,%17,%18,%19,%20,%21,%22,%23,%24,%25,%26,%27,%28,%29,%30,%31}, {%32,%33,%34,%35}, %36, 1, 1, 1, 0;\n"
+               : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]), "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7]), "+f"(d[8]), "+f"(d[9]), "+f"(d[10]), "+f"(d[11]), "+f"(d[12]), "+f"(d[13]), "+f"(d[14]), "+f"(d[15]), "+f"(d[16]), "+f"(d[17]), "+f"(d[18]), "+f"(d[19]), "+f"(d[20]), "+f"(d[21]), "+f"(d[22]), "+f"(d[23]), "+f"(d[24]), "+f"(d[25]), "+f"(d[26]), "+f"(d[27]), "+f"(d[28]), "+f"(d[29]), "+f"(d[30]), "+f"(d[31])
+               : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "l"(desc)); }
+template <int N> __device__ __forceinline__ void wgmma(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+  if constexpr (N == 16) wgmma_n16(d, a0, a1, a2, a3, desc);
+  else if constexpr (N == 32) wgmma_n32(d, a0, a1, a2, a3, desc);
+  else if constexpr (N == 48) wgmma_n48(d, a0, a1, a2, a3, desc);
+  else wgmma_n64(d, a0, a1, a2, a3, desc); }
+__device__ __forceinline__ uint64_t bdesc(uint32_t addr) {
+  return (uint64_t)((addr >> 4) & 0x3FFF) | ((uint64_t)(128 >> 4) << 16) | ((uint64_t)(256 >> 4) << 32); }
+__device__ __forceinline__ uint32_t scale2(uint32_t word, int byte) { return __byte_perm(word, 0, 0x4440 | byte) * 0x00100010u + 0x70007000u; }
+__device__ __forceinline__ uint32_t sel4(const uint4& v, int i) { return i == 0 ? v.x : i == 1 ? v.y : i == 2 ? v.z : v.w; }
+__device__ __forceinline__ void dequant(uint32_t q, uint32_t Sg, uint32_t Sh, uint32_t& a0, uint32_t& a1, uint32_t& a2, uint32_t& a3) {
+  a0 = hmul2(q & 0x81C081C0u, Sg);
+  a1 = hmul2(__funnelshift_l(q, q, 10) & 0x81C081C0u, Sh);
+  a2 = hmul2(__funnelshift_l(q, q, 13) & 0x81C081C0u, Sg);
+  a3 = hmul2(((q & 0x001B001Bu) * 0x1084u) & 0x81C081C0u, Sh);
+}
+
+__device__ __forceinline__ void mma16816(float* c, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t b0, uint32_t b1) {
+  asm("mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};"
+      : "+f"(c[0]), "+f"(c[1]), "+f"(c[2]), "+f"(c[3]) : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "r"(b0), "r"(b1)); }
+__device__ __forceinline__ void ldsm4(uint32_t addr, uint32_t& r0, uint32_t& r1, uint32_t& r2, uint32_t& r3) {
+  asm volatile("ldmatrix.sync.aligned.m8n8.x4.shared.b16 {%0,%1,%2,%3}, [%4];" : "=r"(r0), "=r"(r1), "=r"(r2), "=r"(r3) : "r"(addr)); }
+template <int NV, int MODE>
+__global__ void __launch_bounds__(384, 1) wloop(const uint8_t* src, int units, long long* cyc, float* out) {
+  extern __shared__ __align__(1024) unsigned char ring[];
+  const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
+  const uint32_t ring_s = smem_u32(ring), bars_s = ring_s + NSLOT * STAGE;
+  constexpr int NST = 32;
+  constexpr uint32_t BYTES = WST + NV * 256;
+  const bool stat = MODE == 1 || MODE == 3 || MODE == 6;
+  if (threadIdx.x == 0) {
+    for (int s = 0; s < NSLOT; s++) {
+      mbar_init(bars_s + s * 8, MODE == 7 ? 2 : 1); mbar_init(bars_s + (NSLOT + s) * 8, 8);
+      mbar_init(bars_s + (2 * NSLOT + s) * 8, 1);
+    }
+    mbar_init(bars_s + 3 * NSLOT * 8, 1);
+    asm volatile("fence.mbarrier_init.release.cluster;" ::: "memory");
+  }
+  __syncthreads();
+  const int total = units * NST;
+  if (warp >= 8) {
+    if (MODE == 7) {
+      if (warp == 8 && lane == 0) {
+        for (int n = 0; n < total; n++) {
+          const int slot = n % NSLOT;
+          mbar_wait(bars_s + (NSLOT + slot) * 8, ((n / NSLOT) & 1) ^ 1);
+          asm volatile("mbarrier.arrive.relaxed.cta.shared::cta.b64 _, [%0];" ::"r"(bars_s + (2 * NSLOT + slot) * 8) : "memory");
+          mbar_expect_tx(bars_s + slot * 8, WST);
+          tma_load(ring_s + slot * STAGE, src + (size_t)(n % 16) * STAGE, WST, bars_s + slot * 8);
+        }
+      } else if (warp == 10 && lane == 0) {
+        for (int n = 0; n < total; n++) {
+          const int slot = n % NSLOT;
+          mbar_wait(bars_s + (2 * NSLOT + slot) * 8, (n / NSLOT) & 1);
+          mbar_expect_tx(bars_s + slot * 8, NV * 256);
+          tma_load(ring_s + slot * STAGE + WST, src + (size_t)(n % 16) * STAGE + WST, NV * 256, bars_s + slot * 8);
+        }
+      } else if (warp == 9) {
+        // reducer-like: waits on a barrier phase that completes only at the end
+        mbar_wait(bars_s + 3 * NSLOT * 8, 0);
+      } else if (warp == 11) {
+        volatile int* flag = reinterpret_cast<volatile int*>(cyc + 132 * 8 + blockIdx.x);  // never set
+        while (!__all_sync(0xffffffffu, *flag != 0)) { __nanosleep(200); if (*reinterpret_cast<volatile int*>(ring + NSLOT * STAGE + 3 * NSLOT * 8 + 8)) break; }
+      }
+      return;
+    }
+    if (warp == 8 && lane == 0) {
+      const int nload = stat ? NSLOT : total;
+      for (int n = 0; n < nload; n++) {
+        const int slot = n % NSLOT;
+        if (MODE != 4) mbar_wait(bars_s + (NSLOT + slot) * 8, ((n / NSLOT) & 1) ^ 1);
+        mbar_expect_tx(bars_s + slot * 8, BYTES);
+        const uint8_t* s = src + (size_t)(n % 16) * STAGE;
+        tma_load(ring_s + slot * STAGE, s, WST, bars_s + slot * 8);
+        tma_load(ring_s + slot * STAGE + WST, s + WST, NV * 256, bars_s + slot * 8);
+      }
+    }
+    return;
+  }
+  const int wg = warp >> 2, wi = warp & 3;
+  const int m0 = 8 * wg + wi, m1 = m0 + 4;
+  if (stat) {
+    for (int s = 0; s < NSLOT; s++) mbar_wait(bars_s + s * 8, 0);
+  }
+  float tot = 0.f;
+  const long long t0 = clock64();
+  for (int u = 0; u < units; u++) {
+    float acc0[NV / 2], acc1[NV / 2];
+#pragma unroll
+    for (int i = 0; i < NV / 2; i++) { acc0[i] = 0.f; acc1[i] = 0.f; }
+    if constexpr (MODE >= 5) {
+#pragma unroll 1
+      for (int st = 0; st < NST; st++) {
+        const int n = u * NST + st, slot = n % NSLOT;
+        if (MODE == 5) mbar_wait(bars_s + slot * 8, (n / NSLOT) & 1);
+        const unsigned char* ga = ring + slot * STAGE + m0 * GRAN;
+        const unsigned char* gb = ring + slot * STAGE + m1 * GRAN;
+        const uint32_t sa = *reinterpret_cast<const uint32_t*>(ga + 1024 + lane * 4);
+        const uint32_t sb = *reinterpret_cast<const uint32_t*>(gb + 1024 + lane * 4);
+        uint4 qa[2], qb[2];
+#pragma unroll
+        for (int jj = 0; jj < 2; jj++) {
+          qa[jj] = *reinterpret_cast<const uint4*>(ga + jj * 512 + lane * 16);
+          qb[jj] = *reinterpret_cast<const uint4*>(gb + jj * 512 + lane * 16);
+        }
+        const uint32_t bb = ring_s + slot * STAGE + WST + (lane >> 3) * 128 + (lane & 7) * 16;
+#pragma unroll
+        for (int jj = 0; jj < 2; jj++) {
+          const uint32_t Sga = scale2(sa, 2 * jj), Sha = scale2(sa, 2 * jj + 1);
+          const uint32_t Sgb = scale2(sb, 2 * jj), Shb = scale2(sb, 2 * jj + 1);
+#pragma unroll
+          for (int s4 = 0; s4 < 4; s4++) {
+            const int ks = 4 * jj + s4;
+            uint32_t b[NV / 4];
+#pragma unroll
+            for (int h = 0; h < NV / 16; h++) ldsm4(bb + ks * (NV / 8) * 256 + h * 512, b[4 * h], b[4 * h + 1], b[4 * h + 2], b[4 * h + 3]);
+            uint32_t a[8];
+            dequant(sel4(qa[jj], s4), Sga, Sha, a[0], a[1], a[2], a[3]);
+            dequant(sel4(qb[jj], s4), Sgb, Shb, a[4], a[5], a[6], a[7]);
+#pragma unroll
+            for (int t = 0; t < NV / 8; t++) {
+              mma16816(acc0 + 4 * t, a[0], a[1], a[2], a[3], b[2 * t], b[2 * t + 1]);
+              mma16816(acc1 + 4 * t, a[4], a[5], a[6], a[7], b[2 * t], b[2 * t + 1]);
+            }
+          }
+        }
+        if (MODE == 5) mbar_arrive_lane0(bars_s + (NSLOT + slot) * 8, lane);
+      }
+    } else
+#pragma unroll 1
+    for (int st = 0; st < NST; st++) {
+      const int n = u * NST + st, slot = n % NSLOT;
+      if (!stat) mbar_wait(bars_s + slot * 8, (n / NSLOT) & 1);
+      const uint64_t d0 = bdesc(ring_s + slot * STAGE + WST);
+      const unsigned char* ga = ring + slot * STAGE + m0 * GRAN;
+      const unsigned char* gb = ring + slot * STAGE + m1 * GRAN;
+      const uint32_t sa = *reinterpret_cast<const uint32_t*>(ga + 1024 + lane * 4);
+      const uint32_t sb = *reinterpret_cast<const uint32_t*>(gb + 1024 + lane * 4);
+      uint4 qa[2], qb[2];
+#pragma unroll
+      for (int jj = 0; jj < 2; jj++) {
+        qa[jj] = *reinterpret_cast<const uint4*>(ga + jj * 512 + lane * 16);
+        qb[jj] = *reinterpret_cast<const uint4*>(gb + jj * 512 + lane * 16);
+      }
+      constexpr int GS = NV >= 48 ? 2 : 4;
+#pragma unroll
+      for (int jj = 0; jj < 2; jj++) {
+        const uint32_t Sga = scale2(sa, 2 * jj), Sha = scale2(sa, 2 * jj + 1);
+        const uint32_t Sgb = scale2(sb, 2 * jj), Shb = scale2(sb, 2 * jj + 1);
+#pragma unroll
+        for (int s0 = 0; s0 < 4; s0 += GS) {
+          uint32_t A[GS][8];
+#pragma unroll
+          for (int uu = 0; uu < GS; uu++) {
+            dequant(sel4(qa[jj], s0 + uu), Sga, Sha, A[uu][0], A[uu][1], A[uu][2], A[uu][3]);
+            dequant(sel4(qb[jj], s0 + uu), Sgb, Shb, A[uu][4], A[uu][5], A[uu][6], A[uu][7]);
+          }
+          wg_fence();
+#pragma unroll
+          for (int uu = 0; uu < GS; uu++) {
+            const uint64_t desc = d0 + (uint64_t)((((4 * jj + s0 + uu) * (NV / 8) * 256) >> 4));
+            wgmma<NV>(acc0, A[uu][0], A[uu][1], A[uu][2], A[uu][3], desc);
+            wgmma<NV>(acc1, A[uu][4], A[uu][5], A[uu][6], A[uu][7], desc);
+          }
+          wg_commit();
+          wg_wait<1>();
+          if (MODE == 2 && jj == 0 && s0 == 0 && st > 0)  // the previous stage's last group is complete
+            mbar_arrive_lane0(bars_s + (NSLOT + (n - 1) % NSLOT) * 8, lane);
+        }
+      }
+      if (MODE != 2 && MODE != 3) wg_wait<0>();
+      if (MODE == 0 || MODE == 7) mbar_arrive_lane0(bars_s + (NSLOT + slot) * 8, lane);
+    }
+    if (MODE == 2 || MODE == 3) wg_wait<0>();
+    if (MODE == 2) mbar_arrive_lane0(bars_s + (NSLOT + (u * NST + NST - 1) % NSLOT) * 8, lane);
+#pragma unroll
+    for (int i = 0; i < NV / 2; i++) tot += acc0[i] + acc1[i];
+  }
+  const long long t1 = clock64();
+  if (MODE == 7 && warp == 0) {
+    if (lane == 0) { *reinterpret_cast<volatile int*>(ring + NSLOT * STAGE + 3 * NSLOT * 8 + 8) = 1; }
+    mbar_arrive_lane0(bars_s + 3 * NSLOT * 8, lane);
+  }
+  if (lane == 0) cyc[blockIdx.x * 8 + warp] = t1 - t0;
+  out[blockIdx.x * 256 + threadIdx.x] = tot;
+}
+template <int NV, int MODE> void L(const uint8_t* s, int units, long long* c, float* o, int grid) {
+  const int smem = NSLOT * STAGE + 3 * NSLOT * 8 + 16;
+  cudaFuncSetAttribute(wloop<NV, MODE>, cudaFuncAttributeMaxDynamicSharedMemorySize, smem);
+  wloop<NV, MODE><<<grid, 384, smem>>>(s, units, c, o);
+}
+template <int NV> void LN(int mode, const uint8_t* s, int units, long long* c, float* o, int grid) {
+  if (mode == 0) L<NV, 0>(s, units, c, o, grid);
+  if (mode == 1) L<NV, 1>(s, units, c, o, grid);
+  if (mode == 2) L<NV, 2>(s, units, c, o, grid);
+  if (mode == 3) L<NV, 3>(s, units, c, o, grid);
+  if (mode == 4) L<NV, 4>(s, units, c, o, grid);
+  if (mode == 5) L<NV, 5>(s, units, c, o, grid);
+  if (mode == 6) L<NV, 6>(s, units, c, o, grid);
+  if (mode == 7) L<NV, 7>(s, units, c, o, grid);
+}
+void run(torch::Tensor src, int64_t nv, int64_t mode, int64_t units, torch::Tensor cyc, torch::Tensor out, int64_t grid) {
+  const uint8_t* s = src.data_ptr<uint8_t>(); long long* c = (long long*)cyc.data_ptr(); float* o = out.data_ptr<float>();
+  if (nv == 16) LN<16>(mode, s, units, c, o, grid);
+  if (nv == 32) LN<32>(mode, s, units, c, o, grid);
+  if (nv == 48) LN<48>(mode, s, units, c, o, grid);
+  if (nv == 64) LN<64>(mode, s, units, c, o, grid);
+}
