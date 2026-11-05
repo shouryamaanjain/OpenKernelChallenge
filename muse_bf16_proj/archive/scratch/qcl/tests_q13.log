@@ -1,0 +1,32 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.1 | ('mk', 16, 4, 3, 4) 17.3 -> ('mke', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 17.8 | ('mk', 32, 4, 3, 4) 18.3 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.8 us, chosen 3 32.5 us cfg [66, 105, 1, 0, 0, 0, 35, 0, 4, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.8 us, chosen 1 28.4 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.1 us, chosen 32 35.3 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 31.7 us, chosen 3 29.5 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 2, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 24.1 us, chosen 1 20.0 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.1 us, chosen 0 22.1 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.8 us, chosen 129 12.4 us cfg [66, 18, 1, 0, 0, 3, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.9 us, chosen 33 13.2 us cfg [66, 20, 1, 0, 0, 6, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 1.7 s
+submission prepare: 1.7s
+test PASS {'batch': 1, 'ctx': 10, 'layer': 'sliding'}: update relative L2 error 8.875e-03 (worst row 8.875e-03) [bound 0.106]; attention input relative L2 error 6.209e-03 (worst row 6.209e-03) [bound 0.069]
+test PASS {'batch': 1, 'ctx': 3000, 'layer': 'full'}: update relative L2 error 6.108e-03 (worst row 6.108e-03) [bound 0.146]; attention input relative L2 error 4.464e-03 (worst row 4.464e-03) [bound 0.093]
+test PASS {'batch': 8, 'ctx': 2047, 'layer': 'sliding'}: update relative L2 error 7.563e-03 (worst row 9.755e-03) [bound 0.150]; attention input relative L2 error 5.254e-03 (worst row 6.902e-03) [bound 0.105]
+test PASS {'batch': 9, 'ctx': 5000, 'layer': 'sliding', 'spread': 'mixed', 'page': 1}: update relative L2 error 6.141e-03 (worst row 7.251e-03) [bound 0.142]; attention input relative L2 error 4.297e-03 (worst row 4.995e-03) [bound 0.086]
+test PASS {'batch': 3, 'ctx': 6000, 'layer': 'full', 'q_len': 8, 'dist': 'outliers'}: update relative L2 error 7.778e-03 (worst row 1.187e-02) [bound 0.150]; attention input relative L2 error 4.752e-03 (worst row 5.799e-03) [bound 0.088]
+test PASS {'batch': 5, 'ctx': 5000, 'layer': 'sliding', 'q_len': 8, 'spread': 'mixed', 'page': 1}: update relative L2 error 1.237e-02 (worst row 1.707e-02) [bound 0.150]; attention input relative L2 error 8.328e-03 (worst row 1.121e-02) [bound 0.107]
+test PASS {'batch': 33, 'ctx': 20000, 'layer': 'full', 'spread': 'mixed', 'page': 1}: update relative L2 error 7.588e-03 (worst row 1.051e-02) [bound 0.150]; attention input relative L2 error 5.311e-03 (worst row 8.029e-03) [bound 0.123]
+test PASS {'batch': 2, 'ctx': 300000, 'layer': 'sliding', 'q_len': 8}: update relative L2 error 1.195e-02 (worst row 1.603e-02) [bound 0.150]; attention input relative L2 error 8.422e-03 (worst row 1.067e-02) [bound 0.118]
+test PASS {'batch': 1, 'ctx': 1048576, 'layer': 'full', 'q_len': 8}: update relative L2 error 8.110e-02 (worst row 1.015e-01) [bound 0.150]; attention input relative L2 error 5.456e-02 (worst row 7.173e-02) [bound 0.134]
+test PASS {'batch': 4, 'ctx': 7000, 'layer': 'sliding', 'q_len': 8, 'page': 1, 'kv_scale': 0.015625}: update relative L2 error 1.195e-02 (worst row 1.642e-02) [bound 0.150]; attention input relative L2 error 8.217e-03 (worst row 1.099e-02) [bound 0.115]
+test PASS {'batch': 1, 'ctx': 80000, 'layer': 'full', 'dist': 'soft', 'page': 1}: update relative L2 error 5.613e-03 (worst row 5.613e-03) [bound 0.133]; attention input relative L2 error 3.382e-03 (worst row 3.382e-03) [bound 0.064]
+test PASS {'batch': 4, 'ctx': 6000, 'layer': 'sliding', 'q_len': 8, 'dist': 'soft'}: update relative L2 error 1.408e-02 (worst row 2.072e-02) [bound 0.150]; attention input relative L2 error 9.527e-03 (worst row 1.461e-02) [bound 0.106]
+test PASS {'batch': 16, 'ctx': 20000, 'layer': 'full', 'spread': 'mixed', 'dist': 'soft', 'page': 1}: update relative L2 error 7.860e-03 (worst row 1.402e-02) [bound 0.150]; attention input relative L2 error 5.776e-03 (worst row 9.535e-03) [bound 0.108]

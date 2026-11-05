@@ -1,0 +1,126 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.1 | ('mk', 16, 4, 3, 4) 16.8 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 17.7 | ('mk', 32, 4, 3, 4) 18.2 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 34.0 us, chosen 0 32.7 us cfg [66, 134, 1, 0, 0, 6, 35, 0, 7, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.5 us, chosen 33 28.1 us cfg [66, 18, 1, 0, 0, 3, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.2 us, chosen 32 35.4 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 32.4 us, chosen 3 29.5 us cfg [66, 20, 1, 0, 0, 4, 35, 0, 2, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.5 us, chosen 1 20.2 us cfg [66, 15, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 23.9 us, chosen 2 22.2 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.3 us, chosen 1 12.2 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.4 us, chosen 33 12.6 us cfg [66, 20, 1, 0, 0, 6, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+M8P builds joined after 52.6 s: ['base', 'va'] errors []
+M8P d1s prod: routes 2 / experts 2 [1, 1] ls 96; graph event med 80.91 min 79.39 us
+M8P d1s base: routes 2 / experts 2 [1, 1] ls 96; graph event med 84.94 min 83.36 us; moe8 entry 38.91 us after the layer-start stamp; tail (end stamp - last moe8 exit) 7.17 us; first TMA -> last W2 end 22.53 us = 2.51 TB/s for 56.6 MB
+M8P d1s base   entry              min   0.00  med   1.66  max   3.07
+M8P d1s base   R after PDL wait   min   3.07  med   3.07  max   3.84
+M8P d1s base   R logits+keys      min   3.46  med   3.58  max   4.61
+M8P d1s base   R sort done        min   3.84  med   4.10  max   5.12
+M8P d1s base   R tables built     min   4.61  med   4.86  max   5.89
+M8P d1s base   R TABB arrived     min   4.61  med   4.86  max   6.02
+M8P d1s base   R FRB (p) landed   min   4.61  med   4.86  max   6.02
+M8P d1s base   R XLB (rr)         min   6.40  med   6.91  max   7.81
+M8P d1s base   P after TABB       min   4.61  med   5.12  max   6.14
+M8P d1s base   P first TMA        min   5.12  med   5.38  max   6.40
+M8P d1s base   C B built          min   6.14  med   6.53  max   8.70
+M8P d1s base   C after cl wait    min   6.14  med   6.66  max   8.70
+M8P d1s base   C data0            min   6.40  med   7.42  max  11.01
+M8P d1s base   W13(0) end         min  11.01  med  12.93  max  16.38
+M8P d1s base   inter(0) ready     min  14.72  med  18.94  max  22.78
+M8P d1s base   W13(1) end         min  16.26  med  18.69  max  22.27
+M8P d1s base   inter(1) ready     min  19.71  med  22.27  max  25.34
+M8P d1s base   W2(0) end          min  17.02  med  21.76  max  24.83
+M8P d1s base   W2(1) end          min  22.02  med  24.58  max  27.39
+M8P d1s base   C loop end         min  17.02  med  24.58  max  27.65
+M8P d1s base   exit               min  20.61  med  25.47  max  28.29
+M8P d1s va  : routes 2 / experts 2 [1, 1] ls 96; graph event med 85.04 min 83.58 us; moe8 entry 38.91 us after the layer-start stamp; tail (end stamp - last moe8 exit) 7.17 us; first TMA -> last W2 end 22.66 us = 2.50 TB/s for 56.6 MB
+M8P d1s va     entry              min   0.00  med   1.54  max   3.07
+M8P d1s va     R after PDL wait   min   3.07  med   3.07  max   3.84
+M8P d1s va     R logits+keys      min   3.33  med   3.58  max   4.61
+M8P d1s va     R sort done        min   3.84  med   4.10  max   5.12
+M8P d1s va     R tables built     min   4.61  med   4.86  max   5.89
+M8P d1s va     R TABB arrived     min   4.61  med   4.86  max   5.89
+M8P d1s va     R FRB (p) landed   min   4.61  med   4.86  max   6.02
+M8P d1s va     R XLB (rr)         min   6.40  med   6.66  max   7.94
+M8P d1s va     P after TABB       min   4.61  med   5.12  max   6.14
+M8P d1s va     P first TMA        min   4.99  med   5.38  max   6.40
+M8P d1s va     C B built          min   6.14  med   6.66  max  10.24
+M8P d1s va     C after cl wait    min   6.14  med   6.66  max  10.24
+M8P d1s va     C data0            min   6.40  med   7.68  max  11.01
+M8P d1s va     W13(0) end         min  11.01  med  13.06  max  16.13
+M8P d1s va     inter(0) ready     min  14.34  med  18.94  max  22.78
+M8P d1s va     W13(1) end         min  16.26  med  18.69  max  22.40
+M8P d1s va     inter(1) ready     min  19.71  med  22.27  max  25.47
+M8P d1s va     W2(0) end          min  16.64  med  21.50  max  24.96
+M8P d1s va     W2(1) end          min  22.02  med  24.58  max  27.65
+M8P d1s va     C loop end         min  16.64  med  24.58  max  27.65
+M8P d1s va     exit               min  20.35  med  25.22  max  28.29
+M8P d1s graph event prod 80.91 base 84.94 va 85.04 us
+M8P d1f prod: routes 2 / experts 2 [1, 1] ls 0; graph event med 90.51 min 88.96 us
+M8P d1f base: routes 2 / experts 2 [1, 1] ls 0; graph event med 95.28 min 93.86 us; moe8 entry 48.90 us after the layer-start stamp; tail (end stamp - last moe8 exit) 7.17 us; first TMA -> last W2 end 22.53 us = 2.51 TB/s for 56.6 MB
+M8P d1f base   entry              min   0.00  med   1.54  max   3.33
+M8P d1f base   R after PDL wait   min   3.07  med   3.20  max   4.10
+M8P d1f base   R logits+keys      min   3.58  med   3.84  max   4.61
+M8P d1f base   R sort done        min   4.10  med   4.35  max   5.12
+M8P d1f base   R tables built     min   4.86  med   4.86  max   5.89
+M8P d1f base   R TABB arrived     min   4.86  med   4.99  max   5.89
+M8P d1f base   R FRB (p) landed   min   4.86  med   4.99  max   6.14
+M8P d1f base   R XLB (rr)         min   6.53  med   6.91  max   7.68
+M8P d1f base   P after TABB       min   4.86  med   5.12  max   6.14
+M8P d1f base   P first TMA        min   5.12  med   5.38  max   6.40
+M8P d1f base   C B built          min   6.40  med   6.78  max   8.45
+M8P d1f base   C after cl wait    min   6.40  med   6.78  max   8.58
+M8P d1f base   C data0            min   6.66  med   7.55  max  10.88
+M8P d1f base   W13(0) end         min  11.65  med  13.06  max  16.38
+M8P d1f base   inter(0) ready     min  14.85  med  19.20  max  22.78
+M8P d1f base   W13(1) end         min  17.02  med  18.94  max  22.27
+M8P d1f base   inter(1) ready     min  20.48  med  22.53  max  25.60
+M8P d1f base   W2(0) end          min  17.28  med  21.89  max  25.09
+M8P d1f base   W2(1) end          min  22.78  med  24.83  max  27.65
+M8P d1f base   C loop end         min  17.54  med  24.83  max  27.90
+M8P d1f base   exit               min  20.74  med  25.60  max  28.42
+M8P d1f va  : routes 2 / experts 2 [1, 1] ls 0; graph event med 96.35 min 94.40 us; moe8 entry 49.28 us after the layer-start stamp; tail (end stamp - last moe8 exit) 7.42 us; first TMA -> last W2 end 22.53 us = 2.51 TB/s for 56.6 MB
+M8P d1f va     entry              min   0.00  med   1.41  max   3.07
+M8P d1f va     R after PDL wait   min   2.94  med   3.07  max   3.84
+M8P d1f va     R logits+keys      min   3.33  med   3.58  max   4.35
+M8P d1f va     R sort done        min   3.84  med   4.10  max   5.12
+M8P d1f va     R tables built     min   4.61  med   4.86  max   5.89
+M8P d1f va     R TABB arrived     min   4.61  med   4.86  max   5.89
+M8P d1f va     R FRB (p) landed   min   4.61  med   4.86  max   5.89
+M8P d1f va     R XLB (rr)         min   6.40  med   6.66  max   7.68
+M8P d1f va     P after TABB       min   4.61  med   4.86  max   5.89
+M8P d1f va     P first TMA        min   4.86  med   5.38  max   6.40
+M8P d1f va     C B built          min   6.14  med   6.40  max   7.68
+M8P d1f va     C after cl wait    min   6.14  med   6.40  max   7.68
+M8P d1f va     C data0            min   6.40  med   7.30  max  10.62
+M8P d1f va     W13(0) end         min  11.01  med  12.80  max  15.87
+M8P d1f va     inter(0) ready     min  14.34  med  18.94  max  22.78
+M8P d1f va     W13(1) end         min  16.26  med  18.69  max  22.27
+M8P d1f va     inter(1) ready     min  19.58  med  22.27  max  25.34
+M8P d1f va     W2(0) end          min  16.64  med  21.76  max  24.96
+M8P d1f va     W2(1) end          min  21.89  med  24.58  max  27.65
+M8P d1f va     C loop end         min  16.64  med  24.58  max  27.65
+M8P d1f va     exit               min  19.97  med  25.34  max  28.42
+M8P d1f graph event prod 90.51 base 95.28 va 96.35 us
+M8P probe done in 52.9 s
+prepare done in 54.6 s
+submission prepare: 54.6s
+test PASS {'batch': 1, 'ctx': 10, 'layer': 'sliding'}: update relative L2 error 8.875e-03 (worst row 8.875e-03) [bound 0.106]; attention input relative L2 error 6.209e-03 (worst row 6.209e-03) [bound 0.069]
+test PASS {'batch': 1, 'ctx': 3000, 'layer': 'full'}: update relative L2 error 6.108e-03 (worst row 6.108e-03) [bound 0.146]; attention input relative L2 error 4.464e-03 (worst row 4.464e-03) [bound 0.093]
+test PASS {'batch': 8, 'ctx': 2047, 'layer': 'sliding'}: update relative L2 error 7.563e-03 (worst row 9.755e-03) [bound 0.150]; attention input relative L2 error 5.254e-03 (worst row 6.902e-03) [bound 0.105]
+test PASS {'batch': 9, 'ctx': 5000, 'layer': 'sliding', 'spread': 'mixed', 'page': 1}: update relative L2 error 6.141e-03 (worst row 7.251e-03) [bound 0.142]; attention input relative L2 error 4.297e-03 (worst row 4.995e-03) [bound 0.086]
+test PASS {'batch': 3, 'ctx': 6000, 'layer': 'full', 'q_len': 8, 'dist': 'outliers'}: update relative L2 error 7.778e-03 (worst row 1.187e-02) [bound 0.150]; attention input relative L2 error 4.752e-03 (worst row 5.799e-03) [bound 0.088]
+test PASS {'batch': 5, 'ctx': 5000, 'layer': 'sliding', 'q_len': 8, 'spread': 'mixed', 'page': 1}: update relative L2 error 1.237e-02 (worst row 1.707e-02) [bound 0.150]; attention input relative L2 error 8.328e-03 (worst row 1.121e-02) [bound 0.107]
+test PASS {'batch': 33, 'ctx': 20000, 'layer': 'full', 'spread': 'mixed', 'page': 1}: update relative L2 error 7.588e-03 (worst row 1.051e-02) [bound 0.150]; attention input relative L2 error 5.311e-03 (worst row 8.029e-03) [bound 0.123]
+test PASS {'batch': 2, 'ctx': 300000, 'layer': 'sliding', 'q_len': 8}: update relative L2 error 1.195e-02 (worst row 1.603e-02) [bound 0.150]; attention input relative L2 error 8.422e-03 (worst row 1.067e-02) [bound 0.118]
+test PASS {'batch': 1, 'ctx': 1048576, 'layer': 'full', 'q_len': 8}: update relative L2 error 8.110e-02 (worst row 1.015e-01) [bound 0.150]; attention input relative L2 error 5.456e-02 (worst row 7.173e-02) [bound 0.134]
+test PASS {'batch': 4, 'ctx': 7000, 'layer': 'sliding', 'q_len': 8, 'page': 1, 'kv_scale': 0.015625}: update relative L2 error 1.195e-02 (worst row 1.642e-02) [bound 0.150]; attention input relative L2 error 8.217e-03 (worst row 1.099e-02) [bound 0.115]
+test PASS {'batch': 1, 'ctx': 80000, 'layer': 'full', 'dist': 'soft', 'page': 1}: update relative L2 error 5.616e-03 (worst row 5.616e-03) [bound 0.133]; attention input relative L2 error 3.384e-03 (worst row 3.384e-03) [bound 0.064]
+test PASS {'batch': 4, 'ctx': 6000, 'layer': 'sliding', 'q_len': 8, 'dist': 'soft'}: update relative L2 error 1.408e-02 (worst row 2.072e-02) [bound 0.150]; attention input relative L2 error 9.528e-03 (worst row 1.461e-02) [bound 0.106]
+test PASS {'batch': 16, 'ctx': 20000, 'layer': 'full', 'spread': 'mixed', 'dist': 'soft', 'page': 1}: update relative L2 error 7.861e-03 (worst row 1.402e-02) [bound 0.150]; attention input relative L2 error 5.777e-03 (worst row 9.535e-03) [bound 0.108]

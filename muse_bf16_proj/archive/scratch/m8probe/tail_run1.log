@@ -1,0 +1,45 @@
+[pj] qkv m=16: ('mke', 16, 4, 3, 4) 17.2 | ('mk', 16, 4, 3, 4) 17.0 -> ('mk', 16, 4, 3, 4)
+[pj] qkv m=32: ('mke', 32, 4, 3, 4) 18.1 | ('mk', 32, 4, 3, 4) 18.6 -> ('mke', 32, 4, 3, 4)
+lt graft pr T=128: layout 0 batch 0 ok [66, 134, 1, 0, 0, 6, 35, 0, 7, 0]
+lt pr T=128: cuBLAS 33.8 us, chosen 3 32.8 us cfg [66, 105, 1, 0, 0, 0, 35, 0, 4, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=128: layout 1 batch 2 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt unp T=128: cuBLAS 29.6 us, chosen 33 28.2 us cfg [66, 18, 1, 0, 0, 3, 35, 0, 5, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft pr T=256: layout 0 batch 2 ok [66, 183, 1, 0, 0, 0, 35, 0, 2, 0]
+lt pr T=256: cuBLAS 36.5 us, chosen 32 35.1 us cfg [66, 183, 1, 0, 0, 0, 35, 0, 2, 0] (9 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft unp T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 7, 35, 0, 5, 0]
+lt unp T=256: cuBLAS 32.4 us, chosen 1 29.4 us cfg [66, 20, 1, 0, 0, 0, 35, 0, 2, 0] (6 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft qkv T=128: layout 0 batch 16 ok [66, 92, 1, 0, 0, 2, 35, 0, 5, 0]
+lt qkv T=128: cuBLAS 23.5 us, chosen 1 20.3 us cfg [66, 15, 1, 0, 0, 1, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt qkv T=256: cuBLAS 24.7 us, chosen 2 22.4 us cfg [66, 124, 1, 0, 0, 0, 35, 0, 3, 0] (4 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=128: layout 1 batch 8 ok [66, 18, 1, 0, 0, 3, 35, 0, 5, 0]
+lt o T=128: cuBLAS 12.7 us, chosen 1 12.3 us cfg [66, 18, 1, 0, 0, 4, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+lt graft o T=256: layout 1 batch 2 ok [66, 20, 1, 0, 0, 6, 35, 0, 5, 0]
+lt o T=256: cuBLAS 13.7 us, chosen 3 13.3 us cfg [66, 18, 1, 0, 0, 0, 35, 0, 2, 0] (5 cands, 0 split-K, best split-K -1.0 us; t 0 s)
+prepare done in 1.7 s
+tail module compiled in 71 s
+TAIL d1s: us after the LAST moe8 CTA exit (min / med / max over CTAs, median over 24 replays)
+TAIL d1s   moe8 exit              min   -7.68  med   -2.82  max    0.00
+TAIL d1s   unp entry              min   -7.17  med   -2.30  max    0.38
+TAIL d1s   unp w8 after wait      min    0.77  med    0.77  max    2.05
+TAIL d1s   unp w8 z loaded        min    1.28  med    1.28  max    2.30
+TAIL d1s   unp w8 B tiles done    min    1.41  med    2.30  max    3.33
+TAIL d1s   unp cons after wait    min    0.51  med    0.51  max    0.64
+TAIL d1s   unp cons last flush    min    0.77  med    2.56  max    3.46
+TAIL d1s   unp w9 drained+fence   min    1.54  med    3.58  max    4.35
+TAIL d1s   bnd4z entry            min    3.33  med    3.33  max    3.33
+TAIL d1s   bnd4z after wait       min    4.86  med    4.86  max    4.86
+TAIL d1s   bnd4z Y combined       min    5.89  med    5.89  max    5.89
+TAIL d1s   layer end stamp        min    8.19  med    8.19  max    8.19
+TAIL d1f: us after the LAST moe8 CTA exit (min / med / max over CTAs, median over 24 replays)
+TAIL d1f   moe8 exit              min   -8.83  med   -2.82  max    0.00
+TAIL d1f   unp entry              min   -8.45  med   -2.30  max    0.26
+TAIL d1f   unp w8 after wait      min    0.77  med    0.77  max    1.79
+TAIL d1f   unp w8 z loaded        min    1.28  med    1.28  max    2.05
+TAIL d1f   unp w8 B tiles done    min    1.28  med    2.30  max    2.94
+TAIL d1f   unp cons after wait    min    0.51  med    0.51  max    0.51
+TAIL d1f   unp cons last flush    min    0.51  med    2.56  max    3.33
+TAIL d1f   unp w9 drained+fence   min    1.54  med    3.58  max    4.10
+TAIL d1f   bnd4z entry            min    3.07  med    3.07  max    3.07
+TAIL d1f   bnd4z after wait       min    4.61  med    4.61  max    4.61
+TAIL d1f   bnd4z Y combined       min    5.63  med    5.63  max    5.89
+TAIL d1f   layer end stamp        min    8.19  med    8.19  max    8.19
