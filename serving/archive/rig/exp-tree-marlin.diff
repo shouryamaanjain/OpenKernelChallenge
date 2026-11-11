@@ -1,0 +1,280 @@
+diff -ruN '--exclude=__pycache__' sglang/python/sglang/kernels/jit/csrc/gemm/marlin_moe/moe_wna16_marlin.cuh rig/exp-tree/python/sglang/kernels/jit/csrc/gemm/marlin_moe/moe_wna16_marlin.cuh
+--- sglang/python/sglang/kernels/jit/csrc/gemm/marlin_moe/moe_wna16_marlin.cuh	2026-11-10 04:10:00.120439660 +0000
++++ rig/exp-tree/python/sglang/kernels/jit/csrc/gemm/marlin_moe/moe_wna16_marlin.cuh	2026-11-11 21:44:47.167248720 +0000
+@@ -25,6 +25,12 @@
+ 
+ #include <sgl_kernel/scalar_type.hpp>
+ 
++#include <array>
++#include <cstdio>
++#include <cstdlib>
++#include <mutex>
++#include <set>
++
+ #include "kernel.h"
+ #include "marlin_template.h"
+ 
+@@ -389,9 +395,12 @@
+   _GET_IF(W_TYPE, 3, N_BLOCKS, K_BLOCKS, false, 1, NUM_THREADS, false) \
+   _GET_IF(W_TYPE, 4, N_BLOCKS, K_BLOCKS, false, 1, NUM_THREADS, false)
+ 
++// RIG experiment: two extra M1 tiles (thread_n 64 x thread_k 128 as MXFP4 has; thread_n 256 x thread_k 64).
+ #define NVFP4_GET_IF(W_TYPE)            \
+   NVFP4_GET_IF_M1(W_TYPE, 8, 8, 256)    \
+   NVFP4_GET_IF_M1(W_TYPE, 8, 4, 128)    \
++  NVFP4_GET_IF_M1(W_TYPE, 4, 8, 128)    \
++  NVFP4_GET_IF_M1(W_TYPE, 16, 4, 256)   \
+   NVFP4_GET_IF_M234(W_TYPE, 16, 4, 256) \
+   NVFP4_GET_IF_M234(W_TYPE, 8, 4, 128)
+ 
+@@ -507,7 +516,8 @@
+     bool has_zp,
+     bool is_zp_float,
+     int max_shared_mem,
+-    int sms) {
++    int sms,
++    int device_max_reg_size = 255 * 1024) {  // RIG: parameterized (stock constant 255 * 1024)
+ #if SGL_CUDA_ARCH == 900
+   if constexpr (std::is_same_v<scalar_t, __nv_bfloat16> && !kIsEP && !kHasBias) {
+     // H200 TP8 DeepSeek-V4.1 gate/up: six sparse expert rows need a narrower
+@@ -524,7 +534,6 @@
+                                                 : sizeof(small_batch_thread_configs) / sizeof(thread_config_t);
+ 
+   int count = 0;
+-  constexpr int device_max_reg_size = 255 * 1024;
+   for (int i = 0; i < thread_configs_size; i++) {
+     thread_config_t th_config = thread_configs[i];
+ 
+@@ -603,6 +612,107 @@
+   return exec_cfg;
+ }
+ 
++// ---- RIG experiment: launch-config overrides from the environment (read on every call) ----
++// `<name>_N<prob_n>` (scoped to one GEMM by its output width) wins over `<name>`; -1 when unset.
++inline int rig_env_int(const char* name, int prob_n) {
++  char scoped[96];
++  std::snprintf(scoped, sizeof(scoped), "%s_N%d", name, prob_n);
++  const char* v = std::getenv(scoped);
++  if (v == nullptr || *v == '\0') v = std::getenv(name);
++  return (v != nullptr && *v != '\0') ? std::atoi(v) : -1;
++}
++
++// Thread count of the instantiated kernel for a (thread_k, thread_n) tile.
++inline int rig_default_num_threads(int thread_k, int thread_n) {
++  if (thread_k == 128 && thread_n == 128) return 256;
++  if (thread_k == 64 && thread_n == 128) return 128;
++  if (thread_k == 128 && thread_n == 64) return 128;
++  if (thread_k == 64 && thread_n == 256) return 256;
++  return default_threads;
++}
++
++// The stock heuristic's allow_count for one given thread config (0 if invalid / not instantiated).
++template <
++    typename scalar_t,
++    bool kIsEP,
++    bool kHasBias,
++    bool kExpertIdsAreSorted,
++    bool kZeroInactiveOutput,
++    bool kHasInactivePrefixCount>
++int rig_auto_allow_count(
++    thread_config_t th_config,
++    const host::ScalarType& q_type,
++    int prob_m,
++    int prob_n,
++    int prob_k,
++    int top_k,
++    int thread_m_blocks,
++    bool m_block_size_8,
++    int num_bits,
++    int group_size,
++    bool has_act_order,
++    bool is_k_full,
++    bool has_zp,
++    bool is_zp_float,
++    int max_shared_mem,
++    int sms) {
++  if (!is_valid_config(
++          th_config,
++          m_block_size_8,
++          thread_m_blocks,
++          prob_m,
++          prob_n,
++          prob_k,
++          num_bits,
++          group_size,
++          has_act_order,
++          is_k_full,
++          has_zp,
++          is_zp_float,
++          max_shared_mem))
++    return 0;
++  int cache_size = get_kernel_cache_size(
++      th_config,
++      m_block_size_8,
++      thread_m_blocks,
++      prob_m,
++      prob_n,
++      prob_k,
++      num_bits,
++      group_size,
++      has_act_order,
++      is_k_full,
++      has_zp,
++      is_zp_float);
++  int group_blocks = has_act_order ? 0 : (group_size == -1 ? -1 : group_size / 16);
++  auto kernel =
++      get_marlin_kernel<scalar_t, kIsEP, kHasBias, kExpertIdsAreSorted, kZeroInactiveOutput, kHasInactivePrefixCount>(
++          q_type,
++          thread_m_blocks,
++          th_config.thread_n / 16,
++          th_config.thread_k / 16,
++          m_block_size_8,
++          has_act_order,
++          has_zp,
++          group_blocks,
++          th_config.num_threads,
++          is_zp_float);
++  if (kernel == MarlinDefault) return 0;
++  constexpr int device_max_reg_size = 255 * 1024;
++  cudaFuncAttributes attr;
++  cudaFuncGetAttributes(&attr, kernel);
++  int reg_size = max(attr.numRegs, 1) * th_config.num_threads * 4;
++  int allow_count = min(
++      device_max_reg_size / reg_size,
++      max_shared_mem / (cache_size + kSharedMemoryValidityMargin + kSharedMemoryLaunchReserve));
++  allow_count = max(min(allow_count, thread_m_blocks == 1 ? 4 : 2), 1);
++  if (thread_m_blocks > 1) {
++    int problem_blocks = prob_n / th_config.thread_n * prob_m * top_k * 4;
++    if (problem_blocks < sms * allow_count) allow_count = max(problem_blocks / sms, 1);
++  }
++  return allow_count;
++}
++
+ template <
+     typename scalar_t,
+     bool kIsEP,
+@@ -774,10 +884,82 @@
+     thread_tfg = exec_cfg.tb_cfg;
+   }
+ 
++  // ---- RIG experiment overrides ----
++  const exec_config_t rig_default_cfg = exec_cfg;
++  const int rig_dev_sms = sms;
++  const int rig_env_tk = rig_env_int("RIG_MARLIN_THREAD_K", prob_n);
++  const int rig_env_tn = rig_env_int("RIG_MARLIN_THREAD_N", prob_n);
++  const int rig_env_nt = rig_env_int("RIG_MARLIN_NUM_THREADS", prob_n);
++  const int rig_env_bps = rig_env_int("RIG_MARLIN_BLOCKS_PER_SM", prob_n);
++  const int rig_env_sms = rig_env_int("RIG_MARLIN_SMS", prob_n);
++  const int rig_env_grid = rig_env_int("RIG_MARLIN_GRID", prob_n);
++  const int rig_env_regfile = rig_env_int("RIG_MARLIN_REGFILE_BYTES", prob_n);
++  if (rig_env_regfile > 0 && thread_k == -1) {
++    // Stock heuristic, but with a different register-file size in its CTAs-per-SM bound.
++    exec_cfg = determine_exec_config<
++        scalar_t,
++        kIsEP,
++        kHasBias,
++        kExpertIdsAreSorted,
++        kZeroInactiveOutput,
++        kHasInactivePrefixCount>(
++        q_type,
++        prob_m,
++        prob_n,
++        prob_k,
++        top_k,
++        thread_m_blocks,
++        m_block_size_8,
++        num_bits,
++        group_size,
++        has_act_order,
++        is_k_full,
++        has_zp,
++        is_zp_float,
++        max_shared_mem,
++        sms,
++        rig_env_regfile);
++    thread_tfg = exec_cfg.tb_cfg;
++  }
++  if (rig_env_tk > 0 && rig_env_tn > 0) {
++    thread_tfg = thread_config_t{
++        rig_env_tk, rig_env_tn, rig_env_nt > 0 ? rig_env_nt : rig_default_num_threads(rig_env_tk, rig_env_tn)};
++    exec_cfg.tb_cfg = thread_tfg;
++    // Same occupancy rule the stock heuristic would apply to this tile.
++    exec_cfg.blocks_per_sm = max(
++        rig_auto_allow_count<
++            scalar_t,
++            kIsEP,
++            kHasBias,
++            kExpertIdsAreSorted,
++            kZeroInactiveOutput,
++            kHasInactivePrefixCount>(
++            thread_tfg,
++            q_type,
++            prob_m,
++            prob_n,
++            prob_k,
++            top_k,
++            thread_m_blocks,
++            m_block_size_8,
++            num_bits,
++            group_size,
++            has_act_order,
++            is_k_full,
++            has_zp,
++            is_zp_float,
++            max_shared_mem,
++            sms),
++        1);
++  }
++  if (rig_env_bps > 0) exec_cfg.blocks_per_sm = rig_env_bps;
++  if (rig_env_sms > 0) sms = rig_env_sms;
++
+   int num_threads = thread_tfg.num_threads;
+   thread_k = thread_tfg.thread_k;
+   thread_n = thread_tfg.thread_n;
+   int blocks = sms * exec_cfg.blocks_per_sm;
++  if (rig_env_grid > 0) blocks = rig_env_grid;
+   if (exec_cfg.blocks_per_sm > 1) max_shared_mem = max_shared_mem / exec_cfg.blocks_per_sm - kSharedMemoryLaunchReserve;
+ 
+   int thread_k_blocks = thread_k / 16;
+@@ -866,6 +1048,41 @@
+   }
+ 
+   host::RuntimeDeviceCheck(cudaFuncSetAttribute(kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, max_shared_mem));
++
++  // ---- RIG experiment: co-residency guard and one-time config print ----
++  {
++    int occ = 0;
++    host::RuntimeDeviceCheck(
++        cudaOccupancyMaxActiveBlocksPerMultiprocessor(&occ, kernel, num_threads, max_shared_mem));
++    cudaFuncAttributes attr;
++    host::RuntimeDeviceCheck(cudaFuncGetAttributes(&attr, kernel));
++    static std::mutex rig_mu;
++    static std::set<std::array<int, 12>> rig_seen;
++    std::array<int, 12> key{
++        prob_m, prob_n, prob_k, top_k, moe_block_size, thread_k, thread_n, num_threads, exec_cfg.blocks_per_sm, sms,
++        blocks, (int)std::is_same<scalar_t, nv_bfloat16>::value};
++    {
++      std::lock_guard<std::mutex> g(rig_mu);
++      if (rig_seen.insert(key).second) {
++        std::fprintf(
++            stderr,
++            "[rig-marlin] prob_m=%d prob_n=%d prob_k=%d top_k=%d moe_block_size=%d thread_m_blocks=%d | "
++            "thread_k=%d thread_n=%d num_threads=%d blocks_per_sm=%d sms=%d grid=%d dyn_smem=%d regs=%d "
++            "occupancy=%d | stock default: thread_k=%d thread_n=%d num_threads=%d blocks_per_sm=%d sms=%d grid=%d\n",
++            prob_m, prob_n, prob_k, top_k, moe_block_size, thread_m_blocks, thread_k, thread_n, num_threads,
++            exec_cfg.blocks_per_sm, sms, blocks, max_shared_mem, attr.numRegs, occ, rig_default_cfg.tb_cfg.thread_k,
++            rig_default_cfg.tb_cfg.thread_n, rig_default_cfg.tb_cfg.num_threads, rig_default_cfg.blocks_per_sm,
++            rig_dev_sms, rig_dev_sms * rig_default_cfg.blocks_per_sm);
++        std::fflush(stderr);
++      }
++    }
++    // Split-K CTAs spin on each other's locks, so every CTA must be resident at once.
++    host::RuntimeCheck(
++        blocks <= occ * rig_dev_sms,
++        "[rig-marlin] grid ", blocks, " exceeds co-resident capacity ", occ, " x ", rig_dev_sms, " SMs");
++    // locks (workspace) and c_tmp are sized for at most 4 CTAs per SM.
++    host::RuntimeCheck(blocks <= 4 * rig_dev_sms, "[rig-marlin] grid ", blocks, " exceeds 4 x SMs (workspace size)");
++  }
+   // clang-format off
+   kernel<<<blocks, num_threads, max_shared_mem, stream>>>(
+       A_ptr, B_ptr, C_ptr, C_tmp_ptr, bias_ptr, s_ptr, s2_ptr, zp_ptr, g_idx_ptr,

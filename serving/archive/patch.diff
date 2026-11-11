@@ -1,0 +1,53 @@
+diff --git a/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py b/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
+index 41c463d..1399bdc 100644
+--- a/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
++++ b/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
+@@ -50,7 +50,18 @@ if TYPE_CHECKING:
+ _NVFP4_PER_TOKEN_SCALE_INV = 1.0 / (448.0 * 6.0)
+ 
+ _MARLIN_SHAPE_ALIGNMENT = 64
+-_MARLIN_BLOCK_SIZE_M_CANDIDATES = (8, 16, 32, 48, 64)
++_MARLIN_BLOCK_SIZE_M_CANDIDATES = (16, 32, 48, 64)
++
++
++def _marlin_block_size_m(routes_per_expert: float) -> int:
++    # An expert with more routes than one block takes another pass over its weights.
++    # Measured on H100: the cheaper 8-row block only pays below one route per expert.
++    if routes_per_expert < 1:
++        return 8
++    for block_size_m in _MARLIN_BLOCK_SIZE_M_CANDIDATES:
++        if routes_per_expert / block_size_m < 0.9:
++            break
++    return block_size_m
+ 
+ 
+ def _resolve_moe_runner_backend():
+@@ -407,9 +418,13 @@ class MuseSpark1xFp4Experts(nn.Module):
+         local_topk_ids = local_topk_ids.contiguous()
+         topk_weights = topk_scores.to(torch.float32).contiguous()
+ 
+-        for block_size_m in _MARLIN_BLOCK_SIZE_M_CANDIDATES:
+-            if num_tokens * topk / self.num_local_experts / block_size_m < 0.9:
+-                break
++        # Under EP only this rank's share of the routes lands on its experts.
++        align_num_experts = (
++            self.global_num_experts
++            if expert_map is not None
++            else self.num_local_experts
++        )
++        block_size_m = _marlin_block_size_m(num_tokens * topk / align_num_experts)
+ 
+         if num_tokens == 1 and topk <= 32 and expert_map is None:
+             from sglang.kernels.ops.moe.moe_align_single_token import (
+@@ -422,11 +437,6 @@ class MuseSpark1xFp4Experts(nn.Module):
+                 )
+             )
+         else:
+-            align_num_experts = (
+-                self.global_num_experts
+-                if expert_map is not None
+-                else self.num_local_experts
+-            )
+             sorted_token_ids, expert_ids, num_tokens_post_padded = moe_align_block_size(
+                 local_topk_ids,
+                 block_size_m,
