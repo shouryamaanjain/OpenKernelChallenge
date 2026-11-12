@@ -1,0 +1,722 @@
+# 2026-11-12T10:37:48+00:00 replay server
+# env PYTHONPATH=/work/serving/rig/replay
+# env RIG_REPLAY=1
+# env RIG_REPLAY_OUT=/nvme/replay
+# env RIG_REPLAY_RECORDS=/nvme/records/night1
+# env SGLANG_BUILD_COMMIT=297e54fd105e974cdf401e5b4d20253a22c16f90
+# env SGLANG_BUILD_URL=https://github.com/sgl-project/sglang/actions/runs/40978390987
+# env SGLANG_IMAGE_TAG=lmsysorg/sglang:v0.5.23
+# env SGLANG_RUST_BUILD_MODE=never
+# env SGLANG_TIMEOUT_KEEP_ALIVE=3600
+# python -m sglang.launch_server --model-path /nvme/muse --speculative-draft-model-path /nvme/dflash2 --speculative-algorithm DFLASH --speculative-num-draft-tokens 8 --speculative-draft-attention-backend fa4 --tp-size 1 --quantization modelopt_fp4 --moe-runner-backend marlin --load-format dummy --speculative-draft-load-format auto --mm-feature-transport cpu --context-length 131072 --chunked-prefill-size 4096 --mem-fraction-static 0.80 --max-total-tokens 65536 --max-running-requests 32 --cuda-graph-max-bs-decode 32 --disable-radix-cache --disable-prefill-cuda-graph --random-seed 1234 --skip-server-warmup --watchdog-timeout 900 --host 127.0.0.1 --port 30210 --disable-overlap-schedule
+/sgl-workspace/sglang/python/sglang/launch_server.py:71: UserWarning: 'python -m sglang.launch_server' is still supported, but 'sglang serve' is the recommended entrypoint.
+  Example: sglang serve --model-path <model> [options]
+  warnings.warn(
+[2026-11-12 10:37:56] MuseSparkForConditionalGeneration environment defaults: SGLANG_ENABLE_CUDA_GRAPH_DEDUP=True SGLANG_ENABLE_GRAPH_POOL_BORROW=True SGLANG_ENABLE_GRAPH_POOL_PRECARVE=True SGLANG_ENABLE_POST_CAPTURE_KV_SIZING=True SGLANG_OPT_UNIFIED_CACHE_FREE_OUT_OF_WINDOW_SLOTS=False SGLANG_FLASHINFER_NVFP4_PER_TOKEN_ACTIVATION=True
+[2026-11-12 10:37:56] Hybrid SWA model detected. architectures=['MuseSparkForConditionalGeneration']
+[2026-11-12 10:37:56] Enable TF32 matmul by default for Muse Spark
+[2026-11-12 10:37:56] Use fp8_e4m3 KV cache by default for Muse Spark
+[2026-11-12 10:37:56] Attention backend not specified. Use fa3 backend by default.
+[2026-11-12 10:37:58] Defaulting --reasoning-parser to 'muse' for model architecture 'MuseSparkForConditionalGeneration'
+[2026-11-12 10:37:58] Defaulting --tool-call-parser to 'muse' for model architecture 'MuseSparkForConditionalGeneration'
+[2026-11-12 10:37:58] Defaulting --chat-template to '/nvme/muse/chat_template.jinja' for MuseSparkForConditionalGeneration.
+[2026-11-12 10:37:58] server_args={'model_path': '/nvme/muse', 'tokenizer_path': '/nvme/muse', 'tokenizer_mode': 'auto', 'tokenizer_backend': 'huggingface', 'tokenizer_worker_num': 1, 'detokenizer_worker_num': 1, 'skip_tokenizer_init': False, 'load_format': 'dummy', 'model_loader_extra_config': '{}', 'trust_remote_code': False, 'context_length': 131072, 'is_embedding': False, 'enable_multimodal': None, 'revision': None, 'model_impl': 'auto', 'model_config_parser': 'auto', 'json_model_override_args': '{}', 'dtype': 'auto', 'quantization': 'modelopt_fp4', 'quantization_param_path': None, 'kv_cache_dtype': 'fp8_e4m3', 'enable_fp32_lm_head': False, 'modelopt_quant': None, 'modelopt_checkpoint_restore_path': None, 'modelopt_checkpoint_save_path': None, 'modelopt_export_path': None, 'quantize_and_serve': False, 'rl_quant_profile': None, 'enable_tf32_matmul': True, 'mem_fraction_static': 0.8, 'max_running_requests': 32, 'max_queued_requests': None, 'max_total_tokens': 65536, 'chunked_prefill_size': 4096, 'prefill_decode_interval': 0, 'enable_dynamic_chunking': False, 'max_prefill_tokens': 16384, 'prefill_max_requests': None, 'schedule_policy': 'fcfs', 'enable_priority_scheduling': False, 'disable_priority_preemption': False, 'default_priority_value': None, 'abort_on_priority_when_disabled': False, 'schedule_low_priority_values_first': False, 'priority_scheduling_preemption_threshold': 10, 'retraction_policy': 'length', 'schedule_conservativeness': 1.0, 'page_size': 1, 'c128_page_size': 16, 'swa_full_tokens_ratio': 0.8, 'disable_hybrid_swa_memory': False, 'radix_eviction_policy': 'lru', 'radix_eviction_policy_config': None, 'prefill_only_disable_kv_cache': False, 'disable_radix_cache': True, 'enable_page_major_kv_layout': False, 'enable_unified_memory': False, 'disable_chunked_prefix_cache': False, 'disable_overlap_schedule': True, 'num_continuous_decode_steps': 1, 'scheduler_recv_interval': 1, 'enable_mixed_chunk': False, 'nccl_port': None, 'dist_timeout': None, 'dist_init_addr': None, 'gated_launch_port': None, 'nnodes': 1, 'node_rank': 0, 'tp_size': 1, 'dcp_size': 1, 'pp_size': 1, 'pp_max_micro_batch_size': None, 'pp_async_batch_depth': 0, 'dp_size': 1, 'attn_dp_size': 1, 'load_balance_method': 'round_robin', 'attn_cp_size': 1, 'moe_dp_size': 1, 'dwdp_size': 1, 'dcp_comm_backend': 'ag_rs', 'dcp_replicate_q_proj': None, 'enable_prefill_cp': False, 'cp_strategy': None, 'enable_dsa_cache_layer_split': False, 'enable_cp_decode_attn_tp': False, 'enable_kv_cache_sharding': False, 'enable_dp_attention': False, 'enable_dp_attention_local_control_broadcast': False, 'enable_dp_lm_head': False, 'enable_tp_lm_head_all_to_all': False, 'enable_attn_tp_input_scattered': False, 'enable_shared_experts_attn_tp': False, 'shared_experts_tp_size': None, 'enable_dense_mlp_attn_tp': False, 'enable_layernorm_sp': False, 'disable_attn_tp_gather': False, 'enable_p2p_check': False, 'device': 'cuda', 'base_gpu_id': 0, 'gpu_id_step': 1, 'random_seed': 1234, 'mlx_enable_sampling': False, 'watchdog_timeout': 900.0, 'soft_watchdog_timeout': None, 'sleep_on_idle': False, 'use_ray': False, 'custom_sigquit_handler': None, 'numa_node': None, 'gc_threshold': None, 'host': '127.0.0.1', 'port': 30210, 'fastapi_root_path': '', 'smg_grpc_mode': False, 'grpc_mode': False, 'grpc_port': None, 'grpc_worker_threads': 4, 'sidecar': None, 'sidecar_args': None, 'skip_server_warmup': True, 'warmups': None, 'enable_http2': False, 'http2_max_concurrent_streams': 200, 'http2_initial_connection_window_size': 1048576, 'ssl_keyfile': None, 'ssl_certfile': None, 'ssl_ca_certs': None, 'ssl_keyfile_password': None, 'enable_ssl_refresh': False, 'api_key': None, 'admin_api_key': None, 'served_model_name': '/nvme/muse', 'weight_version': 'default', 'chat_template': '/nvme/muse/chat_template.jinja', 'trust_request_chat_template': False, 'hf_chat_template_name': None, 'completion_template': None, 'file_storage_path': None, 'enable_cache_report': False, 'return_input_ids': False, 'return_output_ids': False, 'reasoning_parser': 'muse', 'default_chat_template_kwargs': None, 'strip_thinking_cache': False, 'enable_strict_thinking': False, 'tool_call_parser': 'muse', 'tool_server': None, 'sampling_defaults': 'model', 'asr_max_buffer_seconds': 60, 'asr_max_concurrent_sessions': 32, 'preferred_sampling_params': None, 'allow_auto_truncate': False, 'stream_interval': 1, 'batch_notify_size': 16, 'stream_response_default_include_usage': False, 'incremental_streaming_output': False, 'enable_streaming_session': False, 'enable_session_radix_cache': False, 'log_level': 'info', 'log_level_http': None, 'log_requests': False, 'log_requests_level': 2, 'log_requests_format': 'text', 'log_requests_target': None, 'uvicorn_access_log_exclude_prefixes': [], 'crash_dump_folder': None, 'show_time_cost': False, 'enable_metrics': False, 'smg_http_sidecar_port': None, 'enable_mfu_metrics': False, 'enable_metrics_for_all_schedulers': False, 'load_snapshot_publish_interval': 15, 'tokenizer_metrics_custom_labels_header': 'x-custom-labels', 'tokenizer_metrics_allowed_custom_labels': None, 'extra_metric_labels': None, 'bucket_time_to_first_token': None, 'bucket_inter_token_latency': None, 'bucket_e2e_request_latency': None, 'prompt_tokens_buckets': None, 'generation_tokens_buckets': None, 'gc_warning_threshold_secs': 0.0, 'decode_log_interval': 40, 'enable_request_time_stats_logging': False, 'kv_events_config': None, 'load_publish_endpoint': None, 'enable_forward_pass_metrics': False, 'forward_pass_metrics_worker_id': '', 'forward_pass_metrics_ipc_name': None, 'enable_trace': False, 'trace_modules': 'request', 'otlp_traces_endpoint': 'localhost:4317', 'export_metrics_to_file': False, 'export_metrics_to_file_dir': None, 'stat_loggers': None, 'constrained_json_whitespace_pattern': None, 'constrained_json_disable_any_whitespace': False, 'constrained_json_max_whitespace_cnt': None, 'attention_backend': 'fa3', 'decode_attention_backend': None, 'enable_lean_attention': None, 'prefill_attention_backend': None, 'sampling_backend': 'flashinfer', 'grammar_backend': 'xgrammar', 'radix_cache_backend': None, 'mm_attention_backend': None, 'fp8_gemm_runner_backend': 'auto', 'fp4_gemm_runner_backend': 'auto', 'bf16_gemm_backend': 'auto', 'dsa_prefill_backend': None, 'dsv4_prefill_backend': 'auto', 'dsa_decode_backend': None, 'dsa_paged_mqa_logits_backend': 'auto', 'dsa_topk_backend': 'sgl-kernel', 'disable_flashinfer_autotune': False, 'flashinfer_autotune_skip_ops': None, 'mamba_backend': 'triton', 'cuda_graph_config': {'decode': {'backend': 'full', 'max_bs': 32, 'bs': [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32], 'tc_compiler': 'eager', 'max_context_size': None, 'full_prefill_max_req': None, 'full_prefill_prefix_chunk_tokens': None, 'max_seq_len': None}, 'prefill': {'backend': 'disabled', 'max_bs': 4096, 'bs': [4, 8, 12, 16, 20, 24, 28, 32, 48, 64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240, 256, 288, 320, 352, 384, 416, 448, 480, 512, 576, 640, 704, 768, 832, 896, 960, 1024, 1280, 1536, 1792, 2048, 2304, 2560, 2816, 3072, 3328, 3584, 3840, 4096], 'tc_compiler': 'eager', 'max_context_size': None, 'full_prefill_max_req': None, 'full_prefill_prefix_chunk_tokens': None, 'max_seq_len': None}}, 'cuda_graph_backend_decode': None, 'cuda_graph_backend_prefill': None, 'cuda_graph_max_bs_decode': 32, 'cuda_graph_max_bs_prefill': None, 'cuda_graph_bs_decode': None, 'cuda_graph_bs_prefill': None, 'cuda_graph_prefill_max_context': None, 'disable_prefill_cuda_graph': True, 'disable_decode_cuda_graph': False, 'disable_cuda_graph': False, 'disable_cuda_graph_padding': False, 'enable_profile_cuda_graph': False, 'enable_cudagraph_gc': False, 'debug_cuda_graph': False, 'enable_layerwise_nvtx_marker': False, 'enable_nccl_nvls': False, 'enable_symm_mem': False, 'triton_attention_reduce_in_fp32': False, 'triton_attention_num_kv_splits': 8, 'triton_attention_split_tile_size': None, 'flashinfer_mla_disable_ragged': False, 'enable_fused_qk_norm_rope': None, 'enable_precise_embedding_interpolation': False, 'enable_fused_moe_sum_all_reduce': False, 'enable_deepseek_v4_fp4_indexer': False, 'disable_custom_all_reduce': False, 'enable_mscclpp': False, 'enable_torch_symm_mem': False, 'enable_scattered_sconv': False, 'pre_warm_nccl': False, 'boundary_reduction': 'rs+rsv', 'enable_quant_communications': False, 'enable_flashinfer_allreduce_fusion': False, 'enforce_disable_flashinfer_allreduce_fusion': False, 'flashinfer_allreduce_fusion_backend': None, 'enable_aiter_allreduce_fusion': False, 'enable_torch_compile': False, 'enable_torch_compile_debug_mode': False, 'torch_compile_max_bs': 32, 'speculative_algorithm': 'DFLASH', 'uno_lora_path': None, 'speculative_draft_model_path': '/nvme/dflash2', 'speculative_draft_model_revision': 'main', 'speculative_draft_load_format': 'auto', 'speculative_num_steps': 1, 'speculative_eagle_topk': 1, 'speculative_num_draft_tokens': 8, 'speculative_dflash_block_size': None, 'speculative_dspark_block_size': None, 'speculative_dspark_sps_table_path': None, 'speculative_dspark_confidence_sts_path': None, 'speculative_dspark_align_verify_tokens_to_graph_tier': False, 'speculative_accept_threshold_single': 1.0, 'speculative_accept_threshold_acc': 1.0, 'speculative_use_rejection_sampling': False, 'speculative_token_map': None, 'speculative_attention_mode': 'prefill', 'speculative_draft_attention_backend': 'fa4', 'speculative_dsa_topk_backend': 'sgl-kernel', 'speculative_draft_kv_cache_dtype': None, 'speculative_draft_window_size': None, 'speculative_moe_runner_backend': 'marlin', 'speculative_moe_a2a_backend': None, 'speculative_enable_w4a4_mxfp4_megamoe': None, 'speculative_draft_model_quantization': 'modelopt_fp4', '_speculative_draft_quantization_explicitly_set': False, 'enable_multi_layer_eagle': False, 'speculative_adaptive': False, 'speculative_adaptive_config': None, 'decoupled_spec_bind_endpoint': None, 'decoupled_spec_connect_endpoints': None, 'decoupled_spec_rank': None, 'decoupled_spec_role': 'null', 'spec_trace_dir': None, 'speculative_ngram_min_bfs_breadth': 1, 'speculative_ngram_max_bfs_breadth': 10, 'speculative_ngram_match_type': 'BFS', 'speculative_ngram_max_trie_depth': 18, 'speculative_ngram_capacity': 10000000, 'speculative_ngram_external_corpus_path': None, 'speculative_ngram_external_sam_budget': 0, 'speculative_ngram_external_corpus_max_tokens': 10000000, 'ep_size': 1, 'moe_a2a_backend': 'none', 'enable_w4a4_mxfp4_megamoe': False, 'deepep_v2_mode': 'direct', 'moe_runner_backend': 'marlin', 'flashinfer_mxfp4_moe_precision': 'default', 'deepep_mode': 'auto', 'fuseep_mode': 2, 'deepep_dispatcher_output_dtype': 'auto', 'ep_num_redundant_experts': 0, 'ep_dispatch_algorithm': None, 'init_expert_location': 'trivial', 'enable_eplb': False, 'eplb_algorithm': 'auto', 'eplb_rebalance_num_iterations': 1000, 'eplb_rebalance_layers_per_chunk': None, 'eplb_min_rebalancing_utilization_threshold': 1.0, 'expert_distribution_recorder_mode': None, 'expert_distribution_recorder_buffer_size': 1000, 'expert_balancedness_report_mode': 'off', 'deepep_config': None, 'moe_dense_tp_size': None, 'elastic_ep_backend': None, 'enable_elastic_expert_backup': False, 'mooncake_ib_device': None, 'enable_waterfill': False, 'ep_join_mode': None, 'ep_join_rank_offset': 0, 'elastic_ep_initial_size': None, 'max_ep_size': None, 'elastic_ep_scale_timeout': 600, 'disable_flashinfer_cutlass_moe_fp4_allgather': False, 'disable_shared_experts_fusion': False, 'enforce_shared_experts_fusion': False, 'max_mamba_cache_size': None, 'mamba_ssm_dtype': None, 'mamba_max_states_per_path': -1, 'enable_mamba_cache_stochastic_rounding': False, 'mamba_cache_philox_rounds': 0, 'mamba_full_memory_ratio': 0.9, 'mamba_radix_cache_strategy': 'auto', 'uses_mamba_radix_cache': False, 'mamba_track_interval': 256, 'enable_int8_mamba_checkpoint': False, 'int8_mamba_ckpt_size': None, 'linear_attn_backend': 'triton', 'linear_attn_decode_backend': None, 'linear_attn_prefill_backend': None, 'linear_attn_verify_backend': None, 'enable_linear_replayssm': False, 'linear_replayssm_cache_len': 16, 'enable_linear_replayssm_spec': False, 'enable_hierarchical_cache': False, 'hicache_host_memory_mode': 'cache', 'hicache_ratio': 2.0, 'hicache_size': 0, 'hicache_write_policy': 'write_through', 'hicache_io_backend': 'kernel', 'hicache_mem_layout': 'page_first', 'hicache_storage_backend': None, 'hicache_storage_prefetch_policy': 'timeout', 'hicache_storage_backend_extra_config': None, 'hicache_storage_prefetch_retry_poll_interval': 8, 'hicache_storage_prefetch_retry_max_attempts': 8, 'enable_unified_cache_external_linker': False, 'unified_cache_external_linker_backend': 'mooncake', 'enable_hisparse': False, 'hisparse_config': None, 'enable_broadcast_mm_inputs_process': False, 'enable_prefix_mm_cache': False, 'mm_enable_dp_encoder': False, 'mm_process_config': {}, 'mm_processor_worker_num': 0, 'mm_io_worker_num': 0, 'allowed_media_domains': [], 'media_url_max_file_size_mb': 64, 'mm_preprocess_cache_size_mb': None, 'trust_mm_content_hashes': False, 'limit_mm_data_per_request': None, 'enable_mm_global_cache': False, 'image_processor_backend': 'auto', 'mm_global_cache_backend': 'mooncake', 'disable_fast_image_processor': False, 'mm_feature_transport': 'cpu', 'enable_lora': None, 'enable_lora_overlap_loading': None, 'max_lora_rank': None, 'lora_target_modules': None, 'lora_paths': None, 'max_loaded_loras': None, 'max_loras_per_batch': 8, 'lora_eviction_policy': 'lru', 'lora_backend': 'csgmv', 'max_lora_chunk_size': 16, 'experts_shared_outer_loras': None, 'lora_use_virtual_experts': False, 'lora_strict_loading': False, 'lora_drain_wait_threshold': 0.0, 'enable_two_batch_overlap': False, 'enable_single_batch_overlap': False, 'tbo_token_distribution_threshold': 0.48, 'cpu_offload_gb': 0, 'offload_group_size': -1, 'offload_num_in_group': 1, 'offload_prefetch_step': 1, 'offload_mode': 'cpu', 'enable_lmcache': False, 'lmcache_config_file': None, 'enable_flexkv': False, 'flexkv_config_file': None, 'kt_weight_path': None, 'kt_method': 'AMXINT4', 'kt_cpuinfer': None, 'kt_threadpool_count': 2, 'kt_num_gpu_experts': None, 'kt_max_deferred_experts_per_token': None, 'dllm_algorithm': None, 'dllm_algorithm_config': None, 'dllm_fdfo': True, 'disaggregation_mode': 'null', 'disaggregation_transfer_backend': 'mooncake', 'disaggregation_bootstrap_port': 8998, 'disaggregation_ib_device': None, 'disaggregation_decode_enable_radix_cache': False, 'disaggregation_decode_enable_offload_kvcache': False, 'disaggregation_decode_retraction_backup': None, 'num_reserved_decode_tokens': 512, 'disaggregation_decode_extra_slots': None, 'disaggregation_decode_polling_interval': 1, 'optimistic_prefill_attempts': 0, 'encoder_only': False, 'language_only': False, 'language_model_only': False, 'encoder_transfer_backend': 'zmq_to_scheduler', 'encoder_urls': [], 'encoder_bootstrap_port': 8997, 'encoder_register_urls': [], 'enable_adaptive_dispatch_to_encoder': False, 'enable_pdmux': False, 'pdmux_config_path': None, 'sm_group_num': 8, 'startup_weight_load_mode': 'serial', 'custom_weight_loader': [], 'weight_loader_disable_mmap': False, 'weight_loader_prefetch_checkpoints': False, 'weight_loader_prefetch_num_threads': 4, 'weight_loader_drop_cache_after_load': False, 'remote_instance_weight_loader_seed_instance_ip': None, 'remote_instance_weight_loader_seed_instance_service_port': None, 'remote_instance_weight_loader_send_weights_group_ports': None, 'remote_instance_weight_loader_backend': 'nccl', 'remote_instance_weight_loader_start_seed_via_transfer_engine': False, 'engine_info_bootstrap_port': 6789, 'modelexpress_config': None, 'download_dir': None, 'model_checksum': None, 'delete_ckpt_after_loading': False, 'decrypted_config_file': None, 'decrypted_draft_config_file': None, 'checkpoint_engine_wait_weights_before_ready': False, 'enable_prefill_delayer': False, 'prefill_delayer_max_delay_passes': 30, 'prefill_delayer_token_usage_low_watermark': None, 'prefill_delayer_forward_passes_buckets': None, 'prefill_delayer_wait_seconds_buckets': None, 'prefill_delayer_queue_min_ratio': None, 'prefill_delayer_max_delay_ms': None, 'min_free_slots_delay': None, 'enable_deterministic_inference': False, 'rl_on_policy_target': None, 'kv_canary': 'none', 'kv_canary_real_data': 'none', 'kv_canary_sweep_interval': 0, 'enable_dynamic_batch_tokenizer': False, 'dynamic_batch_tokenizer_batch_size': 32, 'dynamic_batch_tokenizer_batch_timeout': 0.002, 'enable_tokenizer_batch_encode': False, 'disable_tokenizer_batch_decode': False, 'debug_tensor_dump_output_folder': None, 'debug_tensor_dump_layers': None, 'debug_tensor_dump_input_file': None, 'enable_memory_saver': False, 'enable_weights_cpu_backup': False, 'enable_draft_weights_cpu_backup': False, 'enable_custom_logit_processor': False, 'enable_return_hidden_states': False, 'return_hidden_states_mode': None, 'enable_return_routed_experts': False, 'enable_return_indexer_topk': False, 'sampling_mask_max_tokens': 4096, 'disable_outlines_disk_cache': False, 'enable_mis': False, 'weight_cache_mode': 'off', 'weight_cache_socket': None, 'weight_cache_timeout': 1800, 'forward_hooks': None, 'msprobe_dump_config': None, 'ple_offload_embedding': None, 'ple_offload_backend': 'pinned', 'ple_offload_dir': None, 'disaggregation_enable_kv_checksum': False, 'enable_pd_role_switch': False, 'speculative_domino_candidate_pool_size': 2048, 'flashinfer_a2a_dispatch_type': None, 'cuda_graph_max_seq_len_prefill': None, 'prefill_kv_cache_dequant_dtype': 'auto', 'dsv4_attn_backend': 'auto', 'otlp_service_name': None, '_radix_eviction_policy_explicitly_set': False, 'hicache_host_memory_fraction': 0.8, 'enable_linker_mla_dedup': False, '_swa_full_tokens_ratio_explicitly_set': False, 'swa_prefix_tails': None, 'enable_encoder_swa_bounded_replay': False, 'enable_decoder_swa_bounded_replay': None, 'enable_response_store': False, 'disaggregation_decode_host_receive_threshold': 1.0, 'qsa_indexer_dtype': 'auto', 'disaggregation_decode_allocation_policy': 'early', 'speculative_boundary_reduction': 'ar', 'speculative_use_block_verification': False, 'speculative_draft_sink_size': None, 'disable_aiter_allreduce_fusion_in_prefill': False, 'disable_aiter_allreduce_fusion_in_decode': False, 'enable_amd_monokernel': False, 'dsa_triton_union': 0, 'enable_dsa_fused_indexer': None, 'enable_cp_tp_group_sharing': False, 'enable_watermark': False, 'watermark_config': '<redacted>', 'watermark_key': '<redacted>', 'watermark_key_b': '<redacted>', 'watermark_context_window': 4, 'watermark_mixing_probability': 0.5, 'watermark_max_probability': 1.0, 'watermark_default_enabled': False, 'watermark_enforce_all': False, 'grpc_response_timeout_secs': 300, 'enable_paged_experts': False, 'paged_experts_num_resident': None, 'enable_nvidia_megakernel': False, 'enable_megamoe_for_layernorm_sp': False, 'enable_http_worker_reuseport': False, 'prefill_decode_interval_min_bs': 0, 'unified_cache_external_linker_config': None, 'enable_return_aux_hidden_states': False, 'aux_hidden_state_capture': None, 'return_aux_hidden_state_layer_ids': None}
+[2026-11-12 10:38:08] Init parallel begin.
+[2026-11-12 10:38:08] Init parallel ends. elapsed=0.22 s
+[rig-replay-shim pid=10237] MuseSparkForConditionalGeneration.forward -> replay.fake_forward
+[2026-11-12 10:38:10] Processor tokenizer for /nvme/muse is TokenizersBackend, reloading via get_tokenizer
+[2026-11-12 10:38:12] Processor tokenizer for /nvme/muse is TokenizersBackend, reloading via get_tokenizer
+[rig-replay-shim pid=10291] MuseSparkForConditionalGeneration.forward -> replay.fake_forward
+[2026-11-12 10:38:18] Multimodal preprocess cache enabled for MuseSpark1xOmniMultimodalProcessor: 256 MiB total (256 MiB per tokenizer worker), at most 8192 entries; caller content hashes are verified.
+[2026-11-12 10:38:18] Memory baseline taken. mem usage=0.00 GB
+[2026-11-12 10:38:18] Load weight begin. avail mem=78.51 GB
+[2026-11-12 10:38:18] Detected nvfp4 checkpoint.
+[2026-11-12 10:38:18] Finalize AR fusion unavailable: requires Blackwell TP4/EP4 or TP8/EP8 without DP attention. Using separate finalize and AR.
+[rig-replay-shim pid=10291] MuseSpark1xModel built with 62 hollow decoder layers
+[2026-11-12 10:38:18] Multimodal attention backend not set. Use fa3.
+[2026-11-12 10:38:18] Using fa3 as multimodal attention backend.
+[2026-11-12 10:38:19] Multimodal preprocess cache enabled for MuseSpark1xOmniMultimodalProcessor: 256 MiB total (256 MiB per tokenizer worker), at most 8192 entries; caller content hashes are verified.
+[rig-replay pid=10291] real embed_tokens / lm_head / norm loaded from /nvme/muse in 0.7s
+[2026-11-12 10:38:19] Using FP8 KV cache but no scaling factors provided. Defaulting to scaling factors of 1.0.
+[2026-11-12 10:38:19] Load weight end. elapsed=0.78 s, type=MuseSparkForConditionalGeneration, quant=modelopt_fp4, quant_algo=NVFP4, avail mem=68.25 GB, mem usage=10.26 GB.
+[2026-11-12 10:38:20] Multimodal processor concurrency enabled with 2 isolated worker threads (auto).
+[2026-11-12 10:38:20] Loading chat template from argument: /nvme/muse/chat_template.jinja
+[2026-11-12 10:38:20] Detected user specified Jinja chat template with content format: openai
+[2026-11-12 10:38:21] Processor tokenizer for /nvme/muse is TokenizersBackend, reloading via get_tokenizer
+[rig-replay-shim pid=10291] source-patched sglang.srt.speculative.dflash_worker_v2 (1 edit(s))
+[rig-replay-shim pid=10291] dflash_worker_v2: draft hook + commit logger installed
+[2026-11-12 10:38:27] Using draft model load_format: 'auto'
+[2026-11-12 10:38:27] Memory baseline taken. mem usage=0.00 GB
+[2026-11-12 10:38:27] Load weight begin. avail mem=68.25 GB
+Multi-thread loading shards:   0% Completed | 0/1 [00:00<?, ?it/s]Multi-thread loading shards: 100% Completed | 1/1 [00:00<00:00,  1.38it/s]Multi-thread loading shards: 100% Completed | 1/1 [00:00<00:00,  1.38it/s]
+[2026-11-12 10:38:27] Using FP8 KV cache but no scaling factors provided. Defaulting to scaling factors of 1.0.
+[2026-11-12 10:38:27] Load weight end. elapsed=0.83 s, type=DFlash2DraftModel, avail mem=58.59 GB, mem usage=9.66 GB.
+[2026-11-12 10:38:27] DFLASH fa4 draft: overriding KV cache dtype torch.float8_e4m3fn -> torch.bfloat16 (fa4 needs K.dtype == Q.dtype; cannot read the target's quantized KV).
+[2026-11-12 10:38:28] Initialized DFLASH draft runner. attention_backend=fa4, model=DFlash2DraftModel, block_size=8, draft_window_size=None, compact_cache=False
+[2026-11-12 10:38:28] DFLASH draft runner ready. mask_token=<|MASK|>, mask_token_id=200002, mask_token_id_override=200002, noise_embed_scale=1.0
+[2026-11-12 10:38:28] DFLASH fused KV materialization enabled. n_layers=5, num_kv_heads=8, head_dim=128
+[2026-11-12 10:38:28] DFLASH fa4 draft: overriding KV cache dtype torch.float8_e4m3fn -> torch.bfloat16 (fa4 needs K.dtype == Q.dtype; cannot read the target's quantized KV).
+[2026-11-12 10:38:28] Reserving 0.10 GB of the KV budget for post-sizing multimodal allocations (feature-transport pools + embedding cache).
+[2026-11-12 10:38:28] Full KV Cache is allocated. dtype: torch.float8_e4m3fn, #tokens: 65536, K size: 1.00 GB, V size: 1.00 GB
+[2026-11-12 10:38:28] SWA KV Cache is allocated. dtype: torch.float8_e4m3fn, #tokens: 65536, K size: 2.88 GB, V size: 2.88 GB
+[2026-11-12 10:38:28] SWAKVPool mem usage: 7.75 GB, swa size: 65536, full size: 65536
+[2026-11-12 10:38:28] Memory pool end. avail mem=50.56 GB
+[2026-11-12 10:38:28] KV Cache is allocated. dtype: torch.bfloat16, #tokens: 65536, K size: 0.63 GB, V size: 0.63 GB
+[2026-11-12 10:38:28] Memory pool end. avail mem=49.30 GB
+[2026-11-12 10:38:28] Overriding draft attention backend to fa4.
+[rig-replay-shim pid=10291] target worker: decode CUDA graph capture skipped (replayed forward)
+[2026-11-12 10:38:28] Disable prefill CUDA graph because cuda_graph_config resolved prefill.backend='disabled' (e.g. via --cuda-graph-backend-prefill=disabled or auto-disable rules).
+[2026-11-12 10:38:28] DFLASH selector decode folded into the draft cuda graph (sampling_enabled=True).
+[2026-11-12 10:38:28] Disable prefill CUDA graph because cuda_graph_config resolved prefill.backend='disabled' (e.g. via --cuda-graph-backend-prefill=disabled or auto-disable rules).
+[2026-11-12 10:38:28] Capture draft verify CUDA graph begin. backend=full, num_tokens_per_req=8, avail mem=49.23 GB
+[2026-11-12 10:38:28] Draft metadata glue graph off: the attention backend declares no host-free draft prep.
+  0%|          | 0/20 [00:00<?, ?it/s]Capturing batches (bs=32 avail_mem=48.97 GB):   0%|          | 0/20 [00:00<?, ?it/s][2026-11-12 10:38:31] Graph pool pre-carved: 0.15 GB
+Capturing batches (bs=32 avail_mem=48.97 GB):   5%|▌         | 1/20 [00:02<00:41,  2.17s/it]Capturing batches (bs=30 avail_mem=48.79 GB):   5%|▌         | 1/20 [00:02<00:41,  2.17s/it]Capturing batches (bs=28 avail_mem=48.79 GB):   5%|▌         | 1/20 [00:02<00:41,  2.17s/it]Capturing batches (bs=26 avail_mem=48.79 GB):   5%|▌         | 1/20 [00:02<00:41,  2.17s/it]Capturing batches (bs=26 avail_mem=48.79 GB):  20%|██        | 4/20 [00:02<00:07,  2.26it/s]Capturing batches (bs=24 avail_mem=48.79 GB):  20%|██        | 4/20 [00:02<00:07,  2.26it/s]Capturing batches (bs=22 avail_mem=48.79 GB):  20%|██        | 4/20 [00:02<00:07,  2.26it/s]Capturing batches (bs=20 avail_mem=48.79 GB):  20%|██        | 4/20 [00:02<00:07,  2.26it/s]Capturing batches (bs=20 avail_mem=48.79 GB):  35%|███▌      | 7/20 [00:02<00:02,  4.40it/s]Capturing batches (bs=18 avail_mem=48.79 GB):  35%|███▌      | 7/20 [00:02<00:02,  4.40it/s]Capturing batches (bs=16 avail_mem=48.79 GB):  35%|███▌      | 7/20 [00:02<00:02,  4.40it/s]Capturing batches (bs=14 avail_mem=48.78 GB):  35%|███▌      | 7/20 [00:02<00:02,  4.40it/s]Capturing batches (bs=14 avail_mem=48.78 GB):  50%|█████     | 10/20 [00:02<00:01,  6.84it/s]Capturing batches (bs=12 avail_mem=48.78 GB):  50%|█████     | 10/20 [00:02<00:01,  6.84it/s]Capturing batches (bs=10 avail_mem=48.78 GB):  50%|█████     | 10/20 [00:02<00:01,  6.84it/s]Capturing batches (bs=8 avail_mem=48.78 GB):  50%|█████     | 10/20 [00:02<00:01,  6.84it/s] Capturing batches (bs=8 avail_mem=48.78 GB):  65%|██████▌   | 13/20 [00:02<00:00,  9.42it/s]Capturing batches (bs=7 avail_mem=48.78 GB):  65%|██████▌   | 13/20 [00:02<00:00,  9.42it/s]Capturing batches (bs=6 avail_mem=48.78 GB):  65%|██████▌   | 13/20 [00:02<00:00,  9.42it/s]Capturing batches (bs=5 avail_mem=48.78 GB):  65%|██████▌   | 13/20 [00:02<00:00,  9.42it/s]Capturing batches (bs=5 avail_mem=48.78 GB):  80%|████████  | 16/20 [00:02<00:00, 12.12it/s]Capturing batches (bs=4 avail_mem=48.78 GB):  80%|████████  | 16/20 [00:02<00:00, 12.12it/s]Capturing batches (bs=3 avail_mem=48.77 GB):  80%|████████  | 16/20 [00:02<00:00, 12.12it/s]Capturing batches (bs=2 avail_mem=48.77 GB):  80%|████████  | 16/20 [00:02<00:00, 12.12it/s]Capturing batches (bs=2 avail_mem=48.77 GB):  95%|█████████▌| 19/20 [00:02<00:00, 14.48it/s]Capturing batches (bs=1 avail_mem=48.77 GB):  95%|█████████▌| 19/20 [00:02<00:00, 14.48it/s]Capturing batches (bs=1 avail_mem=48.77 GB): 100%|██████████| 20/20 [00:03<00:00,  6.51it/s]
+[2026-11-12 10:38:32] Capture draft verify CUDA graph end. bs=[1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32], elapsed=3.99 s, mem usage=0.46 GB, avail mem=48.77 GB.
+[2026-11-12 10:38:33] Graph pool borrow capacity: 124.0 MiB available, largest contiguous region 120.5 MiB, 6 regions
+[2026-11-12 10:38:33] Graph pool borrow pre-carved: 88.0 MiB
+[rank0]:[W1112 10:38:33.174325920 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 207618048 bytes (free: 51484426240, total: 85019590656).
+[rank0]:[W1112 10:38:33.175204465 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 207618048 bytes (free: 52126154752, total: 85019590656).
+[2026-11-12 10:38:33] Graph pool DFLASH sampling rehearsal exhausted graph-pool memory for the 32x8x202048 verify probability matrices; disabling borrowing and reserving the measured headroom in the post-capture KV sizing instead
+[2026-11-12 10:38:33] Graph pool borrow disabled: DFLASH sampling rehearsal exhausted graph-pool memory for the 32x8x202048 verify probability matrices
+[2026-11-12 10:38:33] DFLASH sampling pre-warm: borrowing=False bs=32 peak=640257536 B headroom=847154688 B
+[2026-11-12 10:38:33] KV pool holds 65536 tokens, fewer than --context-length 131072. One full-length request cannot fit, so long requests will be refused or truncated at serving time. Lower --context-length, raise --mem-fraction-static, or free memory taken before the pool is sized.
+[2026-11-12 10:38:33] max_total_num_tokens=65536, chunked_prefill_size=4096, max_prefill_tokens=16384, max_running_requests=32, context_len=131072, available_gpu_mem=47.95 GB
+[2026-11-12 10:38:33] Init Unified Radix Cache. Components: (<ComponentType.FULL: 0>, <ComponentType.SWA: 1>). Tree Core: RustUnifiedTreeCore
+[2026-11-12 10:38:33] Tree cache initialized: source=default impl=UnifiedRadixCache hybrid_swa=True hybrid_ssm=False hicache_attached=False
+[2026-11-12 10:38:34] Engine startup timings (s): load_weight=1.61, kv_cache_allocation=0.79, scheduler_e2e=25.87, cuda_graph={prefill=0.00, decode=0.00, target_verify=0.00, draft_prefill=0.00, draft_decode=3.99, draft_extend=0.00}, tokenizer_e2e=36.07
+[2026-11-12 10:38:34] INFO:     Started server process [10237]
+[2026-11-12 10:38:34] INFO:     Waiting for application startup.
+[2026-11-12 10:38:34] Using default chat sampling params from model generation config: {'temperature': 1.0, 'top_k': 64, 'top_p': 1}
+[2026-11-12 10:38:34] INFO:     Application startup complete.
+[2026-11-12 10:38:34] INFO:     Uvicorn running on http://127.0.0.1:30210 (Press CTRL+C to quit)
+[2026-11-12 10:38:34] post-warmup freeze_gc failed
+Traceback (most recent call last):
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/connection.py", line 239, in _new_conn
+    sock = connection.create_connection(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/util/connection.py", line 85, in create_connection
+    raise err
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/util/connection.py", line 73, in create_connection
+    sock.connect(sa)
+ConnectionRefusedError: [Errno 111] Connection refused
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/connectionpool.py", line 793, in urlopen
+    response = self._make_request(
+               ^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/connectionpool.py", line 499, in _make_request
+    conn.request(
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/connection.py", line 567, in request
+    self.endheaders()
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/http/client.py", line 1381, in endheaders
+    self._send_output(message_body, encode_chunked=encode_chunked)
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/http/client.py", line 1141, in _send_output
+    self.send(msg)
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/http/client.py", line 1085, in send
+    self.connect()
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/connection.py", line 398, in connect
+    self.sock = self._new_conn()
+                ^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/connection.py", line 254, in _new_conn
+    raise NewConnectionError(
+urllib3.exceptions.NewConnectionError: HTTPConnection(host='127.0.0.1', port=30210): Failed to establish a new connection: [Errno 111] Connection refused
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/opt/sglang/lib/python3.12/site-packages/requests/adapters.py", line 696, in send
+    resp = conn.urlopen(
+           ^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/connectionpool.py", line 847, in urlopen
+    retries = retries.increment(
+              ^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/util/retry.py", line 555, in increment
+    raise MaxRetryError(_pool, url, reason) from reason  # type: ignore[arg-type]
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+urllib3.exceptions.MaxRetryError: HTTPConnectionPool(host='127.0.0.1', port=30210): Max retries exceeded with url: /freeze_gc (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=30210): Failed to establish a new connection: [Errno 111] Connection refused"))
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/sgl-workspace/sglang/python/sglang/srt/entrypoints/http_server.py", line 2561, in _freeze_gc_after_server_warmup
+    res = requests.post(
+          ^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/requests/api.py", line 134, in post
+    return request("post", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/requests/api.py", line 71, in request
+    return session.request(method=method, url=url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/requests/sessions.py", line 651, in request
+    resp = self.send(prep, **send_kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/requests/sessions.py", line 784, in send
+    r = adapter.send(request, **kwargs)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/requests/adapters.py", line 729, in send
+    raise ConnectionError(e, request=request)
+requests.exceptions.ConnectionError: HTTPConnectionPool(host='127.0.0.1', port=30210): Max retries exceeded with url: /freeze_gc (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=30210): Failed to establish a new connection: [Errno 111] Connection refused"))
+[2026-11-12 10:38:34] The server is fired up and ready to roll!
+[2026-11-12 10:38:39] INFO:     127.0.0.1:33772 - "GET /model_info HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00001::000::model::none::0: prompt 7537, tail rows from 3441, record load 0.21s
+[2026-11-12 10:38:39] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 3441, cuda graph: False, input throughput (token/s): 630.41
+[2026-11-12 10:38:39] Prefill batch, #new-seq: 1, #new-token: 3441, #cached-token: 0, full token usage: 0.12, swa token usage: 0.08, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 231272.68
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00001::000::model::none::0: steps 35 accept_len 6.286 errors 0
+[2026-11-12 10:38:40] INFO:     127.0.0.1:33782 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00001::001::model::none::0: prompt 7762, tail rows from 3666, record load 0.22s
+[2026-11-12 10:38:40] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 3666, cuda graph: False, input throughput (token/s): 6214.87
+[2026-11-12 10:38:40] Prefill batch, #new-seq: 1, #new-token: 3666, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 404986.08
+[2026-11-12 10:38:40] Decode batch, #running-req: 1, #full token: 7810, full token usage: 0.12, #swa token: 2087, swa token usage: 0.03, accept len: 6.50, accept rate: 0.79, cuda graph: False, gen throughput (token/s): 35.89, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00001::001::model::none::0: steps 31 accept_len 7.097 errors 0
+[2026-11-12 10:38:40] INFO:     127.0.0.1:33798 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00001::002::model::none::0: prompt 8206, tail rows from 4110, record load 0.26s
+[2026-11-12 10:38:41] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 4110, cuda graph: False, input throughput (token/s): 6856.25
+[2026-11-12 10:38:41] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 14, cuda graph: False, input throughput (token/s): 429998.26
+[2026-11-12 10:38:41] Prefill batch, #new-seq: 1, #new-token: 14, #cached-token: 0, full token usage: 0.13, swa token usage: 0.03, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 2275.57
+[2026-11-12 10:38:41] Decode batch, #running-req: 1, #full token: 8285, full token usage: 0.13, #swa token: 2140, swa token usage: 0.03, accept len: 6.28, accept rate: 0.75, cuda graph: False, gen throughput (token/s): 362.07, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00001::002::model::none::0: steps 38 accept_len 5.789 errors 0
+[2026-11-12 10:38:41] INFO:     127.0.0.1:33810 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00001::003::model::none::0: prompt 8493, tail rows from 4397, record load 0.21s
+[2026-11-12 10:38:41] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 4397, cuda graph: False, input throughput (token/s): 6678.15
+[2026-11-12 10:38:41] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 301, cuda graph: False, input throughput (token/s): 436369.15
+[2026-11-12 10:38:41] Prefill batch, #new-seq: 1, #new-token: 301, #cached-token: 0, full token usage: 0.13, swa token usage: 0.04, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 36329.05
+[2026-11-12 10:38:42] Decode batch, #running-req: 1, #full token: 8614, full token usage: 0.13, #swa token: 2166, swa token usage: 0.03, accept len: 6.55, accept rate: 0.79, cuda graph: False, gen throughput (token/s): 402.92, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00001::003::model::none::0: steps 33 accept_len 6.667 errors 0
+[2026-11-12 10:38:42] INFO:     127.0.0.1:33812 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00001::004::model::none::0: prompt 10999, tail rows from 6903, record load 0.21s
+[2026-11-12 10:38:42] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 6903, cuda graph: False, input throughput (token/s): 7189.28
+[2026-11-12 10:38:42] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 2807, cuda graph: False, input throughput (token/s): 460910.39
+[2026-11-12 10:38:42] Prefill batch, #new-seq: 1, #new-token: 2807, #cached-token: 0, full token usage: 0.17, swa token usage: 0.07, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 374595.96
+[2026-11-12 10:38:42] Decode batch, #running-req: 1, #full token: 11121, full token usage: 0.17, #swa token: 2168, swa token usage: 0.03, accept len: 5.45, accept rate: 0.64, cuda graph: False, gen throughput (token/s): 332.91, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00001::004::model::none::0: steps 46 accept_len 4.783 errors 0
+[2026-11-12 10:38:42] INFO:     127.0.0.1:33814 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00001::005::model::none::0: prompt 11375, tail rows from 7279, record load 0.33s
+[2026-11-12 10:38:43] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 7279, cuda graph: False, input throughput (token/s): 4997.21
+[2026-11-12 10:38:43] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 3183, cuda graph: False, input throughput (token/s): 465023.45
+[2026-11-12 10:38:43] Prefill batch, #new-seq: 1, #new-token: 3183, #cached-token: 0, full token usage: 0.17, swa token usage: 0.08, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 352678.31
+[2026-11-12 10:38:43] Decode batch, #running-req: 1, #full token: 11479, full token usage: 0.18, #swa token: 2149, swa token usage: 0.03, accept len: 5.12, accept rate: 0.59, cuda graph: False, gen throughput (token/s): 260.81, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00001::005::model::none::0: steps 40 accept_len 5.500 errors 0
+[2026-11-12 10:38:43] INFO:     127.0.0.1:33818 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00001::006::model::none::0: prompt 11834, tail rows from 7738, record load 0.21s
+[2026-11-12 10:38:43] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 7738, cuda graph: False, input throughput (token/s): 6376.12
+[2026-11-12 10:38:43] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 3642, cuda graph: False, input throughput (token/s): 467326.13
+[2026-11-12 10:38:43] Prefill batch, #new-seq: 1, #new-token: 3642, #cached-token: 0, full token usage: 0.18, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 383241.71
+[2026-11-12 10:38:44] Decode batch, #running-req: 1, #full token: 11946, full token usage: 0.18, #swa token: 2157, swa token usage: 0.03, accept len: 5.70, accept rate: 0.67, cuda graph: False, gen throughput (token/s): 344.52, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00001::006::model::none::0: steps 39 accept_len 5.641 errors 0
+[2026-11-12 10:38:44] INFO:     127.0.0.1:33822 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00001::007::model::none::0: prompt 12948, tail rows from 8852, record load 0.21s
+[2026-11-12 10:38:44] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 8852, cuda graph: False, input throughput (token/s): 6447.21
+[2026-11-12 10:38:44] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 4756, cuda graph: False, input throughput (token/s): 470153.57
+[2026-11-12 10:38:44] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 660, cuda graph: False, input throughput (token/s): 454730.05
+[2026-11-12 10:38:44] Prefill batch, #new-seq: 1, #new-token: 660, #cached-token: 0, full token usage: 0.20, swa token usage: 0.04, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 83060.51
+[2026-11-12 10:38:44] Decode batch, #running-req: 1, #full token: 13073, full token usage: 0.20, #swa token: 2171, swa token usage: 0.03, accept len: 5.80, accept rate: 0.69, cuda graph: False, gen throughput (token/s): 344.90, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00001::007::model::none::0: steps 37 accept_len 5.946 errors 0
+[2026-11-12 10:38:44] INFO:     127.0.0.1:33834 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00001::008::model::none::0: prompt 13347, tail rows from 9251, record load 0.27s
+[2026-11-12 10:38:45] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 9251, cuda graph: False, input throughput (token/s): 6024.22
+[2026-11-12 10:38:45] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 5155, cuda graph: False, input throughput (token/s): 472905.71
+[2026-11-12 10:38:45] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 1059, cuda graph: False, input throughput (token/s): 458269.61
+[2026-11-12 10:38:45] Prefill batch, #new-seq: 1, #new-token: 1059, #cached-token: 0, full token usage: 0.20, swa token usage: 0.05, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 131829.95
+[2026-11-12 10:38:45] Decode batch, #running-req: 1, #full token: 13505, full token usage: 0.21, #swa token: 2071, swa token usage: 0.03, accept len: 6.22, accept rate: 0.75, cuda graph: False, gen throughput (token/s): 340.23, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00001::008::model::none::0: steps 33 accept_len 6.667 errors 0
+[2026-11-12 10:38:45] INFO:     127.0.0.1:33838 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00001::009::model::none::0: prompt 14756, tail rows from 10660, record load 0.21s
+[2026-11-12 10:38:45] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 10660, cuda graph: False, input throughput (token/s): 6992.31
+[2026-11-12 10:38:45] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 6564, cuda graph: False, input throughput (token/s): 470663.62
+[2026-11-12 10:38:45] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 2468, cuda graph: False, input throughput (token/s): 484168.02
+[2026-11-12 10:38:45] Prefill batch, #new-seq: 1, #new-token: 2468, #cached-token: 0, full token usage: 0.23, swa token usage: 0.07, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 359532.18
+[2026-11-12 10:38:46] Decode batch, #running-req: 1, #full token: 14954, full token usage: 0.23, #swa token: 2115, swa token usage: 0.03, accept len: 6.53, accept rate: 0.79, cuda graph: False, gen throughput (token/s): 385.18, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00001::009::model::none::0: steps 33 accept_len 6.667 errors 0
+[2026-11-12 10:38:46] INFO:     127.0.0.1:33844 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00001::010::model::none::0: prompt 19420, tail rows from 15324, record load 0.25s
+[2026-11-12 10:38:46] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 15324, cuda graph: False, input throughput (token/s): 6528.71
+[2026-11-12 10:38:46] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 11228, cuda graph: False, input throughput (token/s): 469875.81
+[2026-11-12 10:38:46] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 7132, cuda graph: False, input throughput (token/s): 492837.85
+[2026-11-12 10:38:46] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 3036, cuda graph: False, input throughput (token/s): 489116.62
+[2026-11-12 10:38:46] Prefill batch, #new-seq: 1, #new-token: 3036, #cached-token: 0, full token usage: 0.30, swa token usage: 0.08, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 404687.98
+[2026-11-12 10:38:46] Decode batch, #running-req: 1, #full token: 19577, full token usage: 0.30, #swa token: 2072, swa token usage: 0.03, accept len: 4.55, accept rate: 0.51, cuda graph: False, gen throughput (token/s): 248.31, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00001::010::model::none::0: steps 52 accept_len 4.231 errors 0
+[2026-11-12 10:38:47] INFO:     127.0.0.1:33854 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00001::011::model::none::0: prompt 20152, tail rows from 16056, record load 0.22s
+[2026-11-12 10:38:47] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 16056, cuda graph: False, input throughput (token/s): 5294.79
+[2026-11-12 10:38:47] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 11960, cuda graph: False, input throughput (token/s): 475554.35
+[2026-11-12 10:38:47] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 7864, cuda graph: False, input throughput (token/s): 490223.07
+[2026-11-12 10:38:47] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 3768, cuda graph: False, input throughput (token/s): 497290.22
+[2026-11-12 10:38:47] Prefill batch, #new-seq: 1, #new-token: 3768, #cached-token: 0, full token usage: 0.31, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 445250.97
+[2026-11-12 10:38:47] Decode batch, #running-req: 1, #full token: 20287, full token usage: 0.31, #swa token: 2180, swa token usage: 0.03, accept len: 4.95, accept rate: 0.56, cuda graph: False, gen throughput (token/s): 282.03, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00001::011::model::none::0: steps 37 accept_len 5.946 errors 0
+[2026-11-12 10:38:47] INFO:     127.0.0.1:51756 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00001::012::model::none::0: prompt 25313, tail rows from 21217, record load 0.22s
+[2026-11-12 10:38:48] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 21217, cuda graph: False, input throughput (token/s): 6356.55
+[2026-11-12 10:38:48] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 17121, cuda graph: False, input throughput (token/s): 466782.86
+[2026-11-12 10:38:48] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 13025, cuda graph: False, input throughput (token/s): 491586.27
+[2026-11-12 10:38:48] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 8929, cuda graph: False, input throughput (token/s): 496656.42
+[2026-11-12 10:38:48] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.31, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 4833, cuda graph: False, input throughput (token/s): 505367.93
+[2026-11-12 10:38:48] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.38, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 737, cuda graph: False, input throughput (token/s): 473155.91
+[2026-11-12 10:38:48] Prefill batch, #new-seq: 1, #new-token: 737, #cached-token: 0, full token usage: 0.39, swa token usage: 0.04, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 96777.09
+[2026-11-12 10:38:48] Decode batch, #running-req: 1, #full token: 25404, full token usage: 0.39, #swa token: 2136, swa token usage: 0.03, accept len: 4.38, accept rate: 0.48, cuda graph: False, gen throughput (token/s): 237.68, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00001::012::model::none::0: steps 51 accept_len 4.314 errors 0
+[2026-11-12 10:38:48] INFO:     127.0.0.1:51770 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00001::013::model::none::0: prompt 26447, tail rows from 22351, record load 0.23s
+[2026-11-12 10:38:48] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 22351, cuda graph: False, input throughput (token/s): 5152.27
+[2026-11-12 10:38:48] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 18255, cuda graph: False, input throughput (token/s): 470878.91
+[2026-11-12 10:38:48] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 14159, cuda graph: False, input throughput (token/s): 490731.69
+[2026-11-12 10:38:48] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 10063, cuda graph: False, input throughput (token/s): 501776.43
+[2026-11-12 10:38:48] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.31, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 5967, cuda graph: False, input throughput (token/s): 506605.54
+[2026-11-12 10:38:48] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.38, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 1871, cuda graph: False, input throughput (token/s): 485182.62
+[2026-11-12 10:38:48] Prefill batch, #new-seq: 1, #new-token: 1871, #cached-token: 0, full token usage: 0.40, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 285818.99
+[2026-11-12 10:38:49] Decode batch, #running-req: 1, #full token: 26560, full token usage: 0.41, #swa token: 2157, swa token usage: 0.03, accept len: 6.05, accept rate: 0.72, cuda graph: False, gen throughput (token/s): 322.56, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00001::013::model::none::0: steps 33 accept_len 6.667 errors 0
+[2026-11-12 10:38:49] INFO:     127.0.0.1:51782 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00001::014::model::none::0: prompt 27254, tail rows from 23158, record load 0.22s
+[2026-11-12 10:38:49] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 23158, cuda graph: False, input throughput (token/s): 6502.77
+[2026-11-12 10:38:49] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 19062, cuda graph: False, input throughput (token/s): 472200.19
+[2026-11-12 10:38:49] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 14966, cuda graph: False, input throughput (token/s): 491787.53
+[2026-11-12 10:38:49] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 10870, cuda graph: False, input throughput (token/s): 507577.98
+[2026-11-12 10:38:49] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.31, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 6774, cuda graph: False, input throughput (token/s): 507101.65
+[2026-11-12 10:38:49] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.38, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 2678, cuda graph: False, input throughput (token/s): 489228.20
+[2026-11-12 10:38:49] Prefill batch, #new-seq: 1, #new-token: 2678, #cached-token: 0, full token usage: 0.42, swa token usage: 0.07, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 378733.83
+[2026-11-12 10:38:49] Decode batch, #running-req: 1, #full token: 27410, full token usage: 0.42, #swa token: 2070, swa token usage: 0.03, accept len: 6.47, accept rate: 0.78, cuda graph: False, gen throughput (token/s): 349.89, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00001::014::model::none::0: steps 38 accept_len 5.789 errors 0
+[2026-11-12 10:38:50] INFO:     127.0.0.1:51786 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00001::015::model::none::0: prompt 27554, tail rows from 23458, record load 0.22s
+[2026-11-12 10:38:50] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 23458, cuda graph: False, input throughput (token/s): 5998.75
+[2026-11-12 10:38:50] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 19362, cuda graph: False, input throughput (token/s): 470052.14
+[2026-11-12 10:38:50] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 15266, cuda graph: False, input throughput (token/s): 491256.69
+[2026-11-12 10:38:50] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 11170, cuda graph: False, input throughput (token/s): 500376.99
+[2026-11-12 10:38:50] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.31, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 7074, cuda graph: False, input throughput (token/s): 505767.24
+[2026-11-12 10:38:50] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.38, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 2978, cuda graph: False, input throughput (token/s): 496765.51
+[2026-11-12 10:38:50] Prefill batch, #new-seq: 1, #new-token: 2978, #cached-token: 0, full token usage: 0.42, swa token usage: 0.08, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 400550.12
+[2026-11-12 10:38:50] Decode batch, #running-req: 1, #full token: 27713, full token usage: 0.42, #swa token: 2073, swa token usage: 0.03, accept len: 5.58, accept rate: 0.65, cuda graph: False, gen throughput (token/s): 296.99, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00001::015::model::none::0: steps 44 accept_len 5.000 errors 0
+[2026-11-12 10:38:50] INFO:     127.0.0.1:51802 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00002::000::model::none::0: prompt 7218, tail rows from 3122, record load 0.32s
+[2026-11-12 10:38:51] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 3122, cuda graph: False, input throughput (token/s): 4941.64
+[2026-11-12 10:38:51] Prefill batch, #new-seq: 1, #new-token: 3122, #cached-token: 0, full token usage: 0.11, swa token usage: 0.08, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 378762.65
+[2026-11-12 10:38:51] Decode batch, #running-req: 1, #full token: 7349, full token usage: 0.11, #swa token: 2175, swa token usage: 0.03, accept len: 4.90, accept rate: 0.56, cuda graph: False, gen throughput (token/s): 262.02, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00002::000::model::none::0: steps 36 accept_len 6.111 errors 0
+[2026-11-12 10:38:51] INFO:     127.0.0.1:51808 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00002::001::model::none::0: prompt 7425, tail rows from 3329, record load 0.22s
+[2026-11-12 10:38:51] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 3329, cuda graph: False, input throughput (token/s): 6870.75
+[2026-11-12 10:38:51] Prefill batch, #new-seq: 1, #new-token: 3329, #cached-token: 0, full token usage: 0.11, swa token usage: 0.08, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 340408.94
+[2026-11-12 10:38:52] Decode batch, #running-req: 1, #full token: 7593, full token usage: 0.12, #swa token: 2079, swa token usage: 0.03, accept len: 6.30, accept rate: 0.76, cuda graph: False, gen throughput (token/s): 391.68, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00002::001::model::none::0: steps 35 accept_len 6.286 errors 0
+[2026-11-12 10:38:52] INFO:     127.0.0.1:51812 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00002::002::model::none::0: prompt 7861, tail rows from 3765, record load 0.21s
+[2026-11-12 10:38:52] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 3765, cuda graph: False, input throughput (token/s): 7024.20
+[2026-11-12 10:38:52] Prefill batch, #new-seq: 1, #new-token: 3765, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 415299.66
+[2026-11-12 10:38:52] Decode batch, #running-req: 1, #full token: 8070, full token usage: 0.12, #swa token: 2118, swa token usage: 0.03, accept len: 6.50, accept rate: 0.79, cuda graph: False, gen throughput (token/s): 407.77, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00002::002::model::none::0: steps 34 accept_len 6.471 errors 0
+[2026-11-12 10:38:52] INFO:     127.0.0.1:51826 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00002::003::model::none::0: prompt 8116, tail rows from 4020, record load 0.23s
+[2026-11-12 10:38:52] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 4020, cuda graph: False, input throughput (token/s): 6856.10
+[2026-11-12 10:38:52] Prefill batch, #new-seq: 1, #new-token: 4020, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 424086.42
+[2026-11-12 10:38:53] Decode batch, #running-req: 1, #full token: 8334, full token usage: 0.13, #swa token: 2135, swa token usage: 0.03, accept len: 5.88, accept rate: 0.70, cuda graph: False, gen throughput (token/s): 354.97, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00002::003::model::none::0: steps 37 accept_len 5.946 errors 0
+[2026-11-12 10:38:53] INFO:     127.0.0.1:51836 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00002::004::model::none::0: prompt 9099, tail rows from 5003, record load 0.22s
+[2026-11-12 10:38:53] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 5003, cuda graph: False, input throughput (token/s): 6704.88
+[2026-11-12 10:38:53] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 907, cuda graph: False, input throughput (token/s): 444876.72
+[2026-11-12 10:38:53] Prefill batch, #new-seq: 1, #new-token: 907, #cached-token: 0, full token usage: 0.14, swa token usage: 0.05, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 110729.83
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00002::004::model::none::0: steps 33 accept_len 6.667 errors 0
+[2026-11-12 10:38:53] INFO:     127.0.0.1:51842 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00002::005::model::none::0: prompt 12335, tail rows from 8239, record load 0.28s
+[2026-11-12 10:38:54] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 8239, cuda graph: False, input throughput (token/s): 6401.87
+[2026-11-12 10:38:54] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 4143, cuda graph: False, input throughput (token/s): 472385.95
+[2026-11-12 10:38:54] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 47, cuda graph: False, input throughput (token/s): 450879.71
+[2026-11-12 10:38:54] Prefill batch, #new-seq: 1, #new-token: 47, #cached-token: 0, full token usage: 0.19, swa token usage: 0.03, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 5877.84
+[2026-11-12 10:38:54] Decode batch, #running-req: 1, #full token: 12363, full token usage: 0.19, #swa token: 2122, swa token usage: 0.03, accept len: 6.22, accept rate: 0.75, cuda graph: False, gen throughput (token/s): 240.64, #queue-req: 0
+[2026-11-12 10:38:54] Decode batch, #running-req: 1, #full token: 12561, full token usage: 0.19, #swa token: 2185, swa token usage: 0.03, accept len: 4.83, accept rate: 0.55, cuda graph: False, gen throughput (token/s): 540.11, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00002::005::model::none::0: steps 47 accept_len 4.681 errors 0
+[2026-11-12 10:38:54] INFO:     127.0.0.1:51856 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00002::006::model::none::0: prompt 14809, tail rows from 10713, record load 0.21s
+[2026-11-12 10:38:54] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 10713, cuda graph: False, input throughput (token/s): 5809.38
+[2026-11-12 10:38:55] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 6617, cuda graph: False, input throughput (token/s): 475159.41
+[2026-11-12 10:38:55] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 2521, cuda graph: False, input throughput (token/s): 479157.69
+[2026-11-12 10:38:55] Prefill batch, #new-seq: 1, #new-token: 2521, #cached-token: 0, full token usage: 0.23, swa token usage: 0.07, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 365288.41
+[2026-11-12 10:38:55] Decode batch, #running-req: 1, #full token: 15006, full token usage: 0.23, #swa token: 2106, swa token usage: 0.03, accept len: 4.83, accept rate: 0.55, cuda graph: False, gen throughput (token/s): 285.70, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00002::006::model::none::0: steps 44 accept_len 5.000 errors 0
+[2026-11-12 10:38:55] INFO:     127.0.0.1:51866 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00002::007::model::none::0: prompt 15675, tail rows from 11579, record load 0.22s
+[2026-11-12 10:38:55] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 11579, cuda graph: False, input throughput (token/s): 5890.08
+[2026-11-12 10:38:55] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 7483, cuda graph: False, input throughput (token/s): 470930.34
+[2026-11-12 10:38:55] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 3387, cuda graph: False, input throughput (token/s): 485367.75
+[2026-11-12 10:38:55] Prefill batch, #new-seq: 1, #new-token: 3387, #cached-token: 0, full token usage: 0.24, swa token usage: 0.08, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 425734.42
+[2026-11-12 10:38:56] Decode batch, #running-req: 1, #full token: 15877, full token usage: 0.24, #swa token: 2116, swa token usage: 0.03, accept len: 5.62, accept rate: 0.66, cuda graph: False, gen throughput (token/s): 328.66, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00002::007::model::none::0: steps 38 accept_len 5.789 errors 0
+[2026-11-12 10:38:56] INFO:     127.0.0.1:51876 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00002::008::model::none::0: prompt 15938, tail rows from 11842, record load 0.21s
+[2026-11-12 10:38:56] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 11842, cuda graph: False, input throughput (token/s): 6460.94
+[2026-11-12 10:38:56] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 7746, cuda graph: False, input throughput (token/s): 472268.30
+[2026-11-12 10:38:56] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 3650, cuda graph: False, input throughput (token/s): 488467.35
+[2026-11-12 10:38:56] Prefill batch, #new-seq: 1, #new-token: 3650, #cached-token: 0, full token usage: 0.24, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 431405.26
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00002::008::model::none::0: steps 33 accept_len 6.667 errors 0
+[2026-11-12 10:38:56] INFO:     127.0.0.1:51880 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00002::009::model::none::0: prompt 17593, tail rows from 13497, record load 0.22s
+[2026-11-12 10:38:56] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 13497, cuda graph: False, input throughput (token/s): 6841.68
+[2026-11-12 10:38:57] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 9401, cuda graph: False, input throughput (token/s): 475856.00
+[2026-11-12 10:38:57] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 5305, cuda graph: False, input throughput (token/s): 506388.83
+[2026-11-12 10:38:57] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 1209, cuda graph: False, input throughput (token/s): 478502.21
+[2026-11-12 10:38:57] Prefill batch, #new-seq: 1, #new-token: 1209, #cached-token: 0, full token usage: 0.27, swa token usage: 0.05, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 241153.47
+[2026-11-12 10:38:57] Decode batch, #running-req: 1, #full token: 17625, full token usage: 0.27, #swa token: 2071, swa token usage: 0.03, accept len: 6.85, accept rate: 0.84, cuda graph: False, gen throughput (token/s): 269.43, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00002::009::model::none::0: steps 35 accept_len 6.286 errors 0
+[2026-11-12 10:38:57] INFO:     127.0.0.1:49076 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00002::010::model::none::0: prompt 18224, tail rows from 14128, record load 0.21s
+[2026-11-12 10:38:57] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 14128, cuda graph: False, input throughput (token/s): 6655.45
+[2026-11-12 10:38:57] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 10032, cuda graph: False, input throughput (token/s): 470809.09
+[2026-11-12 10:38:57] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 5936, cuda graph: False, input throughput (token/s): 491136.46
+[2026-11-12 10:38:57] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 1840, cuda graph: False, input throughput (token/s): 478066.59
+[2026-11-12 10:38:57] Prefill batch, #new-seq: 1, #new-token: 1840, #cached-token: 0, full token usage: 0.28, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 309710.61
+[2026-11-12 10:38:57] Decode batch, #running-req: 1, #full token: 18291, full token usage: 0.28, #swa token: 2106, swa token usage: 0.03, accept len: 6.38, accept rate: 0.77, cuda graph: False, gen throughput (token/s): 367.93, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00002::010::model::none::0: steps 30 accept_len 7.333 errors 0
+[2026-11-12 10:38:57] INFO:     127.0.0.1:49088 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00002::011::model::none::0: prompt 24943, tail rows from 20847, record load 0.22s
+[2026-11-12 10:38:58] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 20847, cuda graph: False, input throughput (token/s): 7058.87
+[2026-11-12 10:38:58] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 16751, cuda graph: False, input throughput (token/s): 470243.17
+[2026-11-12 10:38:58] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 12655, cuda graph: False, input throughput (token/s): 498598.42
+[2026-11-12 10:38:58] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 8559, cuda graph: False, input throughput (token/s): 504809.18
+[2026-11-12 10:38:58] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.31, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 4463, cuda graph: False, input throughput (token/s): 505389.69
+[2026-11-12 10:38:58] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.38, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 367, cuda graph: False, input throughput (token/s): 466817.97
+[2026-11-12 10:38:58] Prefill batch, #new-seq: 1, #new-token: 367, #cached-token: 0, full token usage: 0.38, swa token usage: 0.04, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 48260.53
+[2026-11-12 10:38:58] Decode batch, #running-req: 1, #full token: 25029, full token usage: 0.38, #swa token: 2125, swa token usage: 0.03, accept len: 5.97, accept rate: 0.71, cuda graph: False, gen throughput (token/s): 325.09, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00002::011::model::none::0: steps 48 accept_len 4.583 errors 0
+[2026-11-12 10:38:58] INFO:     127.0.0.1:49100 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00002::012::model::none::0: prompt 25102, tail rows from 21006, record load 0.21s
+[2026-11-12 10:38:59] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 21006, cuda graph: False, input throughput (token/s): 5448.00
+[2026-11-12 10:38:59] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 16910, cuda graph: False, input throughput (token/s): 471259.88
+[2026-11-12 10:38:59] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 12814, cuda graph: False, input throughput (token/s): 493375.74
+[2026-11-12 10:38:59] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 8718, cuda graph: False, input throughput (token/s): 497206.37
+[2026-11-12 10:38:59] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.31, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 4622, cuda graph: False, input throughput (token/s): 507982.81
+[2026-11-12 10:38:59] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.38, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 526, cuda graph: False, input throughput (token/s): 469045.03
+[2026-11-12 10:38:59] Prefill batch, #new-seq: 1, #new-token: 526, #cached-token: 0, full token usage: 0.38, swa token usage: 0.04, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 85969.46
+[2026-11-12 10:38:59] Decode batch, #running-req: 1, #full token: 25167, full token usage: 0.38, #swa token: 2110, swa token usage: 0.03, accept len: 4.88, accept rate: 0.55, cuda graph: False, gen throughput (token/s): 267.56, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00002::012::model::none::0: steps 41 accept_len 5.366 errors 0
+[2026-11-12 10:38:59] INFO:     127.0.0.1:49102 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00002::013::model::none::0: prompt 26522, tail rows from 22426, record load 0.22s
+[2026-11-12 10:38:59] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 22426, cuda graph: False, input throughput (token/s): 5852.63
+[2026-11-12 10:38:59] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 18330, cuda graph: False, input throughput (token/s): 469047.77
+[2026-11-12 10:38:59] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 14234, cuda graph: False, input throughput (token/s): 492830.20
+[2026-11-12 10:38:59] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 10138, cuda graph: False, input throughput (token/s): 505727.96
+[2026-11-12 10:38:59] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.31, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 6042, cuda graph: False, input throughput (token/s): 506678.92
+[2026-11-12 10:38:59] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.38, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 1946, cuda graph: False, input throughput (token/s): 486551.47
+[2026-11-12 10:38:59] Prefill batch, #new-seq: 1, #new-token: 1946, #cached-token: 0, full token usage: 0.40, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 271971.18
+[2026-11-12 10:39:00] Decode batch, #running-req: 1, #full token: 26596, full token usage: 0.41, #swa token: 2113, swa token usage: 0.03, accept len: 5.67, accept rate: 0.67, cuda graph: False, gen throughput (token/s): 304.50, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00002::013::model::none::0: steps 37 accept_len 5.946 errors 0
+[2026-11-12 10:39:00] INFO:     127.0.0.1:49108 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00002::014::model::none::0: prompt 27179, tail rows from 23083, record load 0.21s
+[2026-11-12 10:39:00] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 23083, cuda graph: False, input throughput (token/s): 6163.57
+[2026-11-12 10:39:00] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 18987, cuda graph: False, input throughput (token/s): 467734.91
+[2026-11-12 10:39:00] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 14891, cuda graph: False, input throughput (token/s): 488849.26
+[2026-11-12 10:39:00] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 10795, cuda graph: False, input throughput (token/s): 493533.93
+[2026-11-12 10:39:00] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.31, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 6699, cuda graph: False, input throughput (token/s): 499550.70
+[2026-11-12 10:39:00] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.38, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 2603, cuda graph: False, input throughput (token/s): 491430.62
+[2026-11-12 10:39:00] Prefill batch, #new-seq: 1, #new-token: 2603, #cached-token: 0, full token usage: 0.41, swa token usage: 0.07, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 371522.35
+[2026-11-12 10:39:00] Decode batch, #running-req: 1, #full token: 27274, full token usage: 0.42, #swa token: 2134, swa token usage: 0.03, accept len: 6.08, accept rate: 0.72, cuda graph: False, gen throughput (token/s): 327.49, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00002::014::model::none::0: steps 36 accept_len 6.111 errors 0
+[2026-11-12 10:39:00] INFO:     127.0.0.1:49116 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00002::015::model::none::0: prompt 27681, tail rows from 23585, record load 0.27s
+[2026-11-12 10:39:01] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 23585, cuda graph: False, input throughput (token/s): 5728.27
+[2026-11-12 10:39:01] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 19489, cuda graph: False, input throughput (token/s): 470106.14
+[2026-11-12 10:39:01] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 15393, cuda graph: False, input throughput (token/s): 494701.64
+[2026-11-12 10:39:01] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 11297, cuda graph: False, input throughput (token/s): 505399.73
+[2026-11-12 10:39:01] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.31, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 7201, cuda graph: False, input throughput (token/s): 508861.28
+[2026-11-12 10:39:01] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.38, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 3105, cuda graph: False, input throughput (token/s): 500641.87
+[2026-11-12 10:39:01] Prefill batch, #new-seq: 1, #new-token: 3105, #cached-token: 0, full token usage: 0.42, swa token usage: 0.08, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 412712.01
+[2026-11-12 10:39:01] Decode batch, #running-req: 1, #full token: 27800, full token usage: 0.42, #swa token: 2158, swa token usage: 0.03, accept len: 6.05, accept rate: 0.72, cuda graph: False, gen throughput (token/s): 301.97, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00002::015::model::none::0: steps 37 accept_len 5.946 errors 0
+[2026-11-12 10:39:01] INFO:     127.0.0.1:49120 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00003::000::model::none::0: prompt 7207, tail rows from 3111, record load 0.28s
+[2026-11-12 10:39:02] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 3111, cuda graph: False, input throughput (token/s): 5639.61
+[2026-11-12 10:39:02] Prefill batch, #new-seq: 1, #new-token: 3111, #cached-token: 0, full token usage: 0.11, swa token usage: 0.08, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 383409.26
+[2026-11-12 10:39:02] Decode batch, #running-req: 1, #full token: 7306, full token usage: 0.11, #swa token: 2141, swa token usage: 0.03, accept len: 5.15, accept rate: 0.59, cuda graph: False, gen throughput (token/s): 291.68, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00003::000::model::none::0: steps 42 accept_len 5.238 errors 0
+[2026-11-12 10:39:02] INFO:     127.0.0.1:49128 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00003::001::model::none::0: prompt 7610, tail rows from 3514, record load 0.21s
+[2026-11-12 10:39:02] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 3514, cuda graph: False, input throughput (token/s): 6366.89
+[2026-11-12 10:39:02] Prefill batch, #new-seq: 1, #new-token: 3514, #cached-token: 0, full token usage: 0.12, swa token usage: 0.08, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 352738.43
+[2026-11-12 10:39:02] Decode batch, #running-req: 1, #full token: 7752, full token usage: 0.12, #swa token: 2181, swa token usage: 0.03, accept len: 6.58, accept rate: 0.80, cuda graph: False, gen throughput (token/s): 412.43, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00003::001::model::none::0: steps 32 accept_len 6.875 errors 0
+[2026-11-12 10:39:03] INFO:     127.0.0.1:49142 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00003::002::model::none::0: prompt 9146, tail rows from 5050, record load 0.23s
+[2026-11-12 10:39:03] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 5050, cuda graph: False, input throughput (token/s): 7106.18
+[2026-11-12 10:39:03] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 954, cuda graph: False, input throughput (token/s): 438896.94
+[2026-11-12 10:39:03] Prefill batch, #new-seq: 1, #new-token: 954, #cached-token: 0, full token usage: 0.14, swa token usage: 0.05, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 113744.08
+[2026-11-12 10:39:03] Decode batch, #running-req: 1, #full token: 9347, full token usage: 0.14, #swa token: 2111, swa token usage: 0.03, accept len: 6.97, accept rate: 0.85, cuda graph: False, gen throughput (token/s): 417.51, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00003::002::model::none::0: steps 29 accept_len 7.586 errors 0
+[2026-11-12 10:39:03] INFO:     127.0.0.1:49150 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00003::003::model::none::0: prompt 9576, tail rows from 5480, record load 0.21s
+[2026-11-12 10:39:03] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 5480, cuda graph: False, input throughput (token/s): 7656.61
+[2026-11-12 10:39:03] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 1384, cuda graph: False, input throughput (token/s): 451392.54
+[2026-11-12 10:39:03] Prefill batch, #new-seq: 1, #new-token: 1384, #cached-token: 0, full token usage: 0.15, swa token usage: 0.05, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 264229.64
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00003::003::model::none::0: steps 34 accept_len 6.471 errors 0
+[2026-11-12 10:39:04] INFO:     127.0.0.1:49158 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00003::004::model::none::0: prompt 10689, tail rows from 6593, record load 0.22s
+[2026-11-12 10:39:04] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 6593, cuda graph: False, input throughput (token/s): 6967.36
+[2026-11-12 10:39:04] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 2497, cuda graph: False, input throughput (token/s): 456555.35
+[2026-11-12 10:39:04] Prefill batch, #new-seq: 1, #new-token: 2497, #cached-token: 0, full token usage: 0.16, swa token usage: 0.07, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 365120.72
+[2026-11-12 10:39:04] Decode batch, #running-req: 1, #full token: 10713, full token usage: 0.16, #swa token: 2063, swa token usage: 0.03, accept len: 6.55, accept rate: 0.79, cuda graph: False, gen throughput (token/s): 275.23, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00003::004::model::none::0: steps 31 accept_len 7.097 errors 0
+[2026-11-12 10:39:04] INFO:     127.0.0.1:49168 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00003::005::model::none::0: prompt 10970, tail rows from 6874, record load 0.21s
+[2026-11-12 10:39:05] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 6874, cuda graph: False, input throughput (token/s): 7323.26
+[2026-11-12 10:39:05] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 2778, cuda graph: False, input throughput (token/s): 461724.08
+[2026-11-12 10:39:05] Prefill batch, #new-seq: 1, #new-token: 2778, #cached-token: 0, full token usage: 0.17, swa token usage: 0.07, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 372060.13
+[2026-11-12 10:39:05] Decode batch, #running-req: 1, #full token: 11035, full token usage: 0.17, #swa token: 2111, swa token usage: 0.03, accept len: 6.53, accept rate: 0.79, cuda graph: False, gen throughput (token/s): 397.42, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00003::005::model::none::0: steps 34 accept_len 6.471 errors 0
+[2026-11-12 10:39:05] INFO:     127.0.0.1:49172 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00003::006::model::none::0: prompt 11739, tail rows from 7643, record load 0.22s
+[2026-11-12 10:39:05] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 7643, cuda graph: False, input throughput (token/s): 6946.57
+[2026-11-12 10:39:05] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 3547, cuda graph: False, input throughput (token/s): 468528.95
+[2026-11-12 10:39:05] Prefill batch, #new-seq: 1, #new-token: 3547, #cached-token: 0, full token usage: 0.18, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 423658.92
+[2026-11-12 10:39:05] Decode batch, #running-req: 1, #full token: 11853, full token usage: 0.18, #swa token: 2160, swa token usage: 0.03, accept len: 6.72, accept rate: 0.82, cuda graph: False, gen throughput (token/s): 406.15, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00003::006::model::none::0: steps 32 accept_len 6.875 errors 0
+[2026-11-12 10:39:05] INFO:     127.0.0.1:49182 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00003::007::model::none::0: prompt 12021, tail rows from 7925, record load 0.21s
+[2026-11-12 10:39:06] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 7925, cuda graph: False, input throughput (token/s): 7204.18
+[2026-11-12 10:39:06] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 3829, cuda graph: False, input throughput (token/s): 471907.56
+[2026-11-12 10:39:06] Prefill batch, #new-seq: 1, #new-token: 3829, #cached-token: 0, full token usage: 0.18, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 438747.46
+[2026-11-12 10:39:06] Decode batch, #running-req: 1, #full token: 12174, full token usage: 0.19, #swa token: 2066, swa token usage: 0.03, accept len: 6.45, accept rate: 0.78, cuda graph: False, gen throughput (token/s): 391.51, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00003::007::model::none::0: steps 37 accept_len 5.946 errors 0
+[2026-11-12 10:39:06] INFO:     127.0.0.1:49184 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00003::008::model::none::0: prompt 12279, tail rows from 8183, record load 0.26s
+[2026-11-12 10:39:06] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 8183, cuda graph: False, input throughput (token/s): 6179.45
+[2026-11-12 10:39:06] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 4087, cuda graph: False, input throughput (token/s): 471431.28
+[2026-11-12 10:39:06] Prefill batch, #new-seq: 1, #new-token: 4087, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 416506.84
+[2026-11-12 10:39:07] Decode batch, #running-req: 1, #full token: 12455, full token usage: 0.19, #swa token: 2089, swa token usage: 0.03, accept len: 6.08, accept rate: 0.72, cuda graph: False, gen throughput (token/s): 342.95, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00003::008::model::none::0: steps 37 accept_len 5.946 errors 0
+[2026-11-12 10:39:07] INFO:     127.0.0.1:49200 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00003::009::model::none::0: prompt 12534, tail rows from 8438, record load 0.21s
+[2026-11-12 10:39:07] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 8438, cuda graph: False, input throughput (token/s): 6647.19
+[2026-11-12 10:39:07] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 4342, cuda graph: False, input throughput (token/s): 473204.07
+[2026-11-12 10:39:07] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 246, cuda graph: False, input throughput (token/s): 452613.59
+[2026-11-12 10:39:07] Prefill batch, #new-seq: 1, #new-token: 246, #cached-token: 0, full token usage: 0.19, swa token usage: 0.03, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 30001.11
+[2026-11-12 10:39:07] Decode batch, #running-req: 1, #full token: 12717, full token usage: 0.19, #swa token: 2097, swa token usage: 0.03, accept len: 5.67, accept rate: 0.67, cuda graph: False, gen throughput (token/s): 338.83, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00003::009::model::none::0: steps 39 accept_len 5.641 errors 0
+[2026-11-12 10:39:07] INFO:     127.0.0.1:36842 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00003::010::model::none::0: prompt 12816, tail rows from 8720, record load 0.22s
+[2026-11-12 10:39:08] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 8720, cuda graph: False, input throughput (token/s): 6408.44
+[2026-11-12 10:39:08] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 4624, cuda graph: False, input throughput (token/s): 464284.44
+[2026-11-12 10:39:08] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 528, cuda graph: False, input throughput (token/s): 449561.87
+[2026-11-12 10:39:08] Prefill batch, #new-seq: 1, #new-token: 528, #cached-token: 0, full token usage: 0.20, swa token usage: 0.04, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 121923.00
+[2026-11-12 10:39:08] Decode batch, #running-req: 1, #full token: 12975, full token usage: 0.20, #swa token: 2073, swa token usage: 0.03, accept len: 4.90, accept rate: 0.56, cuda graph: False, gen throughput (token/s): 292.25, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00003::010::model::none::0: steps 42 accept_len 5.238 errors 0
+[2026-11-12 10:39:08] INFO:     127.0.0.1:36854 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00003::011::model::none::0: prompt 13683, tail rows from 9587, record load 0.21s
+[2026-11-12 10:39:08] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 9587, cuda graph: False, input throughput (token/s): 6193.69
+[2026-11-12 10:39:08] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 5491, cuda graph: False, input throughput (token/s): 470228.65
+[2026-11-12 10:39:08] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 1395, cuda graph: False, input throughput (token/s): 466133.78
+[2026-11-12 10:39:08] Prefill batch, #new-seq: 1, #new-token: 1395, #cached-token: 0, full token usage: 0.21, swa token usage: 0.05, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 255210.22
+[2026-11-12 10:39:09] Decode batch, #running-req: 1, #full token: 13885, full token usage: 0.21, #swa token: 2120, swa token usage: 0.03, accept len: 6.58, accept rate: 0.80, cuda graph: False, gen throughput (token/s): 393.15, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00003::011::model::none::0: steps 35 accept_len 6.286 errors 0
+[2026-11-12 10:39:09] INFO:     127.0.0.1:36864 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00003::012::model::none::0: prompt 14584, tail rows from 10488, record load 0.22s
+[2026-11-12 10:39:09] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 10488, cuda graph: False, input throughput (token/s): 6742.89
+[2026-11-12 10:39:09] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 6392, cuda graph: False, input throughput (token/s): 467498.42
+[2026-11-12 10:39:09] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 2296, cuda graph: False, input throughput (token/s): 478109.06
+[2026-11-12 10:39:09] Prefill batch, #new-seq: 1, #new-token: 2296, #cached-token: 0, full token usage: 0.22, swa token usage: 0.07, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 353487.51
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00003::012::model::none::0: steps 34 accept_len 6.471 errors 0
+[2026-11-12 10:39:09] INFO:     127.0.0.1:36880 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00003::013::model::none::0: prompt 14839, tail rows from 10743, record load 0.21s
+[2026-11-12 10:39:10] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 10743, cuda graph: False, input throughput (token/s): 6883.78
+[2026-11-12 10:39:10] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 6647, cuda graph: False, input throughput (token/s): 472292.26
+[2026-11-12 10:39:10] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 2551, cuda graph: False, input throughput (token/s): 479112.35
+[2026-11-12 10:39:10] Prefill batch, #new-seq: 1, #new-token: 2551, #cached-token: 0, full token usage: 0.23, swa token usage: 0.07, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 376713.02
+[2026-11-12 10:39:10] Decode batch, #running-req: 1, #full token: 14855, full token usage: 0.23, #swa token: 4614, swa token usage: 0.07, accept len: 6.35, accept rate: 0.76, cuda graph: False, gen throughput (token/s): 255.56, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00003::013::model::none::0: steps 32 accept_len 6.875 errors 0
+[2026-11-12 10:39:10] INFO:     127.0.0.1:36890 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00003::014::model::none::0: prompt 15805, tail rows from 11709, record load 0.22s
+[2026-11-12 10:39:10] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 11709, cuda graph: False, input throughput (token/s): 6984.84
+[2026-11-12 10:39:10] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 7613, cuda graph: False, input throughput (token/s): 474207.72
+[2026-11-12 10:39:10] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 3517, cuda graph: False, input throughput (token/s): 501170.58
+[2026-11-12 10:39:10] Prefill batch, #new-seq: 1, #new-token: 3517, #cached-token: 0, full token usage: 0.24, swa token usage: 0.08, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 427412.85
+[2026-11-12 10:39:10] Decode batch, #running-req: 1, #full token: 15868, full token usage: 0.24, #swa token: 2108, swa token usage: 0.03, accept len: 6.50, accept rate: 0.79, cuda graph: False, gen throughput (token/s): 379.28, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00003::014::model::none::0: steps 43 accept_len 5.116 errors 0
+[2026-11-12 10:39:11] INFO:     127.0.0.1:36904 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00003::015::model::none::0: prompt 21327, tail rows from 17231, record load 0.22s
+[2026-11-12 10:39:11] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 17231, cuda graph: False, input throughput (token/s): 5940.80
+[2026-11-12 10:39:11] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 13135, cuda graph: False, input throughput (token/s): 471870.59
+[2026-11-12 10:39:11] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 9039, cuda graph: False, input throughput (token/s): 491024.71
+[2026-11-12 10:39:11] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 4943, cuda graph: False, input throughput (token/s): 499696.35
+[2026-11-12 10:39:11] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.31, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 847, cuda graph: False, input throughput (token/s): 470994.89
+[2026-11-12 10:39:11] Prefill batch, #new-seq: 1, #new-token: 847, #cached-token: 0, full token usage: 0.33, swa token usage: 0.04, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 107219.23
+[2026-11-12 10:39:11] Decode batch, #running-req: 1, #full token: 21355, full token usage: 0.33, #swa token: 2074, swa token usage: 0.03, accept len: 4.80, accept rate: 0.54, cuda graph: False, gen throughput (token/s): 266.92, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00003::015::model::none::0: steps 44 accept_len 5.000 errors 0
+[2026-11-12 10:39:11] INFO:     127.0.0.1:36908 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00004::000::model::none::0: prompt 7057, tail rows from 2961, record load 0.22s
+[2026-11-12 10:39:12] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 2961, cuda graph: False, input throughput (token/s): 5743.60
+[2026-11-12 10:39:12] Prefill batch, #new-seq: 1, #new-token: 2961, #cached-token: 0, full token usage: 0.11, swa token usage: 0.08, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 373186.81
+[2026-11-12 10:39:12] Decode batch, #running-req: 1, #full token: 7078, full token usage: 0.11, #swa token: 2063, swa token usage: 0.03, accept len: 5.15, accept rate: 0.59, cuda graph: False, gen throughput (token/s): 317.88, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00004::000::model::none::0: steps 34 accept_len 6.471 errors 0
+[2026-11-12 10:39:12] INFO:     127.0.0.1:36918 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00004::001::model::none::0: prompt 7720, tail rows from 3624, record load 0.21s
+[2026-11-12 10:39:12] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 3624, cuda graph: False, input throughput (token/s): 7161.48
+[2026-11-12 10:39:12] Prefill batch, #new-seq: 1, #new-token: 3624, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 411524.18
+[2026-11-12 10:39:12] Decode batch, #running-req: 1, #full token: 7782, full token usage: 0.12, #swa token: 2107, swa token usage: 0.03, accept len: 6.58, accept rate: 0.80, cuda graph: False, gen throughput (token/s): 412.92, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00004::001::model::none::0: steps 36 accept_len 6.111 errors 0
+[2026-11-12 10:39:13] INFO:     127.0.0.1:36922 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00004::002::model::none::0: prompt 8673, tail rows from 4577, record load 0.22s
+[2026-11-12 10:39:13] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 4577, cuda graph: False, input throughput (token/s): 6839.92
+[2026-11-12 10:39:13] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 481, cuda graph: False, input throughput (token/s): 438139.72
+[2026-11-12 10:39:13] Prefill batch, #new-seq: 1, #new-token: 481, #cached-token: 0, full token usage: 0.13, swa token usage: 0.04, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 107593.63
+[2026-11-12 10:39:13] Decode batch, #running-req: 1, #full token: 8744, full token usage: 0.13, #swa token: 2114, swa token usage: 0.03, accept len: 5.72, accept rate: 0.68, cuda graph: False, gen throughput (token/s): 352.41, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00004::002::model::none::0: steps 33 accept_len 6.667 errors 0
+[2026-11-12 10:39:13] INFO:     127.0.0.1:36928 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00004::003::model::none::0: prompt 9472, tail rows from 5376, record load 0.21s
+[2026-11-12 10:39:13] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 5376, cuda graph: False, input throughput (token/s): 7183.93
+[2026-11-12 10:39:13] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 1280, cuda graph: False, input throughput (token/s): 448181.58
+[2026-11-12 10:39:13] Prefill batch, #new-seq: 1, #new-token: 1280, #cached-token: 0, full token usage: 0.14, swa token usage: 0.05, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 182101.24
+[2026-11-12 10:39:14] Decode batch, #running-req: 1, #full token: 9615, full token usage: 0.15, #swa token: 2188, swa token usage: 0.03, accept len: 7.42, accept rate: 0.92, cuda graph: False, gen throughput (token/s): 456.33, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00004::003::model::none::0: steps 32 accept_len 6.875 errors 0
+[2026-11-12 10:39:14] INFO:     127.0.0.1:36934 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00004::004::model::none::0: prompt 9741, tail rows from 5645, record load 0.21s
+[2026-11-12 10:39:14] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 5645, cuda graph: False, input throughput (token/s): 7296.38
+[2026-11-12 10:39:14] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 1549, cuda graph: False, input throughput (token/s): 447679.92
+[2026-11-12 10:39:14] Prefill batch, #new-seq: 1, #new-token: 1549, #cached-token: 0, full token usage: 0.15, swa token usage: 0.05, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 241625.13
+[2026-11-12 10:39:14] Decode batch, #running-req: 1, #full token: 9897, full token usage: 0.15, #swa token: 2071, swa token usage: 0.03, accept len: 5.83, accept rate: 0.69, cuda graph: False, gen throughput (token/s): 358.91, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00004::004::model::none::0: steps 39 accept_len 5.641 errors 0
+[2026-11-12 10:39:14] INFO:     127.0.0.1:36948 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00004::005::model::none::0: prompt 10065, tail rows from 5969, record load 0.22s
+[2026-11-12 10:39:15] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 5969, cuda graph: False, input throughput (token/s): 6449.53
+[2026-11-12 10:39:15] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 1873, cuda graph: False, input throughput (token/s): 449533.25
+[2026-11-12 10:39:15] Prefill batch, #new-seq: 1, #new-token: 1873, #cached-token: 0, full token usage: 0.15, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 303880.16
+[2026-11-12 10:39:15] Decode batch, #running-req: 1, #full token: 10263, full token usage: 0.16, #swa token: 2111, swa token usage: 0.03, accept len: 6.55, accept rate: 0.79, cuda graph: False, gen throughput (token/s): 396.87, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00004::005::model::none::0: steps 32 accept_len 6.875 errors 0
+[2026-11-12 10:39:15] INFO:     127.0.0.1:36954 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00004::006::model::none::0: prompt 11986, tail rows from 7890, record load 0.22s
+[2026-11-12 10:39:15] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 7890, cuda graph: False, input throughput (token/s): 7188.30
+[2026-11-12 10:39:15] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 3794, cuda graph: False, input throughput (token/s): 466334.91
+[2026-11-12 10:39:15] Prefill batch, #new-seq: 1, #new-token: 3794, #cached-token: 0, full token usage: 0.18, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 434796.21
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00004::006::model::none::0: steps 35 accept_len 6.286 errors 0
+[2026-11-12 10:39:16] INFO:     127.0.0.1:36966 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00004::007::model::none::0: prompt 12258, tail rows from 8162, record load 0.25s
+[2026-11-12 10:39:16] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 8162, cuda graph: False, input throughput (token/s): 6474.81
+[2026-11-12 10:39:16] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 4066, cuda graph: False, input throughput (token/s): 466134.31
+[2026-11-12 10:39:16] Prefill batch, #new-seq: 1, #new-token: 4066, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 446619.18
+[2026-11-12 10:39:16] Decode batch, #running-req: 1, #full token: 12274, full token usage: 0.19, #swa token: 6129, swa token usage: 0.09, accept len: 6.28, accept rate: 0.75, cuda graph: False, gen throughput (token/s): 250.36, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00004::007::model::none::0: steps 35 accept_len 6.286 errors 0
+[2026-11-12 10:39:16] INFO:     127.0.0.1:36978 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00004::008::model::none::0: prompt 12557, tail rows from 8461, record load 0.21s
+[2026-11-12 10:39:17] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 8461, cuda graph: False, input throughput (token/s): 6799.99
+[2026-11-12 10:39:17] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 4365, cuda graph: False, input throughput (token/s): 472839.11
+[2026-11-12 10:39:17] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 269, cuda graph: False, input throughput (token/s): 452512.63
+[2026-11-12 10:39:17] Prefill batch, #new-seq: 1, #new-token: 269, #cached-token: 0, full token usage: 0.19, swa token usage: 0.04, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 33918.93
+[2026-11-12 10:39:17] Decode batch, #running-req: 1, #full token: 12613, full token usage: 0.19, #swa token: 2095, swa token usage: 0.03, accept len: 6.55, accept rate: 0.79, cuda graph: False, gen throughput (token/s): 389.53, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00004::008::model::none::0: steps 44 accept_len 5.000 errors 0
+[2026-11-12 10:39:17] INFO:     127.0.0.1:54848 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00004::009::model::none::0: prompt 18189, tail rows from 14093, record load 0.21s
+[2026-11-12 10:39:17] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 14093, cuda graph: False, input throughput (token/s): 6054.36
+[2026-11-12 10:39:17] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 9997, cuda graph: False, input throughput (token/s): 471407.35
+[2026-11-12 10:39:17] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 5901, cuda graph: False, input throughput (token/s): 491886.75
+[2026-11-12 10:39:17] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 1805, cuda graph: False, input throughput (token/s): 477641.24
+[2026-11-12 10:39:17] Prefill batch, #new-seq: 1, #new-token: 1805, #cached-token: 0, full token usage: 0.28, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 312847.89
+[2026-11-12 10:39:17] Decode batch, #running-req: 1, #full token: 18206, full token usage: 0.28, #swa token: 2063, swa token usage: 0.03, accept len: 4.47, accept rate: 0.50, cuda graph: False, gen throughput (token/s): 260.83, #queue-req: 0
+[2026-11-12 10:39:18] Decode batch, #running-req: 1, #full token: 18370, full token usage: 0.28, #swa token: 2098, swa token usage: 0.03, accept len: 4.28, accept rate: 0.47, cuda graph: False, gen throughput (token/s): 480.52, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00004::009::model::none::0: steps 51 accept_len 4.314 errors 0
+[2026-11-12 10:39:18] INFO:     127.0.0.1:54856 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00004::010::model::none::0: prompt 18483, tail rows from 14387, record load 0.28s
+[2026-11-12 10:39:18] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 14387, cuda graph: False, input throughput (token/s): 4972.79
+[2026-11-12 10:39:18] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 10291, cuda graph: False, input throughput (token/s): 469523.61
+[2026-11-12 10:39:18] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 6195, cuda graph: False, input throughput (token/s): 490366.21
+[2026-11-12 10:39:18] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 2099, cuda graph: False, input throughput (token/s): 479586.32
+[2026-11-12 10:39:18] Prefill batch, #new-seq: 1, #new-token: 2099, #cached-token: 0, full token usage: 0.28, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 334481.47
+[2026-11-12 10:39:18] Decode batch, #running-req: 1, #full token: 18674, full token usage: 0.28, #swa token: 2100, swa token usage: 0.03, accept len: 5.65, accept rate: 0.66, cuda graph: False, gen throughput (token/s): 297.76, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00004::010::model::none::0: steps 38 accept_len 5.789 errors 0
+[2026-11-12 10:39:19] INFO:     127.0.0.1:54862 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00004::011::model::none::0: prompt 18934, tail rows from 14838, record load 0.21s
+[2026-11-12 10:39:19] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 14838, cuda graph: False, input throughput (token/s): 6401.86
+[2026-11-12 10:39:19] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 10742, cuda graph: False, input throughput (token/s): 471494.17
+[2026-11-12 10:39:19] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 6646, cuda graph: False, input throughput (token/s): 493659.98
+[2026-11-12 10:39:19] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 2550, cuda graph: False, input throughput (token/s): 483526.17
+[2026-11-12 10:39:19] Prefill batch, #new-seq: 1, #new-token: 2550, #cached-token: 0, full token usage: 0.29, swa token usage: 0.07, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 370130.28
+[2026-11-12 10:39:19] Decode batch, #running-req: 1, #full token: 19139, full token usage: 0.29, #swa token: 2115, swa token usage: 0.03, accept len: 5.92, accept rate: 0.70, cuda graph: False, gen throughput (token/s): 341.34, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00004::011::model::none::0: steps 37 accept_len 5.946 errors 0
+[2026-11-12 10:39:19] INFO:     127.0.0.1:54872 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00004::012::model::none::0: prompt 19679, tail rows from 15583, record load 0.21s
+[2026-11-12 10:39:19] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 15583, cuda graph: False, input throughput (token/s): 6394.05
+[2026-11-12 10:39:19] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 11487, cuda graph: False, input throughput (token/s): 472815.15
+[2026-11-12 10:39:19] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 7391, cuda graph: False, input throughput (token/s): 491934.60
+[2026-11-12 10:39:19] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 3295, cuda graph: False, input throughput (token/s): 493524.30
+[2026-11-12 10:39:19] Prefill batch, #new-seq: 1, #new-token: 3295, #cached-token: 0, full token usage: 0.30, swa token usage: 0.08, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 414534.08
+[2026-11-12 10:39:20] Decode batch, #running-req: 1, #full token: 19867, full token usage: 0.30, #swa token: 2099, swa token usage: 0.03, accept len: 4.90, accept rate: 0.56, cuda graph: False, gen throughput (token/s): 280.34, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00004::012::model::none::0: steps 44 accept_len 5.000 errors 0
+[2026-11-12 10:39:20] INFO:     127.0.0.1:54886 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00004::013::model::none::0: prompt 20156, tail rows from 16060, record load 0.21s
+[2026-11-12 10:39:20] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 16060, cuda graph: False, input throughput (token/s): 5855.06
+[2026-11-12 10:39:20] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 11964, cuda graph: False, input throughput (token/s): 460961.79
+[2026-11-12 10:39:20] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 7868, cuda graph: False, input throughput (token/s): 479903.85
+[2026-11-12 10:39:20] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 3772, cuda graph: False, input throughput (token/s): 492161.58
+[2026-11-12 10:39:20] Prefill batch, #new-seq: 1, #new-token: 3772, #cached-token: 0, full token usage: 0.31, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 438905.56
+[2026-11-12 10:39:21] Decode batch, #running-req: 1, #full token: 20352, full token usage: 0.31, #swa token: 2108, swa token usage: 0.03, accept len: 5.78, accept rate: 0.68, cuda graph: False, gen throughput (token/s): 328.75, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00004::013::model::none::0: steps 44 accept_len 5.000 errors 0
+[2026-11-12 10:39:21] INFO:     127.0.0.1:54896 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00004::014::model::none::0: prompt 20729, tail rows from 16633, record load 0.21s
+[2026-11-12 10:39:21] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 16633, cuda graph: False, input throughput (token/s): 5772.78
+[2026-11-12 10:39:21] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 12537, cuda graph: False, input throughput (token/s): 468787.89
+[2026-11-12 10:39:21] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 8441, cuda graph: False, input throughput (token/s): 501714.42
+[2026-11-12 10:39:21] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 4345, cuda graph: False, input throughput (token/s): 506914.63
+[2026-11-12 10:39:21] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.31, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 249, cuda graph: False, input throughput (token/s): 464710.06
+[2026-11-12 10:39:21] Prefill batch, #new-seq: 1, #new-token: 249, #cached-token: 0, full token usage: 0.32, swa token usage: 0.04, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 43731.58
+[2026-11-12 10:39:21] Decode batch, #running-req: 1, #full token: 20882, full token usage: 0.32, #swa token: 2063, swa token usage: 0.03, accept len: 4.38, accept rate: 0.48, cuda graph: False, gen throughput (token/s): 245.14, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00004::014::model::none::0: steps 45 accept_len 4.889 errors 0
+[2026-11-12 10:39:21] INFO:     127.0.0.1:54908 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00004::015::model::none::0: prompt 20994, tail rows from 16898, record load 0.21s
+[2026-11-12 10:39:22] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 16898, cuda graph: False, input throughput (token/s): 5753.05
+[2026-11-12 10:39:22] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 12802, cuda graph: False, input throughput (token/s): 470027.92
+[2026-11-12 10:39:22] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.19, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 8706, cuda graph: False, input throughput (token/s): 491071.16
+[2026-11-12 10:39:22] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.25, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 4610, cuda graph: False, input throughput (token/s): 507344.10
+[2026-11-12 10:39:22] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.31, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 514, cuda graph: False, input throughput (token/s): 468852.29
+[2026-11-12 10:39:22] Prefill batch, #new-seq: 1, #new-token: 514, #cached-token: 0, full token usage: 0.32, swa token usage: 0.04, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 121872.54
+[2026-11-12 10:39:22] Decode batch, #running-req: 1, #full token: 21148, full token usage: 0.32, #swa token: 2071, swa token usage: 0.03, accept len: 5.55, accept rate: 0.65, cuda graph: False, gen throughput (token/s): 314.48, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00004::015::model::none::0: steps 59 accept_len 3.729 errors 0
+[2026-11-12 10:39:22] INFO:     127.0.0.1:54916 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00005::000::model::none::0: prompt 8342, tail rows from 4246, record load 0.36s
+[2026-11-12 10:39:23] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 4246, cuda graph: False, input throughput (token/s): 4153.20
+[2026-11-12 10:39:23] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 150, cuda graph: False, input throughput (token/s): 433601.17
+[2026-11-12 10:39:23] Prefill batch, #new-seq: 1, #new-token: 150, #cached-token: 0, full token usage: 0.13, swa token usage: 0.03, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 17777.02
+[2026-11-12 10:39:23] Decode batch, #running-req: 1, #full token: 8372, full token usage: 0.13, #swa token: 2072, swa token usage: 0.03, accept len: 2.35, accept rate: 0.19, cuda graph: False, gen throughput (token/s): 117.32, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00005::000::model::none::0: steps 41 accept_len 5.366 errors 0
+[2026-11-12 10:39:23] INFO:     127.0.0.1:54922 - "POST /generate HTTP/1.1" 200 OK
+[rig-replay pid=10291] opened rp::nooverlap_c4096::t00005::001::model::none::0: prompt 8564, tail rows from 4468, record load 0.21s
+[2026-11-12 10:39:23] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.06, swa token usage: 0.06, #running-req: 0, #queue-req: 0, #pending-token: 4468, cuda graph: False, input throughput (token/s): 6426.93
+[2026-11-12 10:39:23] Prefill batch, #new-seq: 1, #new-token: 4096, #cached-token: 0, full token usage: 0.12, swa token usage: 0.09, #running-req: 0, #queue-req: 0, #pending-token: 372, cuda graph: False, input throughput (token/s): 436886.30
+[2026-11-12 10:39:23] Prefill batch, #new-seq: 1, #new-token: 372, #cached-token: 0, full token usage: 0.13, swa token usage: 0.04, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 86162.11
+[2026-11-12 10:39:23] Decode batch, #running-req: 1, #full token: 8596, full token usage: 0.13, #swa token: 2071, swa token usage: 0.03, accept len: 5.70, accept rate: 0.67, cuda graph: False, gen throughput (token/s): 354.77, #queue-req: 0
+[rig-replay pid=10291] finished rp::nooverlap_c4096::t00005::001::model::none::0: steps 34 accept_len 6.471 errors 0
+[2026-11-12 10:39:24] INFO:     127.0.0.1:54924 - "POST /generate HTTP/1.1" 200 OK
+[2026-11-12 10:39:24] INFO:     Shutting down
+[2026-11-12 10:39:24] INFO:     Waiting for application shutdown.
+[2026-11-12 10:39:24] INFO:     Application shutdown complete.
+[2026-11-12 10:39:24] INFO:     Finished server process [10237]
+[2026-11-12 10:39:24] kill_process_tree called: parent_pid=10237, include_parent=False, pid=10237
+Traceback (most recent call last):
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "uvloop/loop.pyx", line 1515, in uvloop.loop.Loop.run_until_complete
+asyncio.exceptions.CancelledError
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/sgl-workspace/sglang/python/sglang/launch_server.py", line 84, in <module>
+    run_server(server_args)
+  File "/sgl-workspace/sglang/python/sglang/launch_server.py", line 67, in run_server
+    launch_server(server_args)
+  File "/sgl-workspace/sglang/python/sglang/srt/entrypoints/http_server.py", line 3179, in launch_server
+    _setup_and_run_http_server(
+  File "/sgl-workspace/sglang/python/sglang/srt/entrypoints/http_server.py", line 3010, in _setup_and_run_http_server
+    server.run()
+  File "/opt/sglang/lib/python3.12/site-packages/uvicorn/server.py", line 86, in run
+    return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/runners.py", line 123, in run
+    raise KeyboardInterrupt()
+KeyboardInterrupt

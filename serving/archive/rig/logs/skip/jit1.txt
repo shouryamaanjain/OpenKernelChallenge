@@ -1,0 +1,17 @@
+sglang from /work/serving/wt-moe/python/sglang/__init__.py
+pack: 0.36 s for 32 experts; (32, 512, 32, 1152) (32, 256, 32, 1152)
+packed weights equal the kernel-track repack
+edge 'no local route': bits differ vs marlin 0.000%, worst 0.00 steps, repeat equal True, marlin zero True op zero True
+Traceback (most recent call last):
+  File "/work/serving/rig/tests/test_nvfp4_experts.py", line 174, in <module>
+    main()
+  File "/work/serving/rig/tests/test_nvfp4_experts.py", line 121, in main
+    oo = op(pre(x), ids, w)
+         ^^^^^^^^^^^^^^^^^^
+  File "/work/serving/rig/tests/test_nvfp4_experts.py", line 102, in op
+    return E.muse_spark_nvfp4_experts(hidden_states=h, topk_ids=ids, topk_weights=w, w13=w13p, w2=w2p,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/wt-moe/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py", line 210, in muse_spark_nvfp4_experts
+    _jit_module(variant, tuple(flags)).forward(
+  File "python/tvm_ffi/cython/function.pxi", line 968, in tvm_ffi.core.Function.__call__
+RuntimeError: Failed at /work/serving/wt-moe/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh:2385: CUDA error: invalid argument

@@ -1,0 +1,447 @@
+diff --git a/python/sglang/kernels/jit/csrc/speculative/prompt_lookup.cuh b/python/sglang/kernels/jit/csrc/speculative/prompt_lookup.cuh
+new file mode 100644
+index 0000000..5ffbee5
+--- /dev/null
++++ b/python/sglang/kernels/jit/csrc/speculative/prompt_lookup.cuh
+@@ -0,0 +1,174 @@
++/*
++ * Copyright (c) 2026 by SGLang team.
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *   http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++#pragma once
++
++#include <sgl_kernel/tensor.h>
++
++#include <sgl_kernel/utils.cuh>
++
++#include <cstdint>
++
++namespace sglang {
++
++namespace prompt_lookup {
++
++/// Longest suffix compared against the history; longer matches rank equal.
++inline constexpr uint32_t kMaxMatch = 16;
++/// One block per request; each thread scans every kThreads-th history position.
++inline constexpr uint32_t kThreads = 512;
++
++}  // namespace prompt_lookup
++
++struct PromptLookupParams {
++  int64_t* __restrict__ history;                 // [rows, window] ring: token id at position p is in column p % window
++  const int64_t* __restrict__ req_pool_indices;  // [batch] history row of each request
++  const int64_t* __restrict__ prefix_lens;       // [batch] tokens committed so far; positions [0, prefix_len) are history
++  int64_t* __restrict__ block_tokens;            // [batch, block] tokens at positions prefix_len .. prefix_len + block - 1
++  int64_t* __restrict__ matches;                 // [batch] (matched length << 32) | end position, or -1 without a match
++  uint32_t window;                               // power of two
++  uint32_t block;
++  uint32_t num_given;  // leading block tokens that are already drafted
++  uint32_t min_match;
++};
++
++/// \brief Draft the tail of each request's block by prompt lookup, then record the block.
++///
++/// The request's known tokens are its history followed by the first `num_given` block
++/// tokens. The longest suffix of them (at most kMaxMatch tokens) that also ends inside the
++/// history is located, the most recent one winning ties, and the tokens that followed it
++/// replace block positions `num_given ..`. A continuation that runs past the history wraps
++/// into the block itself, so a repeating tail keeps repeating. Without a match of at least
++/// `min_match` tokens the block is left as it is.
++///
++/// The whole block is then written to the history at its positions: the next call sees the
++/// prefix the verifier accepted as history and overwrites the rest.
++__global__ void prompt_lookup_extend_kernel(const PromptLookupParams __grid_constant__ params) {
++  using namespace prompt_lookup;
++  const uint32_t row = blockIdx.x;
++  const int64_t mask = static_cast<int64_t>(params.window) - 1;
++  int64_t* __restrict__ history = params.history + params.req_pool_indices[row] * params.window;
++  int64_t* __restrict__ block = params.block_tokens + static_cast<int64_t>(row) * params.block;
++  const int64_t end = params.prefix_lens[row];
++  // The block written below reuses the columns of the oldest `block` positions.
++  const int64_t begin = max(end - (static_cast<int64_t>(params.window) - params.block), int64_t{0});
++
++  // query[i] is the i-th most recent known token; -1 (never a token id) pads a short history.
++  __shared__ int64_t query[kMaxMatch];
++  __shared__ long long best_shared;
++  if (threadIdx.x < kMaxMatch) {
++    const int64_t i = threadIdx.x;
++    const int64_t pos = end - 1 - (i - params.num_given);
++    query[i] = i < params.num_given ? block[params.num_given - 1 - i] : (pos >= begin ? history[pos & mask] : -1);
++  }
++  if (threadIdx.x == 0) {
++    best_shared = -1;
++  }
++  __syncthreads();
++
++  long long best = -1;
++  for (int64_t j = end - 1 - threadIdx.x; j >= begin; j -= blockDim.x) {
++    if (history[j & mask] != query[0]) {
++      continue;
++    }
++    uint32_t length = 1;
++    while (length < kMaxMatch && j - length >= begin && history[(j - length) & mask] == query[length]) {
++      ++length;
++    }
++    if (length >= params.min_match) {
++      best = max(best, (static_cast<long long>(length) << 32) | j);
++    }
++  }
++  if (best >= 0) {
++    atomicMax(&best_shared, best);
++  }
++  __syncthreads();
++
++  if (threadIdx.x != 0) {
++    return;
++  }
++  best = best_shared;
++  params.matches[row] = best;
++  if (best >= 0) {
++    const int64_t match_end = best & 0xffffffffLL;
++    for (uint32_t k = params.num_given; k < params.block; ++k) {
++      // pos - end < k: a wrapped read only sees block tokens that are already final.
++      const int64_t pos = match_end + 1 + (k - params.num_given);
++      block[k] = pos < end ? history[pos & mask] : block[pos - end];
++    }
++  }
++  for (uint32_t k = 0; k < params.block; ++k) {
++    history[(end + k) & mask] = block[k];
++  }
++}
++
++/// \brief Launch prompt_lookup_extend_kernel over a batch of requests.
++/// \param history         int64 [rows, window], window a power of two larger than the block.
++/// \param req_pool_indices int64 [batch], row of `history` owned by each request.
++/// \param prefix_lens     int64 [batch], committed tokens per request.
++/// \param block_tokens    int64 [batch, block], drafted in place from column `num_given`.
++/// \param matches         int64 [batch], receives the packed match or -1.
++/// \param num_given       leading block tokens that are kept, in [1, block].
++/// \param min_match       shortest suffix match that may draft, in [1, kMaxMatch].
++inline void prompt_lookup_extend(
++    tvm::ffi::TensorView history,
++    tvm::ffi::TensorView req_pool_indices,
++    tvm::ffi::TensorView prefix_lens,
++    tvm::ffi::TensorView block_tokens,
++    tvm::ffi::TensorView matches,
++    int64_t num_given,
++    int64_t min_match) {
++  using namespace host;
++
++  auto rows = SymbolicSize{"rows"};
++  auto window = SymbolicSize{"window"};
++  auto batch = SymbolicSize{"batch"};
++  auto block = SymbolicSize{"block"};
++  auto device = SymbolicDevice{};
++  device.set_options<kDLCUDA>();
++
++  TensorMatcher({rows, window}).with_dtype<int64_t>().with_device(device).verify(history);
++  TensorMatcher({batch}).with_dtype<int64_t>().with_device(device).verify(req_pool_indices).verify(prefix_lens).verify(
++      matches);
++  TensorMatcher({batch, block}).with_dtype<int64_t>().with_device(device).verify(block_tokens);
++
++  const int64_t window_size = window.unwrap();
++  const int64_t block_size = block.unwrap();
++  CHECK_HOST(window_size > 0 && (window_size & (window_size - 1)) == 0) << "window must be a power of two";
++  CHECK_HOST(window_size <= (int64_t{1} << 31)) << "window = " << window_size;
++  CHECK_HOST(block_size < window_size) << "block = " << block_size << ", window = " << window_size;
++  CHECK_HOST(num_given >= 1 && num_given <= block_size) << "num_given = " << num_given;
++  CHECK_HOST(min_match >= 1 && min_match <= prompt_lookup::kMaxMatch) << "min_match = " << min_match;
++  if (batch.unwrap() == 0) {
++    return;
++  }
++
++  const auto params = PromptLookupParams{
++      .history = static_cast<int64_t*>(history.data_ptr()),
++      .req_pool_indices = static_cast<const int64_t*>(req_pool_indices.data_ptr()),
++      .prefix_lens = static_cast<const int64_t*>(prefix_lens.data_ptr()),
++      .block_tokens = static_cast<int64_t*>(block_tokens.data_ptr()),
++      .matches = static_cast<int64_t*>(matches.data_ptr()),
++      .window = static_cast<uint32_t>(window_size),
++      .block = static_cast<uint32_t>(block_size),
++      .num_given = static_cast<uint32_t>(num_given),
++      .min_match = static_cast<uint32_t>(min_match),
++  };
++  LaunchKernel(static_cast<uint32_t>(batch.unwrap()), prompt_lookup::kThreads, device.unwrap())(
++      prompt_lookup_extend_kernel, params);
++}
++
++}  // namespace sglang
+diff --git a/python/sglang/kernels/ops/speculative/__init__.py b/python/sglang/kernels/ops/speculative/__init__.py
+index 0935a68..4aeae46 100644
+--- a/python/sglang/kernels/ops/speculative/__init__.py
++++ b/python/sglang/kernels/ops/speculative/__init__.py
+@@ -63,6 +63,14 @@ register_kernel(
+         capabilities=CUDA_ONLY,
+     )
+ )
++register_kernel(
++    KernelSpec(
++        op="speculative.prompt_lookup_extend",
++        backend=KernelBackend.JIT,
++        target="sglang.kernels.ops.speculative.prompt_lookup:prompt_lookup_extend",
++        capabilities=CUDA_ONLY,
++    )
++)
+ register_kernel(
+     KernelSpec(
+         op="speculative.pack_verify_mask_into",
+diff --git a/python/sglang/kernels/ops/speculative/prompt_lookup.py b/python/sglang/kernels/ops/speculative/prompt_lookup.py
+new file mode 100644
+index 0000000..0cb5280
+--- /dev/null
++++ b/python/sglang/kernels/ops/speculative/prompt_lookup.py
+@@ -0,0 +1,52 @@
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from sglang.kernels.jit.utils import cache_once, load_jit
++from sglang.kernels.kernel_api_logging import debug_kernel_api
++
++if TYPE_CHECKING:
++    import torch
++    from tvm_ffi.module import Module
++
++
++@cache_once
++def _jit_prompt_lookup_module() -> Module:
++    return load_jit(
++        "speculative_prompt_lookup",
++        cuda_files=["speculative/prompt_lookup.cuh"],
++        cuda_wrappers=[("prompt_lookup_extend", "prompt_lookup_extend")],
++    )
++
++
++@debug_kernel_api
++def prompt_lookup_extend(
++    *,
++    history: torch.Tensor,  # mutable
++    req_pool_indices: torch.Tensor,
++    prefix_lens: torch.Tensor,
++    block_tokens: torch.Tensor,  # mutable
++    matches: torch.Tensor,  # mutable
++    num_given: int,
++    min_match: int,
++) -> None:
++    """Draft the tail of each request's token block by prompt lookup, in place.
++
++    ``history`` is an int64 ``[rows, window]`` ring (token at position ``p`` in column
++    ``p % window``, ``window`` a power of two) holding each request's committed tokens;
++    ``block_tokens`` is int64 ``[batch, block]`` for positions ``prefix_len ..``. The
++    longest suffix of history + the first ``num_given`` block tokens that also occurs
++    in the history (most recent occurrence, at least ``min_match`` tokens) is continued
++    into block columns ``num_given ..``; rows without a match are left unchanged. The
++    block is then recorded in ``history`` at its positions. ``matches`` (int64
++    ``[batch]``) receives ``(length << 32) | end_position`` or -1.
++    """
++    _jit_prompt_lookup_module().prompt_lookup_extend(
++        history,
++        req_pool_indices,
++        prefix_lens,
++        block_tokens,
++        matches,
++        num_given,
++        min_match,
++    )
+diff --git a/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py b/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
+index 41c463d..1399bdc 100644
+--- a/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
++++ b/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
+@@ -50,7 +50,18 @@ if TYPE_CHECKING:
+ _NVFP4_PER_TOKEN_SCALE_INV = 1.0 / (448.0 * 6.0)
+ 
+ _MARLIN_SHAPE_ALIGNMENT = 64
+-_MARLIN_BLOCK_SIZE_M_CANDIDATES = (8, 16, 32, 48, 64)
++_MARLIN_BLOCK_SIZE_M_CANDIDATES = (16, 32, 48, 64)
++
++
++def _marlin_block_size_m(routes_per_expert: float) -> int:
++    # An expert with more routes than one block takes another pass over its weights.
++    # Measured on H100: the cheaper 8-row block only pays below one route per expert.
++    if routes_per_expert < 1:
++        return 8
++    for block_size_m in _MARLIN_BLOCK_SIZE_M_CANDIDATES:
++        if routes_per_expert / block_size_m < 0.9:
++            break
++    return block_size_m
+ 
+ 
+ def _resolve_moe_runner_backend():
+@@ -407,9 +418,13 @@ class MuseSpark1xFp4Experts(nn.Module):
+         local_topk_ids = local_topk_ids.contiguous()
+         topk_weights = topk_scores.to(torch.float32).contiguous()
+ 
+-        for block_size_m in _MARLIN_BLOCK_SIZE_M_CANDIDATES:
+-            if num_tokens * topk / self.num_local_experts / block_size_m < 0.9:
+-                break
++        # Under EP only this rank's share of the routes lands on its experts.
++        align_num_experts = (
++            self.global_num_experts
++            if expert_map is not None
++            else self.num_local_experts
++        )
++        block_size_m = _marlin_block_size_m(num_tokens * topk / align_num_experts)
+ 
+         if num_tokens == 1 and topk <= 32 and expert_map is None:
+             from sglang.kernels.ops.moe.moe_align_single_token import (
+@@ -422,11 +437,6 @@ class MuseSpark1xFp4Experts(nn.Module):
+                 )
+             )
+         else:
+-            align_num_experts = (
+-                self.global_num_experts
+-                if expert_map is not None
+-                else self.num_local_experts
+-            )
+             sorted_token_ids, expert_ids, num_tokens_post_padded = moe_align_block_size(
+                 local_topk_ids,
+                 block_size_m,
+diff --git a/python/sglang/srt/speculative/dflash_worker_v2.py b/python/sglang/srt/speculative/dflash_worker_v2.py
+index 27b845e..bc0ea12 100644
+--- a/python/sglang/srt/speculative/dflash_worker_v2.py
++++ b/python/sglang/srt/speculative/dflash_worker_v2.py
+@@ -3,6 +3,7 @@ import math
+ import os
+ from typing import TYPE_CHECKING, List, Optional, Tuple
+ 
++import numpy as np
+ import torch
+ 
+ from sglang.kernels.ops.speculative.cache_locs import (
+@@ -17,6 +18,7 @@ from sglang.kernels.ops.speculative.dflash import (
+ from sglang.kernels.ops.speculative.dspark.dspark_accept import (
+     accept_sampling,
+ )
++from sglang.kernels.ops.speculative.prompt_lookup import prompt_lookup_extend
+ from sglang.srt.configs.hybrid_arch import mambaish_config
+ from sglang.srt.environ import envs
+ from sglang.srt.layers.dp_attention import get_dp_tp_group
+@@ -118,6 +120,11 @@ if TYPE_CHECKING:
+ 
+ logger = logging.getLogger(__name__)
+ 
++# Arbitrary; most recent tokens of a request that prompt lookup searches. Power of two.
++_LOOKUP_WINDOW = 1 << 16
++# Measured on recorded agentic turns; shorter matches cost more wrong drafts than they add.
++_LOOKUP_MIN_MATCH = 3
++
+ _FusedKVMaterializeHelper = None
+ 
+ 
+@@ -504,6 +511,7 @@ class DFlashWorkerV2(BaseSpecWorker):
+                 "draft: it proposes greedy tokens, and block verification only "
+                 "differs from token-wise verification for sampled proposals."
+             )
++        model_block_size = None
+         if get_spec().speculative_num_draft_tokens is None:
+             # Should not happen (ServerArgs should have inferred it), but keep a fallback.
+             self.block_size = int(draft_config.resolve_block_size(default=16))
+@@ -522,6 +530,14 @@ class DFlashWorkerV2(BaseSpecWorker):
+                 )
+         self.draft_model.set_block_size(self.block_size)
+         self.speculative_num_draft_tokens = int(self.block_size)
++        # Block positions past the drafter's trained block are drafted by prompt lookup.
++        self._lookup_num_given: Optional[int] = (
++            int(model_block_size)
++            if model_block_size is not None
++            and int(model_block_size) < self.block_size
++            and is_cuda()
++            else None
++        )
+         if self._is_domino and self.block_size <= 1:
+             raise ValueError(
+                 "DFLASH Domino requires speculative_num_draft_tokens > 1, "
+@@ -579,6 +595,9 @@ class DFlashWorkerV2(BaseSpecWorker):
+             None  # [cap_bs, block_size]
+         )
+         self._draft_block_end_buf: Optional[torch.Tensor] = None  # [cap_bs]
++        # [req_to_token rows, _LOOKUP_WINDOW]; token at position p in column p % window.
++        self._lookup_history: Optional[torch.Tensor] = None
++        self._lookup_matches_buf: Optional[torch.Tensor] = None  # [cap_bs]
+         self._selector_sample: Optional[Tuple[torch.Tensor, torch.Tensor]] = None
+         self._draft_seq_lens_cpu_buf: Optional[torch.Tensor] = None  # [cap_bs] on CPU
+         self._draft_block_spec_info = make_draft_block_spec_info(
+@@ -1117,10 +1136,38 @@ class DFlashWorkerV2(BaseSpecWorker):
+         self._draft_block_end_buf = torch.empty(
+             (new_cap,), dtype=torch.int32, device=device
+         )
++        self._lookup_matches_buf = torch.empty(
++            (new_cap,), dtype=torch.int64, device=device
++        )
+         self._draft_seq_lens_cpu_buf = torch.empty(
+             (new_cap,), dtype=torch.int32, device="cpu"
+         )
+ 
++    def _get_lookup_history(self) -> torch.Tensor:
++        if self._lookup_history is None:
++            num_rows = self.model_runner.req_to_token_pool.req_to_token.shape[0]
++            self._lookup_history = torch.zeros(
++                (num_rows, _LOOKUP_WINDOW), dtype=torch.int64, device=self.device
++            )
++        return self._lookup_history
++
++    def _record_lookup_history(self, batch: ScheduleBatch) -> None:
++        history = self._get_lookup_history()
++        window = history.shape[1]
++        # The decode step writes its block over the oldest block_size columns.
++        num_keep = window - int(self.block_size)
++        tokens, flat_cols = [], []
++        for req in batch.reqs:
++            fill_ids = np.frombuffer(req.get_fill_ids(), dtype=np.int64)[-num_keep:]
++            positions = np.arange(req.extend_end - len(fill_ids), req.extend_end)
++            tokens.append(fill_ids)
++            flat_cols.append(req.kv.req_pool_idx * window + (positions & (window - 1)))
++        history.view(-1).index_copy_(
++            0,
++            torch.from_numpy(np.concatenate(flat_cols)).to(self.device),
++            torch.from_numpy(np.concatenate(tokens)).to(self.device),
++        )
++
+     def __getattr__(self, name):
+         # Delegate anything not implemented yet to the target worker. Guard
+         # the backing field so a lookup before __init__ sets it raises
+@@ -2412,6 +2459,9 @@ class DFlashWorkerV2(BaseSpecWorker):
+                 extend_lens=ctx_lens,
+             )
+ 
++            if self._lookup_num_given is not None:
++                self._record_lookup_history(batch)
++
+             # Avoid copying large hidden-state buffers to CPU in overlap scheduling.
+             logits_output.hidden_states = None
+ 
+@@ -2810,6 +2860,22 @@ class DFlashWorkerV2(BaseSpecWorker):
+         draft_tokens = self._draft_block_tokens_buf[:bs]
+         draft_tokens[:, 0].copy_(block_ids[:, 0])
+         draft_tokens[:, 1:].copy_(draft_next)
++        if self._lookup_num_given is not None:
++            prompt_lookup_extend(
++                history=self._get_lookup_history(),
++                req_pool_indices=batch.req_pool_indices,
++                prefix_lens=prefix_lens,
++                block_tokens=draft_tokens,
++                matches=self._lookup_matches_buf[:bs],
++                # A sampled draft is verified against the drafter's own proposal
++                # distribution, so only the history is recorded for it.
++                num_given=(
++                    self._lookup_num_given
++                    if _is_all_greedy(batch.sampling_info)
++                    else block_size
++                ),
++                min_match=_LOOKUP_MIN_MATCH,
++            )
+ 
+         # Must stay ahead of the target verify launch below.
+         grammar_tree = (

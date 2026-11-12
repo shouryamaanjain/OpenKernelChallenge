@@ -1,0 +1,16 @@
+{
+ "name": "long70k",
+ "usage": {
+  "prompt_tokens": 70285,
+  "total_tokens": 70505,
+  "completion_tokens": 220,
+  "prompt_tokens_details": null,
+  "reasoning_tokens": 220,
+  "completion_tokens_details": {
+   "reasoning_tokens": 220
+  }
+ },
+ "wall_s": 1149.8,
+ "reasoning": "We need to explain step by step what MuseSpark1xMoE._forward_experts does with hidden states, router and experts module, and why post-expert norm matters.\n\nWe have files: muse_spark.py, muse_spark_fp4_moe.py, muse_spark_bf16_moe.py, dflash_worker_v2.py, marlin_utils_fp4.py, scheduler.py\n\nWe need to focus on muse_spark.py MuseSpark1xMoE._forward_experts.\n\nWe should walk through code.\n\nLet's read _forward_experts:\n\n```\ndef _forward_experts(\n    self,\n    hidden_states: torch.Tensor,\n    router_input: Optional[torch.Tensor] = None,\n    *,\n    ar_workspace=None,\n) -> torch.Tensor:\n    if hidden_states.shape[0] == 0:\n        return hidden_states.new_zeros((0, self.expert_hidden_size))\n    use_split2 = (\n        self.router_in_fp32\n        and _use_split_bf16_router(hidden_states.shape[0])\n        and self.gate.weight",
+ "content": ""
+}
