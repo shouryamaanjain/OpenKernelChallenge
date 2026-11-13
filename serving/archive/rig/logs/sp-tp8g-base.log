@@ -1,0 +1,101 @@
+# 2026-11-13T05:12:24+00:00 tree=/work/serving/wt-sp/python tp=8 layers=5 target=/work/serving/rig/models/muse-L5-none
+# sglang imported from: /work/serving/wt-sp/python/sglang
+# env CUDA_HOME=/usr/local/cuda
+# env CUDA_VERSION=13.0.3
+# env NCCL_BUFFSIZE=1048576
+# env NCCL_MAX_NCHANNELS=2
+# env NCCL_VERSION=2.28.3-1
+# env PYTHONPATH=/work/serving/rig/shim:/work/serving/wt-sp/python
+# env RIG_DUMP_HIDDEN=/work/serving/rig/hid/tp8g-base
+# env RIG_SHARED_GPU=1
+# env RIG_SHARE_EXPERTS=1
+# env RIG_STOCK_EXT_DIR=/sgl-workspace/sglang/python
+# env SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN=1
+# env SGLANG_BUILD_COMMIT=297e54fd105e974cdf401e5b4d20253a22c16f90
+# env SGLANG_BUILD_URL=https://github.com/sgl-project/sglang/actions/runs/40978390987
+# env SGLANG_ENABLE_GRAPH_POOL_PRECARVE=0
+# env SGLANG_IMAGE_TAG=lmsysorg/sglang:v0.5.23
+# env SGLANG_RUST_BUILD_MODE=never
+# env SGLANG_SIMULATE_ACC_LEN=4.05
+# env SGLANG_SIMULATE_ACC_TOKEN_MODE=fixed
+# env SGLANG_TIMEOUT_KEEP_ALIVE=1800
+# python -m sglang.launch_server --model-path /work/serving/rig/models/muse-L5-none --speculative-draft-model-path /work/serving/rig/models/dflash-L5 --tp-size 8 --ep-size 8 --quantization modelopt_fp4 --moe-runner-backend marlin --mem-fraction-static 0.85 --speculative-algorithm DFLASH --speculative-num-draft-tokens 8 --speculative-draft-attention-backend fa4 --mm-feature-transport cpu --enable-hierarchical-cache --hicache-size 2 --chunked-prefill-size 8192 --context-length 131072 --enable-cache-report --incremental-streaming-output --random-seed 1234 --max-running-requests 32 --cuda-graph-max-bs-decode 32 --host 127.0.0.1 --port 30000 --load-format dummy --gpu-id-step 0 --cuda-graph-max-bs-prefill 8192 --max-total-tokens 60000
+[rig-shim pid=16952] source-patched sglang.srt.arg_groups.validation_hook (1 edit(s))
+/work/serving/wt-sp/python/sglang/launch_server.py:71: UserWarning: 'python -m sglang.launch_server' is still supported, but 'sglang serve' is the recommended entrypoint.
+  Example: sglang serve --model-path <model> [options]
+  warnings.warn(
+[2026-11-13 05:12:52] kill_process_tree called: parent_pid=16952, include_parent=False, pid=16952
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/work/serving/wt-sp/python/sglang/launch_server.py", line 84, in <module>
+    run_server(server_args)
+  File "/work/serving/wt-sp/python/sglang/launch_server.py", line 29, in run_server
+    server_args.resolve_once()
+  File "/work/serving/wt-sp/python/sglang/srt/server_args.py", line 259, in resolve_once
+    from sglang.srt.arg_groups.pipeline import run_resolution_pipeline
+  File "/work/serving/wt-sp/python/sglang/srt/arg_groups/pipeline.py", line 9, in <module>
+    from sglang.srt.arg_groups.kv_shard_hook import handle_kv_cache_sharding
+  File "/work/serving/wt-sp/python/sglang/srt/arg_groups/kv_shard_hook.py", line 17, in <module>
+    from sglang.srt.configs.model_config import (
+  File "/work/serving/wt-sp/python/sglang/srt/configs/model_config.py", line 34, in <module>
+    from sglang.srt.layers.quantization import QUANTIZATION_METHODS
+  File "/work/serving/wt-sp/python/sglang/srt/layers/quantization/__init__.py", line 9, in <module>
+    from sglang.srt.layers.quantization.awq import (
+  File "/work/serving/wt-sp/python/sglang/srt/layers/quantization/awq/__init__.py", line 8, in <module>
+    from .awq import (
+  File "/work/serving/wt-sp/python/sglang/srt/layers/quantization/awq/awq.py", line 10, in <module>
+    from sglang.srt.layers.linear import LinearBase
+  File "/work/serving/wt-sp/python/sglang/srt/layers/linear.py", line 33, in <module>
+    from sglang.srt.layers.moe.utils import should_skip_mlp_all_reduce
+  File "/work/serving/wt-sp/python/sglang/srt/layers/moe/__init__.py", line 1, in <module>
+    from sglang.srt.layers.moe.moe_runner import MoeRunner, MoeRunnerConfig
+  File "/work/serving/wt-sp/python/sglang/srt/layers/moe/moe_runner/__init__.py", line 2, in <module>
+    from sglang.srt.layers.moe.moe_runner.runner import MoeRunner, register_moe_runner_core
+  File "/work/serving/wt-sp/python/sglang/srt/layers/moe/moe_runner/runner.py", line 14, in <module>
+    from sglang.srt.layers.moe.moe_runner.deep_gemm import DeepGemmRunnerCore
+  File "/work/serving/wt-sp/python/sglang/srt/layers/moe/moe_runner/deep_gemm.py", line 93, in <module>
+    @torch.compile(disable=_is_hip or _is_npu)
+     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/__init__.py", line 3218, in fn
+    return compile(  # pyrefly: ignore  # no-matching-overload
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/__init__.py", line 3280, in compile
+    return torch._dynamo.optimize(
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/_dynamo/eval_frame.py", line 1788, in optimize
+    return _optimize(rebuild_ctx, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/_dynamo/eval_frame.py", line 1875, in _optimize
+    backend = get_compiler_fn(backend)
+              ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/_dynamo/eval_frame.py", line 1618, in get_compiler_fn
+    from .repro.after_dynamo import wrap_backend_debug
+  File "/opt/sglang/lib/python3.12/site-packages/torch/_dynamo/repro/after_dynamo.py", line 33, in <module>
+    from torch._dynamo.debug_utils import (
+  File "/opt/sglang/lib/python3.12/site-packages/torch/_dynamo/debug_utils.py", line 43, in <module>
+    from torch._dynamo.testing import rand_strided
+  File "/opt/sglang/lib/python3.12/site-packages/torch/_dynamo/testing.py", line 33, in <module>
+    from torch._dynamo.backends.debugging import aot_eager
+  File "/opt/sglang/lib/python3.12/site-packages/torch/_dynamo/backends/debugging.py", line 34, in <module>
+    from functorch.compile import min_cut_rematerialization_partition
+  File "/opt/sglang/lib/python3.12/site-packages/functorch/compile/__init__.py", line 2, in <module>
+    from torch._functorch.aot_autograd import (
+  File "/opt/sglang/lib/python3.12/site-packages/torch/_functorch/aot_autograd.py", line 29, in <module>
+    from torch._inductor.codecache import resolve_pre_grad_pass_timing
+  File "/opt/sglang/lib/python3.12/site-packages/torch/_inductor/codecache.py", line 141, in <module>
+    from .output_code import CompiledFxGraph
+  File "/opt/sglang/lib/python3.12/site-packages/torch/_inductor/output_code.py", line 65, in <module>
+    from .runtime.autotune_cache import AutotuneCacheBundler
+  File "/opt/sglang/lib/python3.12/site-packages/torch/_inductor/runtime/autotune_cache.py", line 48, in <module>
+    from ..remote_cache import (
+  File "/opt/sglang/lib/python3.12/site-packages/torch/_inductor/remote_cache.py", line 26, in <module>
+    import redis
+  File "/opt/sglang/lib/python3.12/site-packages/redis/__init__.py", line 1, in <module>
+    from redis import asyncio  # noqa
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/redis/asyncio/__init__.py", line 1, in <module>
+    from redis.asyncio.client import Redis, StrictRedis
+  File "/opt/sglang/lib/python3.12/site-packages/redis/asyncio/client.py", line 41, in <module>
+    from redis.asyncio.connection import (
+KeyboardInterrupt
