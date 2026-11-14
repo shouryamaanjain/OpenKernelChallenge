@@ -1,0 +1,15 @@
+window layer rank | local routes | base ms (ns/route) | virt-major ms (ns/route) | route-major ms (ns/route) | route-token ms (ns/route) | rows identical
+Traceback (most recent call last):
+  File "/work/serving/rig/bench/experts_route_major.py", line 153, in <module>
+    main()
+  File "/work/serving/rig/bench/experts_route_major.py", line 133, in main
+    res[f"route-{name}"], outs[name] = timed(op1, xv, ids1, w1)
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/rig/bench/experts_route_major.py", line 90, in timed
+    out = fn(h, ids, w)
+          ^^^^^^^^^^^^^
+  File "/work/serving/rig/bench/experts_route_major.py", line 79, in op1
+    one_slot.forward(h, ids, w, w13p, w2p, s13, s2, postw, scratch.inter, scratch.zbuf, scratch.token_tiles,
+  File "python/tvm_ffi/cython/function.pxi", line 968, in tvm_ffi.core.Function.__call__
+RuntimeError: Tensor match failed for Tensor<16386, 4096>[strides=<4096, 1>, dtype=bfloat16, device=cuda:0] at /work/serving/wt-b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh:2380
+- Root cause: Size mismatch for shape#0: expected 2050 but got 16386

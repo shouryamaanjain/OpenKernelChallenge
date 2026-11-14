@@ -1,0 +1,41 @@
+server process gone after 66s
+# env RIG_SHARE_EXPERTS=1
+# env RIG_STOCK_EXT_DIR=/sgl-workspace/sglang/python
+# env SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN=1
+# env SGLANG_BUILD_COMMIT=297e54fd105e974cdf401e5b4d20253a22c16f90
+# env SGLANG_BUILD_URL=https://github.com/sgl-project/sglang/actions/runs/40978390987
+# env SGLANG_ENABLE_GRAPH_POOL_PRECARVE=0
+# env SGLANG_IMAGE_TAG=lmsysorg/sglang:v0.5.23
+# env SGLANG_RUST_BUILD_MODE=never
+# env SGLANG_SIMULATE_ACC_LEN=4.05
+# env SGLANG_SIMULATE_ACC_TOKEN_MODE=fixed
+# env SGLANG_TIMEOUT_KEEP_ALIVE=1800
+# python -m sglang.launch_server --model-path /work/serving/rig/models/muse-L5-none --speculative-draft-model-path /work/serving/rig/models/dflash-L5 --tp-size 2 --ep-size 2 --quantization modelopt_fp4 --moe-runner-backend marlin --mem-fraction-static 0.85 --speculative-algorithm DFLASH --speculative-num-draft-tokens 8 --speculative-draft-attention-backend fa4 --mm-feature-transport cpu --chunked-
+[rig-shim pid=82951] source-patched sglang.srt.arg_groups.validation_hook (1 edit(s))
+/work/serving/wt-sp/python/sglang/launch_server.py:71: UserWarning: 'python -m sglang.launch_server' is still supported, but 'sglang serve' is the recommended entrypoint.
+  Example: sglang serve --model-path <model> [options]
+  warnings.warn(
+[2026-11-14 04:59:39] MuseSparkForConditionalGeneration environment defaults: SGLANG_ENABLE_CUDA_GRAPH_DEDUP=True SGLANG_ENABLE_GRAPH_POOL_BORROW=True SGLANG_ENABLE_POST_CAPTURE_KV_SIZING=True SGLANG_OPT_UNIFIED_CACHE_FREE_OUT_OF_WINDOW_SLOTS=False SGLANG_FLASHINFER_NVFP4_PER_TOKEN_ACTIVATION=True
+[2026-11-14 04:59:39] Hybrid SWA model detected. architectures=['MuseSparkForConditionalGeneration']
+[2026-11-14 04:59:39] Enable TF32 matmul by default for Muse Spark
+[2026-11-14 04:59:39] Use fp8_e4m3 KV cache by default for Muse Spark
+[2026-11-14 04:59:39] Attention backend not specified. Use fa3 backend by default.
+[2026-11-14 04:59:39] kill_process_tree called: parent_pid=82951, include_parent=False, pid=82951
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/work/serving/wt-sp/python/sglang/launch_server.py", line 84, in <module>
+    run_server(server_args)
+  File "/work/serving/wt-sp/python/sglang/launch_server.py", line 29, in run_server
+    server_args.resolve_once()
+  File "/work/serving/wt-sp/python/sglang/srt/server_args.py", line 277, in resolve_once
+    run_resolution_pipeline(self)
+  File "/work/serving/wt-sp/python/sglang/srt/arg_groups/pipeline.py", line 315, in run_resolution_pipeline
+    run_hook(handle_layernorm_sp, server_args)
+  File "/work/serving/wt-sp/python/sglang/srt/arg_groups/resolution_hooks.py", line 139, in run_hook
+    step(server_args)
+  File "/work/serving/wt-sp/python/sglang/srt/arg_groups/layernorm_sp_hook.py", line 30, in handle_layernorm_sp
+    validate_layernorm_sp(
+  File "/work/serving/wt-sp/python/sglang/srt/arg_groups/layernorm_sp_hook.py", line 154, in validate_layernorm_sp
+    raise ValueError(
+ValueError: Muse Spark --enable-layernorm-sp requires TP4/EP4 or TP8/EP8; got TP2/EP2.

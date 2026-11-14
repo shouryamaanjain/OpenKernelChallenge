@@ -1,0 +1,14 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -1294,9 +1294,8 @@
+     const int r = i - S.xpre[o];
+     const int t = r >> 6, j = r & 63;
+     const int e = S.order[o], cnt = S.cnt[e], P = S.wp[o], NV = S.wnv[o];
+-    int ps = 0;
+-    while ((ps + 1) * cnt / P <= t)
+-      ps++;
++    // the pass holding route t (passes end at (ps + 1) cnt / P, rounded down); one division, not up to P
++    const int ps = ((t + 1) * P + cnt - 1) / cnt - 1;
+     const int nn = t - ps * cnt / P;
+     const int pair = S.pairs[S.off[e] + t];
+     const uint4* src = reinterpret_cast<const uint4*>(p.x + (size_t)pair_token(p.row_token, pair) * HD + j * 64);

@@ -1,0 +1,13 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -254,7 +254,9 @@
+ static_assert(
+     STAGE <= SLOT && (!HAS_W_PATH || (wst(64) + 64 * 256 <= SLOT && wst(WMAXN) + WMAXN * 256 <= SLOT)), "ring slot");
+ // A wide W13 unit is 64 inter features: half of a W2 token-tile stage, staged in the partial-sum buffers.
+-static_assert(NPART * NCW * 32 * 16 >= 64 * 256 && NPART * NCW * 32 * 16 >= WMAXN * 128, "W13 staging tile");
++static_assert(
++    !HAS_W_PATH || (NPART * NCW * 32 * 16 >= 64 * 256 && NPART * NCW * 32 * 16 >= WMAXN * 128),
++    "W13 staging tile");
+ static_assert(NSLOT % 2 == 0, "double W stages take slot pairs");
+ 
+ struct Params {

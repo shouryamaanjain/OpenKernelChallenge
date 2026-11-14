@@ -1,0 +1,14 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -992,6 +992,11 @@
+         asm volatile("red.release.gpu.global.add.s32 [%0], 1;" ::"l"(p.ctrl + S.cbase + C_XBLK + k / per_block)
+                      : "memory");
+     }
++#ifdef TEST_PACK_ROUND_DELAY_NS
++    // Rig test only, never in a patch: hold the next round back so W13 units start before late blocks are packed.
++    for (const unsigned long long t0 = gtime(); gtime() - t0 < (unsigned long long)(TEST_PACK_ROUND_DELAY_NS);)
++      __nanosleep(256);
++#endif
+   }
+ }
+ 

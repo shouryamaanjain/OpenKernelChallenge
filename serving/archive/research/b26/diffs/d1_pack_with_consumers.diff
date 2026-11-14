@@ -1,0 +1,52 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -133,7 +133,9 @@
+ // control words in global memory (zero between calls)
+ // C_DQS + 2 seg + ph: sub-queue claims
+ constexpr int C_XPREP = 2, C_DQ = 4, C_DQS = 8, C_CNT1 = 64, C_CNT2 = 96;
+-constexpr int XPREP_PER_CTA = 1;
++// Warps per CTA that pack the W13 token tiles: the helper, and in route-row launches (almost all W units, whose
++// first stages wait for every CTA's packing) the consumer warps too.
++constexpr int XPREP_PER_CTA = ROUTE_ROWS ? NCW + 1 : 1;
+ constexpr int CSET0 = 256, CSET = 128, C_GEN = CSET0 + 2 * CSET;
+ //  // ctrl: [unused 0, 256) [set 0] [set 1] [generation]  // C_DQ + ph: pool claims  // cnt1/cnt2: finished m-tiles per
+ //  expert
+@@ -910,11 +912,12 @@
+ // Consumer warps at kernel start: pack the tokens of every W pass into wgmma core-matrix tiles (xp), all CTAs together.
+ // Item = (token, 64-K chunk): 128 B of x -> 8 rows of 16 B (k-steps 4 jj + s, halves h) of stage tile jj / 2.
+ // the helper warp's share of the W13 token tiles (one 64-K piece of one token row per lane and step)
+-__device__ void prepack_x(const Params& p, const Sched& S, int lane) {
++__device__ void prepack_x(const Params& p, const Sched& S, int lane, int packer) {
+   const int total = S.xpre[S.nwe];
+-  const int nw = gridDim.x;
++  const int nw = gridDim.x * XPREP_PER_CTA;
++  const int first = XPREP_PER_CTA == 1 ? (int)blockIdx.x : (int)blockIdx.x * XPREP_PER_CTA + packer;
+ #pragma unroll 1
+-  for (int base = blockIdx.x * 32; base < total; base += nw * 32) {
++  for (int base = first * 32; base < total; base += nw * 32) {
+     const int i = base + lane;
+     if (i >= total) continue;
+     const int o = wfind(S.xpre, S.nwe, i);
+@@ -951,7 +954,7 @@
+ __device__ void helper(const Params& p, Sched& S, int lane) {
+   if (HAS_W_PATH && S.nwe > 0) {  // pack this CTA's share of the W13 token tiles off the consumers' path
+     asm volatile("bar.sync 3, %0;" ::"n"((NCW + 1) * 32) : "memory");  // the consumers' pair lists are built
+-    prepack_x(p, S, lane);
++    prepack_x(p, S, lane, NCW);
+     __syncwarp();
+     if (lane == 0) asm volatile("red.release.gpu.global.add.s32 [%0], 1;" ::"l"(p.ctrl + S.cbase + C_XPREP) : "memory");
+   }
+@@ -2022,6 +2025,13 @@
+   } else {
+     asm volatile("setmaxnreg.inc.sync.aligned.u32 %0;\n" ::"n"(REG_CONSUMER));
+     if (S.nwe > 0) asm volatile("bar.arrive 3, %0;" ::"n"((NCW + 1) * 32) : "memory");  // the helper packs from them
++    // route-row launches: the consumer warps pack too (XPREP_PER_CTA)
++    if (ROUTE_ROWS && S.nwe > 0) {
++      prepack_x(p, S, lane, warp);
++      __syncwarp();
++      if (lane == 0)
++        asm volatile("red.release.gpu.global.add.s32 [%0], 1;" ::"l"(p.ctrl + S.cbase + C_XPREP) : "memory");
++    }
+     // epilogue constants: copied since kernel start (every thread's cp.async group, then the barrier)
+     asm volatile("cp.async.wait_all;" ::: "memory");
+     asm volatile("bar.sync 1, %0;" ::"n"(NCW * 32) : "memory");

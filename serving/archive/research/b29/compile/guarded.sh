@@ -1,0 +1,11 @@
+#!/bin/bash
+# Runs build.sh in its own process group and kills it if a rig server starts meanwhile.
+cd /work/serving/research/b29/compile
+setsid ./build.sh > build.out 2>&1 &
+BPID=$!
+while kill -0 $BPID 2>/dev/null; do
+  if pgrep -f 'l[a]unch_server' > /dev/null; then kill -TERM -- -$BPID; echo "a rig server started: builds aborted" | tee -a build.out; break; fi
+  sleep 2
+done
+wait $BPID 2>/dev/null
+cat build.out

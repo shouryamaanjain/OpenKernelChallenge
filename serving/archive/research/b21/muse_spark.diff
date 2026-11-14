@@ -1,0 +1,116 @@
+--- snap-K/python/sglang/srt/models/muse_spark.py	2026-11-14 14:20:38.461388101 +0000
++++ wt-next/python/sglang/srt/models/muse_spark.py	2026-11-14 17:23:36.654407988 +0000
+@@ -50,9 +50,9 @@
+ )
+ from sglang.srt.distributed import tensor_model_parallel_all_reduce
+ from sglang.srt.environ import envs
+-from sglang.srt.eplb.eplb_algorithms import swap as eplb_swap
+ from sglang.srt.eplb.expert_distribution import (
+     get_global_expert_distribution_recorder,
++    recorder_min_tokens,
+     records_large_prefill_only,
+ )
+ from sglang.srt.eplb.expert_location import (
+@@ -125,9 +125,10 @@
+ # Archs whose pooler runs as slice GEMM + all-gather past the small-M range;
+ # the per-width M bounds live in muse_spark_all_gather.projection_max_tokens.
+ _PROJECTION_SPLIT_CAPABILITIES = ((9, 0), (10, 3))
+-# Prefill row count from which rank-local experts run sequence-parallel. Smaller
+-# forwards keep the custom all-reduce, which takes up to 16 MB (2048 rows of the
+-# 4096-wide expert output); the value above that cap is arbitrary, not swept.
++# Default of --layernorm-sp-min-tokens: prefill row count from which rank-local
++# experts run sequence-parallel. Smaller forwards keep the custom all-reduce, which
++# takes up to 16 MB (2048 rows of the 4096-wide expert output); the value above that
++# cap is arbitrary, not swept.
+ _SP_GATHERED_EXPERTS_MIN_TOKENS = 4096
+ 
+ 
+@@ -995,6 +996,21 @@
+         side_stream = self._side_stream() if use_side_stream else None
+         if use_side_stream:
+             side_stream.wait_stream(main_stream)
++        # The router branch goes first so its small kernels are issued ahead of the
++        # projection, whose blocks fill the device.
++        with (
++            torch.cuda.stream(side_stream)
++            if use_side_stream
++            else contextlib.nullcontext()
++        ):
++            router_logits = (
++                self.gate.forward_split2(hidden_states)
++                if use_split2
++                else self.gate(router_input)
++            )
++            topk_scores, topk_ids, packed_topk_ids = self._routing_op()(
++                None, router_logits, self.top_k, True, want_packed=True
++            )
+         # nn.Linear bypasses the bf16 GEMM dispatcher.
+         if self.pre_expert_proj is None:
+             expert_input = hidden_states
+@@ -1018,19 +1034,17 @@
+             prepared_input = self.experts.prepare_input(
+                 expert_input, self.pre_expert_norm
+             )
+-        with (
+-            torch.cuda.stream(side_stream)
+-            if use_side_stream
+-            else contextlib.nullcontext()
+-        ):
+-            router_logits = (
+-                self.gate.forward_split2(hidden_states)
+-                if use_split2
+-                else self.gate(router_input)
+-            )
+-            topk_scores, topk_ids, packed_topk_ids = self._routing_op()(
+-                None, router_logits, self.top_k, True, want_packed=True
+-            )
++        # The Marlin-family experts take the pre-expert norm of the projected rows, which
++        # does not need the routing: run it before the join, not behind the router.
++        normed_early = (
++            self.nvfp4_checkpoint
++            and not sp_active
++            and not prepare_early
++            and self.experts.use_marlin
++            and self.pre_expert_norm is not None
++        )
++        if normed_early:
++            expert_input = self.pre_expert_norm(expert_input)
+         if use_side_stream:
+             main_stream.wait_stream(side_stream)
+         if use_side_stream and not torch.cuda.is_current_stream_capturing():
+@@ -1069,7 +1083,7 @@
+                 topk_scores,
+                 topk_ids,
+                 self.experts.post_expert_norm,
+-                pre_expert_norm=self.pre_expert_norm,
++                pre_expert_norm=None if normed_early else self.pre_expert_norm,
+                 prepared_input=prepared_input,
+                 packed_topk_ids=packed_topk_ids,
+                 ar_workspace=ar_workspace,
+@@ -1127,10 +1141,7 @@
+         """topk_ids: physical expert ids of every row the experts run in this pass,
+         padding included, the same on all ranks (an SP shard would count
+         1 / tp_size of a replicated pass)."""
+-        if (
+-            records_large_prefill_only()
+-            and topk_ids.shape[0] < eplb_swap.MIN_RECORDED_TOKENS
+-        ):
++        if records_large_prefill_only() and topk_ids.shape[0] < recorder_min_tokens():
+             return
+         recorder = get_global_expert_distribution_recorder()
+         with recorder.with_current_layer(self.layer_idx):
+@@ -1413,8 +1424,13 @@
+         if layernorm_sp.layernorm_sp_enabled() and get_moe_runner_backend().is_marlin():
+             # Marlin experts stay on their rank, and SM80-SM90 has neither the
+             # CUTLASS collective GEMMs nor the A2A expert runner.
++            min_tokens = get_parallel().layernorm_sp_min_tokens
+             layernorm_sp.configure_sp(
+-                min_tokens=_SP_GATHERED_EXPERTS_MIN_TOKENS,
++                min_tokens=(
++                    _SP_GATHERED_EXPERTS_MIN_TOKENS
++                    if min_tokens is None
++                    else min_tokens
++                ),
+                 fused_collectives=False,
+                 eager_collectives=True,
+             )

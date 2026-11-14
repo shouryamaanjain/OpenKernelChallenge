@@ -1,0 +1,834 @@
+--- snap-K2/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh	2026-11-14 15:04:56.924695885 +0000
++++ research/b23/base/nvfp4_experts.cuh	2026-11-14 18:32:56.497803935 +0000
+@@ -44,7 +44,16 @@
+ #endif
+ 
+ constexpr int NEXP = 32;
+-constexpr int TOPK = 8;
++#ifndef TOPK_N
++#define TOPK_N 8
++#endif
++constexpr int TOPK = TOPK_N;  // routing slots per input row
++static_assert(TOPK == 1 || TOPK == 8, "routing slots per row");
++// One slot per row is the route-row build: every input row is one local route of a token, in (token, slot)
++// order, a token's rows consecutive. Launch l takes rows [l MAXM, (l + 1) MAXM), which hold exactly the routes of
++// tokens [launch_tokens[l], launch_tokens[l + 1]).
++constexpr bool ROUTE_ROWS = TOPK == 1;
++constexpr int CSLOTS = 8;      // routes of one token the combine sums
+ constexpr int MAX_CTAS = 135;  // persistent grid size the schedule's per-CTA arrays hold
+ #ifdef MPASS
+ constexpr int MAX_CALL_TOKENS = 32;  // the (expert, pass) entries of more tokens overflow vord / vcol
+@@ -75,14 +84,9 @@
+ __host__ __device__ constexpr int wmt(int nv) {
+   return nv > 64 ? WMT_WIDE : WMT;
+ }
+-__host__ __device__ constexpr int wkg(int nv) {
+-  return 1;
+-}
+-__host__ __device__ constexpr int wstages(int nv) {
+-  return 32 / wkg(nv);
+-}
++constexpr int WSTAGES = HD / 128;  // stages of a W unit: one granule (128 K) each
+ __host__ __device__ constexpr int wst(int nv) {
+-  return wmt(nv) * wkg(nv) * GRAN;
++  return wmt(nv) * GRAN;
+ }
+ constexpr int WMAXN = 128;  // tokens per W pass
+ #ifdef A_PATH_ONLY
+@@ -99,13 +103,14 @@
+ constexpr int NSLOT = NSLOT_N;
+ // Ring slot: an A unit, or one W stage (its weights, then its token tile); the widest W stage is the largest.
+ constexpr int SLOT = HAS_W_PATH ? wst(WMAXN) + WMAXN * 256 : STAGE;
+-// Rows the packed token tiles pad: a pass pads to a multiple of 16 tokens, and a launch has at most 160 passes.
+-constexpr int TILE_PAD_ROWS = 64 * 160;
+ #ifndef MAXM_N
+ #define MAXM_N 512  // tokens per launch (larger batches: consecutive launches; smem for the B16 tile)
+ #endif
+ constexpr int MAXM = MAXM_N;
+ constexpr int MAXPAIRS = MAXM * TOPK;
++// Padding rows of a launch's packed W-pass tiles: at most 16 P - 1 per expert of P passes (nv rounds ceil(ne / P)
++// up to 16), and a launch has at most (MAXPAIRS + NEXP (WMAXN - 1)) / WMAXN passes. Mirrored in the Python op.
++constexpr int TILE_PAD_ROWS = 16 * ((MAXPAIRS + NEXP * (WMAXN - 1)) / WMAXN) - NEXP;
+ constexpr int NMT1 = 512, NMT2 = 256;
+ static_assert(
+     NMT1 == 512 && NMT2 == 256,
+@@ -126,7 +131,7 @@
+ 
+ // control words in global memory (zero between calls)
+ // C_DQS + 2 seg + ph: sub-queue claims
+-constexpr int C_EXIT = 1, C_XPREP = 2, C_DQ = 4, C_DQS = 8, C_CNT1 = 64, C_CNT2 = 96;
++constexpr int C_XPREP = 2, C_DQ = 4, C_DQS = 8, C_CNT1 = 64, C_CNT2 = 96;
+ constexpr int XPREP_PER_CTA = 1;
+ constexpr int CSET0 = 256, CSET = 128, C_GEN = CSET0 + 2 * CSET;
+ //  // ctrl: [unused 0, 256) [set 0] [set 1] [generation]  // C_DQ + ph: pool claims  // cnt1/cnt2: finished m-tiles per
+@@ -152,14 +157,19 @@
+ #define WC48 208
+ #define WC64 244
+ #endif
+-// Wide units (8 m-tiles): WC64 scaled by the stage time. Measured on H100 for 96 and 128 tokens (920 and 1088
+-// cycles per stage against 1383 at 64); 80 and 112 are interpolated.
++// Wide units (8 m-tiles): WC64 x stage cycles / 1383, measured on H100 (920 at 96 and 1088 at 128 tokens);
++// 80 and 112 are picked by hand between them (linear: 147 and 177). Re-tune on H200 with the stage loop.
+ #ifndef WC80
+ #define WC80 145
+ #define WC96 162
+ #define WC112 173
+ #define WC128 192
+ #endif
++// The hidden-state row of a (token, slot) pair of this launch.
++__device__ __forceinline__ int pair_token(const int* row_token, int pair) {
++  return ROUTE_ROWS ? __ldg(row_token + pair) : pair / TOPK;
++}
++
+ __device__ __forceinline__ int wcost(int nv) {  // schedule cost of a W unit (its m-tiles x full K) by token variant
+   return nv <= 16    ? WC16
+          : nv <= 32  ? WC32
+@@ -218,7 +228,7 @@
+   uint4 tscr[32];           // L1 touches: cp.async destination, never read
+   int wcnt[NCW][NEXP];
+   int wpos[NCW][NEXP];
+-  float cred[2][NCW][TOPK];     // combine: per-warp partial sums of squares, per local slot
++  float cred[2][NCW][CSLOTS];   // combine: per-warp partial sums of squares, per local slot
+   float ctopw[8 * TOPK];        // combine: routing weights of this CTA's first 8 tokens (t = b, b + G, ...)
+   Desc pdesc[NPART];            // descriptor of the item in each partial-sum buffer (consumers -> reducer)
+   float gs1[NEXP], gs2[NEXP];   // global scales (x 2^7)
+@@ -231,15 +241,7 @@
+ 
+ constexpr int RING_OFF = 0;
+ constexpr int PART_OFF = RING_OFF + NSLOT * SLOT;  // partial sums [NPART][NCW][32 lanes] float4
+-constexpr int B16_OFF = PART_OFF + NPART * NCW * 32 * 16;
+-constexpr int B16_BYTES = 0;
+-constexpr int XS_OFF = B16_OFF + B16_BYTES;
+-constexpr int XS_BYTES = 0;
+-constexpr int BST_BYTES = 0;
+-constexpr int BST_OFF = XS_OFF + XS_BYTES;
+-constexpr int CSC_OFF = BST_OFF + BST_BYTES;
+-constexpr int CSC_BYTES = 0;
+-constexpr int BAR_OFF = CSC_OFF + CSC_BYTES;
++constexpr int BAR_OFF = PART_OFF + NPART * NCW * 32 * 16;
+ constexpr int NBARS = 4 * NSLOT + 2 * NPART;  // full, empty, desc, bfull per slot; part full/empty
+ constexpr int DESC_OFF = BAR_OFF + NBARS * 8;
+ constexpr int SCHED_OFF = (DESC_OFF + NSLOT * (int)sizeof(Desc) + 15) / 16 * 16;
+@@ -248,8 +250,9 @@
+ static_assert(
+     STAGE <= SLOT && (!HAS_W_PATH || (wst(64) + 64 * 256 <= SLOT && wst(WMAXN) + WMAXN * 256 <= SLOT)), "ring slot");
+ // A wide W13 unit is 64 inter features: half of a W2 token-tile stage, staged in the partial-sum buffers.
+-static_assert(NPART * NCW * 32 * 16 >= 64 * 256 && NPART * NCW * 32 * 16 >= WMAXN * 128, "W13 staging tile");
+-static_assert(NSLOT % 2 == 0, "double W stages take slot pairs");
++static_assert(
++    !HAS_W_PATH || (NPART * NCW * 32 * 16 >= 64 * 256 && NPART * NCW * 32 * 16 >= WMAXN * 128), "W13 staging tile");
++static_assert(NSLOT >= 2, "the first two A units are requested into slots 0 and 1 at kernel start");
+ 
+ struct Params {
+   const __nv_bfloat16* x;
+@@ -257,6 +260,12 @@
+   uint8_t* ip;  // packed inter tiles of the W passes (W2 B operand), written by W13 epilogues
+   const int* ids;
+   const float* topw;
++  // route-row build: this launch's row -> token table, [first row | rows << 24] of every token of the call,
++  // the launches' token bounds, and the launch index
++  const int* row_token;
++  const int* token_rows;
++  const int* launch_tokens;
++  int launch;
+   int M, local_start;
+   int rr;      // round-robin A units when a phase has no W units
+   int dqgrab;  // dynamic pool: A units claimed per atomic
+@@ -1127,8 +1136,7 @@
+ #endif
+     const uint8_t* base =
+         ph == 0 ? p.w1 + ((size_t)d.e * NMT1 + d.mt) * ASTG : p.w2 + ((size_t)d.e * NMT2 + d.mt) * ASTG;
+-    const int kg = w ? wkg(d.nv) : 1;
+-    for (int st = 0; st < (w ? wstages(d.nv) : 1); st++, n++) {
++    for (int st = 0; st < (w ? WSTAGES : 1); st++, n++) {
+       const int slot = n % NSLOT;
+       const uint32_t full = bars_s + slot * 8, empty = bars_s + (NSLOT + slot) * 8,
+                      descb = bars_s + (2 * NSLOT + slot) * 8;
+@@ -1225,9 +1233,6 @@
+       const int key = (d.kind << 24) | (d.e << 16) | d.col0;
+       if (key != key_prev) {  // warm L1 with the unit's token rows for the consumer warps (8 x 512-wide slices)
+         key_prev = key;
+-        const int t = lane >> 2;
+-        if (t < d.ncols && (d.kind == 1 || *reinterpret_cast<volatile int*>(&S.ready1[d.e]))) {
+-        }
+         // the unit's token rows into L1 (one 16-B .ca chunk per 32-B sector, up to 3 rows: L1 next to the ring),
+         // 4 slots ahead of the consumers' B load; W2 rows only once their expert's W13 units are all done
+         if (d.ncols <= LT_MAXR && (d.kind == 1 || *reinterpret_cast<volatile int*>(&S.ready1[d.e]))) {
+@@ -1235,7 +1240,7 @@
+             const int r = i / (HD * 2 / 32), sct = i % (HD * 2 / 32);
+             const int pair = S.pairs[S.off[d.e] + d.col0 + r];
+             const char* row = reinterpret_cast<const char*>(
+-                d.kind == 1 ? p.x + (size_t)(pair >> 3) * HD : p.inter + S.coff + (size_t)pair * HD);
++                d.kind == 1 ? p.x + (size_t)pair_token(p.row_token, pair) * HD : p.inter + S.coff + (size_t)pair * HD);
+             cp_async16_ca(smem_u32(S.tscr + lane), row + sct * 32);
+           }
+           asm volatile("cp.async.commit_group;" ::: "memory");
+@@ -1259,7 +1264,7 @@
+       }
+     }
+     if (lane == 0) {
+-      const uint32_t bytes = d.nv * 256 * wkg(d.nv);
++      const uint32_t bytes = d.nv * 256;
+       mbar_expect_tx(bars_s + slot * 8, bytes);
+       tma_load(
+           ring_s + slot * SLOT + wst(d.nv),
+@@ -1285,19 +1290,17 @@
+     const int r = i - S.xpre[o];
+     const int t = r >> 6, j = r & 63;
+     const int e = S.order[o], cnt = S.cnt[e], P = S.wp[o], NV = S.wnv[o];
+-    int ps = 0;
+-    while ((ps + 1) * cnt / P <= t)
+-      ps++;
++    // the pass holding route t (passes end at (ps + 1) cnt / P, rounded down); one division, not up to P
++    const int ps = ((t + 1) * P + cnt - 1) / cnt - 1;
+     const int nn = t - ps * cnt / P;
+     const int pair = S.pairs[S.off[e] + t];
+-    const uint4* src = reinterpret_cast<const uint4*>(p.x + (size_t)(pair >> 3) * HD + j * 64);
++    const uint4* src = reinterpret_cast<const uint4*>(p.x + (size_t)pair_token(p.row_token, pair) * HD + j * 64);
+     uint4 L[8];
+ #pragma unroll
+     for (int q = 0; q < 8; q++)
+       L[q] = __ldg(src + q);
+-    const int kg = wkg(NV), jj = j % (2 * kg);
+-    uint8_t* dst =
+-        p.xp + S.wqoff[o] + (size_t)ps * NV * 8192 + (j / (2 * kg)) * NV * 256 * kg + (nn >> 3) * 256 + (nn & 7) * 16;
++    const int jj = j % 2;
++    uint8_t* dst = p.xp + S.wqoff[o] + (size_t)ps * NV * 8192 + (j / 2) * NV * 256 + (nn >> 3) * 256 + (nn & 7) * 16;
+ #pragma unroll
+     for (int s = 0; s < 4; s++)
+ #pragma unroll
+@@ -1413,7 +1416,7 @@
+   const bool valid = g < d.ncols;
+   const int pair = valid ? (int)S.pairs[S.off[d.e] + d.col0 + g] : 0;
+   if (d.kind == 1) {
+-    const __nv_bfloat16* src = p.x + (size_t)(pair >> 3) * HD + kbase;
++    const __nv_bfloat16* src = p.x + (size_t)pair_token(p.row_token, pair) * HD + kbase;
+ #pragma unroll
+     for (int j = 0; j < JPW; j++) {
+       bq[j][0] = valid ? __ldg(reinterpret_cast<const uint4*>(src + j * 64)) : make_uint4(0, 0, 0, 0);
+@@ -1591,8 +1594,8 @@
+ 
+ // W unit: 16 m-tiles, full K in 32 stages of one granule (128 K). Warp w = 4 wg + wi takes m-tiles 8 wg + wi and
+ // 8 wg + 4 + wi (rows 16 wi of each of its warpgroup's two m64 tiles); every token of the pass at once with wgmma
+-// (decoded weights from registers, the token tile from the stage's slot). A stage's slot is released once the next
+-// stage's first commit group is in flight (no drain at stage boundaries).
++// (decoded weights from registers, the token tile from the stage's slot). A stage waits for all its wgmma groups
++// before it releases its slot.
+ #ifndef STAG_A_NS
+ #define STAG_A_NS 450
+ #endif
+@@ -1618,7 +1621,7 @@
+     acc0[i] = 0.f;
+     acc1[i] = 0.f;
+   }
+-  constexpr int NST = wstages(NV);
++  constexpr int NST = WSTAGES;
+   const int wg = warp >> 2, wi = warp & 3;
+   const int m0 = 8 * wg + wi, m1 = m0 + 4;
+   {
+@@ -1749,7 +1752,7 @@
+   for (int i = 0; i < NV / 2; i++)
+     acc[i] = 0.f;
+ #pragma unroll 1
+-  for (int st = 0; st < wstages(NV); st++) {
++  for (int st = 0; st < WSTAGES; st++) {
+     const int n = n0 + st, slot = n % NSLOT;
+     mbar_wait(bars_s + slot * 8, (n / NSLOT) & 1);  // weights (producer) and token tile (loader)
+     const uint64_t d0 = bdesc(ring_s + slot * SLOT + wst(NV));
+@@ -1856,8 +1859,9 @@
+         if (key != key_prev) {
+           // W13 B fragments are the x rows of the unit's tokens: an expert with the same token columns (every expert
+           // at bs 1) reuses them as they are; W2 rows (inter) belong to the (token, expert) pair and always reload
+-          const int tok =
+-              d.kind == 1 && (lane >> 2) < d.ncols ? (int)S.pairs[S.off[d.e] + d.col0 + (lane >> 2)] >> 3 : -1;
++          const int tok = d.kind == 1 && (lane >> 2) < d.ncols
++                              ? pair_token(p.row_token, (int)S.pairs[S.off[d.e] + d.col0 + (lane >> 2)])
++                              : -1;
+           if (!(d.kind == 1 && key_prev >> 24 == 1 && __all_sync(FULL, tok == tok_prev)))
+             load_b(p, S, d, warp, lane, bq);
+           key_prev = key;
+@@ -1907,7 +1911,7 @@
+         break;
+     }
+ #endif
+-    n += wstages(d.nv);
++    n += WSTAGES;
+     if (d.kind == 3) {
+       // the inter rows of this unit are published by the reducer (named barrier 2, then a GPU fence)
+       while (*reinterpret_cast<volatile int*>(&S.w13_ack) < nw13)
+@@ -1987,30 +1991,71 @@
+   }
+ }
+ 
++// A token of the combine: row0 is its first z row of this launch, the result which of the CSLOTS rows after it
++// are its local routes. Requests this thread's slice of each of them into stage ([route][32 lanes][2]); the caller
++// commits the cp.async group.
++__device__ __forceinline__ unsigned
++stage_token(const Params& p, const Sched& S, int t, int f, int lane, uint4* stage, int& row0) {
++  unsigned okm;
++  if (ROUTE_ROWS) {
++    const int rows = __ldg(p.token_rows + t);
++    row0 = (rows & 0xFFFFFF) - p.launch * MAXM;
++    okm = (1u << (rows >> 24)) - 1u;
++  } else {
++    row0 = t * TOPK;
++    const int e = lane < TOPK ? (int)S.eid[row0 + lane] : NEXP;
++    okm = __ballot_sync(FULL, e < NEXP);
++  }
++  const uint4* zb = reinterpret_cast<const uint4*>(p.zbuf + S.coff + (size_t)row0 * HD + f);
++  // every route's z slice in flight at once (one round trip), straight into shared memory
++#pragma unroll 1
++  for (unsigned m = okm; m; m &= m - 1) {
++    const int r = __ffs(m) - 1;
++    cp_async16(smem_u32(stage + (r * 32 + lane) * 2), zb + (size_t)r * (HD / 8));
++    cp_async16(smem_u32(stage + (r * 32 + lane) * 2 + 1), zb + (size_t)r * (HD / 8) + 1);
++  }
++  return okm;
++}
++
+ // out[t] = sum over t's local slots of topw * z / rms(z). Token t goes to CTA t % grid; consumer warp w takes
+ // features [512 w, 512 w + 512), 16 per lane. Compact on purpose: this code runs once per call, at the very end of
+ // the kernel, when its instructions may have left L2, so every instruction line can cost a DRAM fetch: rolled slot
+ // loops, z staged in the (now idle) weight ring, per-token routing weights preloaded at kernel start.
++// A route-row launch gives a CTA tens of tokens, each a memory round trip: there the next token's z is requested
++// into a second staging buffer before this token's is waited for.
+ __device__ void combine(const Params& p, Sched& S, unsigned char* ring, int warp, int lane) {
+-  constexpr int FPW = HD / NCW;  // features per warp
++  constexpr int FPW = HD / NCW;                // features per warp
++  constexpr int STAGE_U4 = NCW * CSLOTS * 64;  // uint4 of one staging buffer: [warp][route][32 lanes][2]
++  static_assert(NSLOT * SLOT >= 2 * STAGE_U4 * 16, "two staging buffers in the ring");
+   const int f = warp * FPW + lane * 16;
+   const float* pw = S.postw + f;
+-  uint4* stage = reinterpret_cast<uint4*>(ring) + (size_t)warp * TOPK * 64;  // [route][32 lanes][2]
++  uint4* stages = reinterpret_cast<uint4*>(ring) + (size_t)warp * CSLOTS * 64;
++  // this launch's tokens: [tok0, tok0 + ntok) of the output
++  const int tok0 = ROUTE_ROWS ? __ldg(p.launch_tokens + p.launch) : 0;
++  const int ntok = ROUTE_ROWS ? __ldg(p.launch_tokens + p.launch + 1) - tok0 : p.M;
+   // the ring is shared: no warp stages z into it before every consumer warp of the CTA is done with its last unit
+-  if ((int)blockIdx.x < p.M) asm volatile("bar.sync 1, %0;" ::"n"(NCW * 32) : "memory");
++  if ((int)blockIdx.x < ntok) asm volatile("bar.sync 1, %0;" ::"n"(NCW * 32) : "memory");
++  int row0 = 0, row0_next = 0;
++  unsigned okm = 0, okm_next = 0;
++  if (ROUTE_ROWS && (int)blockIdx.x < ntok) {
++    okm = stage_token(p, S, tok0 + blockIdx.x, f, lane, stages, row0);
++    asm volatile("cp.async.commit_group;" ::: "memory");
++  }
+   int it = 0;
+-  for (int t = blockIdx.x; t < p.M; t += gridDim.x, it++) {
+-    const int e = lane < TOPK ? (int)S.eid[t * TOPK + lane] : NEXP;
+-    const unsigned okm = __ballot_sync(FULL, e < NEXP);
+-    const uint4* zb = reinterpret_cast<const uint4*>(p.zbuf + S.coff + (size_t)t * TOPK * HD + f);
+-    // every route's z slice in flight at once (one round trip), straight into shared memory
+-#pragma unroll 1
+-    for (unsigned m = okm; m; m &= m - 1) {
+-      const int r = __ffs(m) - 1;
+-      cp_async16(smem_u32(stage + (r * 32 + lane) * 2), zb + (size_t)r * (HD / 8));
+-      cp_async16(smem_u32(stage + (r * 32 + lane) * 2 + 1), zb + (size_t)r * (HD / 8) + 1);
++  for (int j = blockIdx.x; j < ntok; j += gridDim.x, it++) {
++    const int t = tok0 + j;
++    uint4* stage = stages + (ROUTE_ROWS ? (it & 1) * STAGE_U4 : 0);
++    if (ROUTE_ROWS) {
++      okm_next = 0;
++      if (j + (int)gridDim.x < ntok)
++        okm_next = stage_token(p, S, t + gridDim.x, f, lane, stages + ((it + 1) & 1) * STAGE_U4, row0_next);
++      // all but the group just committed: this token's rows
++      asm volatile("cp.async.commit_group;\ncp.async.wait_group 1;" ::: "memory");
++    } else {
++      okm = stage_token(p, S, t, f, lane, stage, row0);
++      asm volatile("cp.async.commit_group;\ncp.async.wait_all;" ::: "memory");
+     }
+-    asm volatile("cp.async.commit_group;\ncp.async.wait_all;" ::: "memory");
++    const uint4* zb = reinterpret_cast<const uint4*>(p.zbuf + S.coff + (size_t)row0 * HD + f);
+     float* cred = S.cred[it & 1][warp];
+ #pragma unroll 1
+     for (unsigned m = okm; m; m &= m - 1) {
+@@ -2050,7 +2095,8 @@
+ #pragma unroll
+       for (int ww = 0; ww < NCW; ww++)
+         tot += S.cred[it & 1][ww][lane];
+-      coef = (it < 8 ? S.ctopw[it * TOPK + lane] : __ldg(p.topw + t * TOPK + lane)) * rsqrtf(tot * (1.f / HD) + 1e-8f);
++      const float topw = !ROUTE_ROWS && it < 8 ? S.ctopw[it * TOPK + lane] : __ldg(p.topw + row0 + lane);
++      coef = topw * rsqrtf(tot * (1.f / HD) + 1e-8f);
+     }
+     float o[16];
+ #pragma unroll
+@@ -2077,6 +2123,8 @@
+     uint4* op = reinterpret_cast<uint4*>(p.out + (size_t)t * HD + f);
+     op[0] = ov[0];
+     op[1] = ov[1];
++    okm = okm_next;
++    row0 = row0_next;
+   }
+ }
+ 
+@@ -2127,8 +2175,7 @@
+   }
+ }
+ 
+-#define MOE_CLUSTER
+-__global__ void MOE_CLUSTER __launch_bounds__(NTHREADS, 1) moe_kernel(
++__global__ void __launch_bounds__(NTHREADS, 1) moe_kernel(
+     const Params p,
+     const __grid_constant__ CUtensorMap tm1,
+     const __grid_constant__ CUtensorMap tm2,
+@@ -2141,8 +2188,9 @@
+   Sched& S = *reinterpret_cast<Sched*>(smem + SCHED_OFF);
+   const uint32_t ring_s = smem_u32(ring), bars_s = smem_u32(smem + BAR_OFF);
+   const int tid = threadIdx.x, warp = tid >> 5, lane = tid & 31;
+-  if (tid == 0) {
+-  }
++  // A launch past the call's last route has no tokens, so no rows: leave before taking part in the call protocol
++  // (the generation counter does not see this launch).
++  if (ROUTE_ROWS && __ldg(p.launch_tokens + p.launch) == __ldg(p.launch_tokens + p.launch + 1)) return;
+   // routing ids first: their DRAM round trip overlaps the barrier set-up
+   const int npairs = p.M * TOPK;
+   // control counters: two sets alternating by call (generation = exits so far / CTAs); the previous call (stream
+@@ -2282,13 +2330,14 @@
+         cp_async4(smem_u32(S.gs2 + tid - 32), p.gs2 + tid - 32);
+       }
+       // the combine's routing weights of this CTA's first 8 tokens (t = b, b + G, ...), async as well
+-      for (int i = tid - 32; i < 8 * TOPK; i += NCW * 32 - 32) {
++      for (int i = tid - 32; !ROUTE_ROWS && i < 8 * TOPK; i += NCW * 32 - 32) {
+         const int t = blockIdx.x + (i / TOPK) * gridDim.x;
+         if (t < p.M) cp_async4(smem_u32(S.ctopw + i), p.topw + t * TOPK + i % TOPK);
+       }
+       asm volatile("cp.async.commit_group;" ::: "memory");
+     }
+-    const size_t xbytes = (size_t)p.M * HD * 2, per = (xbytes / gridDim.x + 127) & ~(size_t)127;
++    // (route rows: a launch's tokens can exceed L2, and its rows are read once by the packing)
++    const size_t xbytes = ROUTE_ROWS ? 0 : (size_t)p.M * HD * 2, per = (xbytes / gridDim.x + 127) & ~(size_t)127;
+     const char* xb = reinterpret_cast<const char*>(p.x);
+     for (size_t o = (size_t)blockIdx.x * per + (size_t)(tid - 32) * 128;
+          o < min(xbytes, (size_t)(blockIdx.x + 1) * per);
+@@ -2311,8 +2360,6 @@
+   }
+   if (warp == 0) warp0_schedule(p, S, descs, ring_s, bars_s, lane);
+   __syncthreads();
+-  if (tid == 0) {
+-  }
+   if (warp >= NCW) {
+     // the support warpgroup (producer, reducer, loader, helper) hands registers to the consumer warpgroups
+     asm volatile("setmaxnreg.dec.sync.aligned.u32 %0;\n" ::"n"(REG_SUPPORT));
+@@ -2343,10 +2390,9 @@
+ 
+ }  // namespace
+ 
+-/// \brief Weighted sum of the post-normed outputs of this rank's routed NVFP4 experts.
+-/// \param hidden_states [M, 4096] bf16, already through the pre-expert norm.
+-/// \param topk_ids [M, 8] int32 global expert ids.
+-/// \param topk_weights [M, 8] fp32 routing weights.
++namespace {
++
++/// \brief The weights and the per-device scratch every entry point takes.
+ /// \param w13 [32, 512, 32, 1152] uint8 packed gate/up weights of the local experts.
+ /// \param w2 [32, 256, 32, 1152] uint8 packed down weights.
+ /// \param w13_scale [32] fp32, 128 x the BF16 global scale of the gate/up weights.
+@@ -2355,54 +2401,42 @@
+ /// \param inter, zbuf [2 * (MAXPAIRS + 1), 4096] bf16 scratch, 0xFFFF between calls.
+ /// \param token_tiles, inter_tiles uint8 scratch for the packed operand tiles.
+ /// \param prev_routes [2 * MAXPAIRS] uint8 scratch; ctrl [1024] int32 scratch, zero at first use.
+-/// \param out [M, 4096] bf16.
+-/// \param local_start first global expert id of this rank.
+-/// \param num_blocks persistent grid size: the device's SM count, at most MAX_CTAS.
+-inline void muse_spark_nvfp4_experts_forward(
+-    tvm::ffi::TensorView hidden_states,
+-    tvm::ffi::TensorView topk_ids,
+-    tvm::ffi::TensorView topk_weights,
+-    tvm::ffi::TensorView w13,
+-    tvm::ffi::TensorView w2,
+-    tvm::ffi::TensorView w13_scale,
+-    tvm::ffi::TensorView w2_scale,
+-    tvm::ffi::TensorView post_norm_weight,
+-    tvm::ffi::TensorView inter,
+-    tvm::ffi::TensorView zbuf,
+-    tvm::ffi::TensorView token_tiles,
+-    tvm::ffi::TensorView inter_tiles,
+-    tvm::ffi::TensorView prev_routes,
+-    tvm::ffi::TensorView ctrl,
+-    tvm::ffi::TensorView out,
++struct ExpertOperands {
++  tvm::ffi::TensorView w13;
++  tvm::ffi::TensorView w2;
++  tvm::ffi::TensorView w13_scale;
++  tvm::ffi::TensorView w2_scale;
++  tvm::ffi::TensorView post_norm_weight;
++  tvm::ffi::TensorView inter;
++  tvm::ffi::TensorView zbuf;
++  tvm::ffi::TensorView token_tiles;
++  tvm::ffi::TensorView inter_tiles;
++  tvm::ffi::TensorView prev_routes;
++  tvm::ffi::TensorView ctrl;
++};
++
++/// \brief Checks the operands and fills what every launch of a call shares.
++/// \param maps [4] tensor maps of the two weight banks, for normal and wide W units.
++inline Params shared_params(
++    const ExpertOperands& ops,
++    host::SymbolicDevice& device,
+     int64_t local_start,
+-    int64_t num_blocks) {
++    int64_t num_blocks,
++    CUtensorMap* maps) {
+   using namespace host;
+ 
+-  auto num_tokens = SymbolicSize{"num_tokens"};
+   auto tile_bytes = SymbolicSize{"tile_bytes"};
+-  auto device = SymbolicDevice{};
+-  device.set_options<kDLCUDA>();
+-  TensorMatcher({num_tokens, HD}).with_dtype<bf16_t>().with_device(device).verify(hidden_states).verify(out);
+-  TensorMatcher({num_tokens, TOPK}).with_dtype<int32_t>().with_device(device).verify(topk_ids);
+-  TensorMatcher({num_tokens, TOPK}).with_dtype<fp32_t>().with_device(device).verify(topk_weights);
+-  TensorMatcher({NEXP, NMT1, 32, GRAN}).with_dtype<uint8_t>().with_device(device).verify(w13);
+-  TensorMatcher({NEXP, NMT2, 32, GRAN}).with_dtype<uint8_t>().with_device(device).verify(w2);
+-  TensorMatcher({NEXP}).with_dtype<fp32_t>().with_device(device).verify(w13_scale).verify(w2_scale);
+-  TensorMatcher({HD}).with_dtype<fp32_t>().with_device(device).verify(post_norm_weight);
+-  TensorMatcher({2 * (MAXPAIRS + 1), HD}).with_dtype<bf16_t>().with_device(device).verify(inter).verify(zbuf);
+-  TensorMatcher({tile_bytes}).with_dtype<uint8_t>().with_device(device).verify(token_tiles).verify(inter_tiles);
+-  TensorMatcher({2 * MAXPAIRS}).with_dtype<uint8_t>().with_device(device).verify(prev_routes);
+-  TensorMatcher({1024}).with_dtype<int32_t>().with_device(device).verify(ctrl);
++  TensorMatcher({NEXP, NMT1, 32, GRAN}).with_dtype<uint8_t>().with_device(device).verify(ops.w13);
++  TensorMatcher({NEXP, NMT2, 32, GRAN}).with_dtype<uint8_t>().with_device(device).verify(ops.w2);
++  TensorMatcher({NEXP}).with_dtype<fp32_t>().with_device(device).verify(ops.w13_scale).verify(ops.w2_scale);
++  TensorMatcher({HD}).with_dtype<fp32_t>().with_device(device).verify(ops.post_norm_weight);
++  TensorMatcher({2 * (MAXPAIRS + 1), HD}).with_dtype<bf16_t>().with_device(device).verify(ops.inter).verify(ops.zbuf);
++  TensorMatcher({tile_bytes}).with_dtype<uint8_t>().with_device(device).verify(ops.token_tiles).verify(ops.inter_tiles);
++  TensorMatcher({2 * MAXPAIRS}).with_dtype<uint8_t>().with_device(device).verify(ops.prev_routes);
++  TensorMatcher({1024}).with_dtype<int32_t>().with_device(device).verify(ops.ctrl);
+   CHECK_HOST(tile_bytes.unwrap() >= static_cast<int64_t>(MAXPAIRS + TILE_PAD_ROWS) * 2 * HD)
+       << "tile scratch too small: " << tile_bytes.unwrap();
+   CHECK_HOST(num_blocks > 0 && num_blocks <= MAX_CTAS) << "num_blocks = " << num_blocks;
+-  const int64_t total_tokens = num_tokens.unwrap();
+-#ifdef A_PATH_ONLY
+-  CHECK_HOST(total_tokens <= MAX_CALL_TOKENS) << "this build takes at most " << MAX_CALL_TOKENS << " tokens";
+-#endif
+-  if (total_tokens == 0) {
+-    return;
+-  }
+ 
+   static const auto encode_tiled = [] {
+     void* sym = nullptr;
+@@ -2416,10 +2450,9 @@
+   RuntimeDeviceCheck(cudaFuncSetAttribute(moe_kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, SMEM_BYTES));
+   // [m-tile row][granule][1152 B] views of the two weight banks (8-byte elements); a box is one granule of a W
+   // unit's m-tile rows: 16 (maps 0, 1) or, for wide units, 8 (maps 2, 3).
+-  CUtensorMap maps[4];
+   for (int i = 0; i < 4; i++) {
+     const int b = i & 1;
+-    const auto& bank = b == 0 ? w13 : w2;
++    const auto& bank = b == 0 ? ops.w13 : ops.w2;
+     const cuuint64_t dims[3] = {GRAN / 8, 32, static_cast<cuuint64_t>(NEXP) * (b == 0 ? NMT1 : NMT2)};
+     const cuuint64_t strides[2] = {GRAN, 32 * GRAN};
+     const cuuint32_t box[3] = {GRAN / 8, 1, static_cast<cuuint32_t>(i < 2 ? WMT : WMT_WIDE)};
+@@ -2440,31 +2473,292 @@
+     RuntimeCheck(res == CUDA_SUCCESS, "cuTensorMapEncodeTiled failed: ", static_cast<int>(res));
+   }
+ 
+-  Params p;
+-  p.xp = static_cast<uint8_t*>(token_tiles.data_ptr());
+-  p.ip = static_cast<uint8_t*>(inter_tiles.data_ptr());
++  Params p{};
++  p.xp = static_cast<uint8_t*>(ops.token_tiles.data_ptr());
++  p.ip = static_cast<uint8_t*>(ops.inter_tiles.data_ptr());
+   p.local_start = static_cast<int>(local_start);
+   p.rr = 0;
+-  p.w1 = static_cast<const uint8_t*>(w13.data_ptr());
+-  p.w2 = static_cast<const uint8_t*>(w2.data_ptr());
+-  p.gs1 = static_cast<const float*>(w13_scale.data_ptr());
+-  p.gs2 = static_cast<const float*>(w2_scale.data_ptr());
+-  p.postw = static_cast<const float*>(post_norm_weight.data_ptr());
+-  p.inter = static_cast<__nv_bfloat16*>(inter.data_ptr());
+-  p.zbuf = static_cast<__nv_bfloat16*>(zbuf.data_ptr());
+-  p.ctrl = static_cast<int*>(ctrl.data_ptr());
+-  p.prevr = static_cast<uint8_t*>(prev_routes.data_ptr());
+-  // The route lists live in shared memory: at most MAXM tokens per launch.
+-  for (int64_t t0 = 0; t0 < total_tokens; t0 += MAXM) {
+-    p.M = static_cast<int>(std::min<int64_t>(MAXM, total_tokens - t0));
+-    p.x = static_cast<const __nv_bfloat16*>(hidden_states.data_ptr()) + t0 * HD;
+-    p.ids = static_cast<const int*>(topk_ids.data_ptr()) + t0 * TOPK;
+-    p.topw = static_cast<const float*>(topk_weights.data_ptr()) + t0 * TOPK;
+-    p.out = static_cast<__nv_bfloat16*>(out.data_ptr()) + t0 * HD;
+-    p.dqgrab = p.M == 1 ? 1 : 2;
++  p.w1 = static_cast<const uint8_t*>(ops.w13.data_ptr());
++  p.w2 = static_cast<const uint8_t*>(ops.w2.data_ptr());
++  p.gs1 = static_cast<const float*>(ops.w13_scale.data_ptr());
++  p.gs2 = static_cast<const float*>(ops.w2_scale.data_ptr());
++  p.postw = static_cast<const float*>(ops.post_norm_weight.data_ptr());
++  p.inter = static_cast<__nv_bfloat16*>(ops.inter.data_ptr());
++  p.zbuf = static_cast<__nv_bfloat16*>(ops.zbuf.data_ptr());
++  p.ctrl = static_cast<int*>(ops.ctrl.data_ptr());
++  p.prevr = static_cast<uint8_t*>(ops.prev_routes.data_ptr());
++  return p;
++}
++
++}  // namespace
++
++#if TOPK_N == 1
++
++namespace {
++
++// A token's routes stay in one launch: the next token opens a new launch once this many rows are laid out, so a
++// launch holds at most LAUNCH_FILL - 1 + CSLOTS = MAXM rows.
++constexpr int LAUNCH_FILL = MAXM - (CSLOTS - 1);
++constexpr int LAYOUT_THREADS = 1024;
++
++/// The route-row layout of one call, in one int32 scratch buffer.
++struct RouteTable {
++  int* row_ids;        // [launches * MAXM] global expert id of each row, -1 on unused rows
++  float* row_weights;  // [launches * MAXM]
++  int* row_token;      // [launches * MAXM]
++  int* token_rows;     // [tokens] first row | rows << 24
++  int* launch_tokens;  // [launches + 1] first token of each launch, tokens past the last used launch
++  int* launch_base;    // [launches] packed (gap-free) index of each launch's first row
++  int64_t num_launches;
++
++  static int64_t launches(int64_t num_tokens) {
++    return (num_tokens * CSLOTS + LAUNCH_FILL - 1) / LAUNCH_FILL;  // enough for every slot being local
++  }
++  static int64_t ints(int64_t num_tokens) {
++    const int64_t n = launches(num_tokens);
++    return 3 * n * MAXM + num_tokens + (n + 1) + n;
++  }
++  RouteTable(int* base, int64_t num_tokens) : num_launches(launches(num_tokens)) {
++    row_ids = base;
++    row_weights = reinterpret_cast<float*>(row_ids + num_launches * MAXM);
++    row_token = row_ids + 2 * num_launches * MAXM;
++    token_rows = row_token + num_launches * MAXM;
++    launch_tokens = token_rows + num_tokens;
++    launch_base = launch_tokens + num_launches + 1;
++  }
++};
++
++__device__ __forceinline__ int local_routes(const int* ids, int local_start) {
++  int n = 0;
++#pragma unroll
++  for (int k = 0; k < CSLOTS; k++)
++    n += (unsigned)(ids[k] - local_start) < (unsigned)NEXP;
++  return n;
++}
++
++// The layout of a call's local routes as one row each in (token, slot) order, in three steps. With the routes
++// packed without gaps, token t starts at index start[t] (the routes of the tokens before it); it belongs to launch
++// start[t] / LAUNCH_FILL, and inside the launch its rows keep their packed offset from the launch's first token.
++
++// Step 1 (any grid): the local routes of every token, left in token_rows; every row marked unused.
++__global__ void route_counts_kernel(const int* __restrict__ ids, int num_tokens, int local_start, RouteTable table) {
++  const int first = blockIdx.x * blockDim.x + threadIdx.x, stride = gridDim.x * blockDim.x;
++  for (int t = first; t < num_tokens; t += stride)
++    table.token_rows[t] = local_routes(ids + (size_t)t * CSLOTS, local_start);
++  const int num_rows = static_cast<int>(table.num_launches) * MAXM;
++  for (int r = first; r < num_rows; r += stride)
++    table.row_ids[r] = -1;
++}
++
++// Step 2 (one block, thread i takes a contiguous run of tokens): the launches' first tokens and every token's
++// first row; token_rows goes from the route count to first row | count << 24.
++__global__ void __launch_bounds__(LAYOUT_THREADS, 1) route_starts_kernel(int num_tokens, RouteTable table) {
++  __shared__ int warp_routes[LAYOUT_THREADS / 32];
++  const int tid = threadIdx.x, warp = tid >> 5, lane = tid & 31;
++  const int run = (num_tokens + LAYOUT_THREADS - 1) / LAYOUT_THREADS;
++  const int t0 = min(tid * run, num_tokens), t1 = min(t0 + run, num_tokens);
++  for (int l = tid; l <= table.num_launches; l += LAYOUT_THREADS)
++    table.launch_tokens[l] = num_tokens;
++  int routes = 0;
++  for (int t = t0; t < t1; t++)
++    routes += table.token_rows[t];
++  // start of this thread's run: the routes of the threads before it
++  int before = routes;
++#pragma unroll
++  for (int d = 1; d < 32; d <<= 1) {
++    const int v = __shfl_up_sync(0xffffffffu, before, d);
++    if (lane >= d) before += v;
++  }
++  if (lane == 31) warp_routes[warp] = before;
++  __syncthreads();
++  before -= routes;
++  for (int w = 0; w < warp; w++)
++    before += warp_routes[w];
++  // the token that opens a launch: its launch differs from the previous token's
++  int launch_prev = t0 > 0 && t0 < t1 ? (before - table.token_rows[t0 - 1]) / LAUNCH_FILL : -1;
++  int start = before;
++  for (int t = t0; t < t1; t++) {
++    const int launch = start / LAUNCH_FILL;
++    if (launch != launch_prev) {
++      table.launch_tokens[launch] = t;
++      table.launch_base[launch] = start;
++    }
++    launch_prev = launch;
++    start += table.token_rows[t];
++  }
++  __syncthreads();
++  start = before;
++  for (int t = t0; t < t1; t++) {
++    const int launch = start / LAUNCH_FILL, n = table.token_rows[t];
++    table.token_rows[t] = (launch * MAXM + (start - table.launch_base[launch])) | n << 24;
++    start += n;
++  }
++}
++
++// Step 3 (any grid): the rows.
++__global__ void route_rows_kernel(
++    const int* __restrict__ ids, const float* __restrict__ weights, int num_tokens, int local_start, RouteTable table) {
++  const int stride = gridDim.x * blockDim.x;
++  for (int t = blockIdx.x * blockDim.x + threadIdx.x; t < num_tokens; t += stride) {
++    int row = table.token_rows[t] & 0xFFFFFF;
++#pragma unroll
++    for (int k = 0; k < CSLOTS; k++) {
++      const int id = ids[(size_t)t * CSLOTS + k];
++      if ((unsigned)(id - local_start) < (unsigned)NEXP) {
++        table.row_ids[row] = id;
++        table.row_weights[row] = weights[(size_t)t * CSLOTS + k];
++        table.row_token[row] = t;
++        row++;
++      }
++    }
++  }
++}
++
++}  // namespace
++
++/// \brief Weighted sum of the post-normed outputs of this rank's routed NVFP4 experts, for calls of several
++/// launches: a launch is filled with local routes (one row each), not with tokens.
++/// \param hidden_states [T, 4096] bf16, already through the pre-expert norm.
++/// \param topk_ids [T, 8] int32 global expert ids.
++/// \param topk_weights [T, 8] fp32 routing weights.
++/// \param route_table int32 scratch of RouteTable::ints(T) elements.
++/// \param w13 ... ctrl see ExpertOperands.
++/// \param out [T, 4096] bf16; tokens without a local route get zeros.
++/// \param local_start first global expert id of this rank.
++/// \param num_blocks persistent grid size: the device's SM count, at most MAX_CTAS.
++inline void muse_spark_nvfp4_experts_rows_forward(
++    tvm::ffi::TensorView hidden_states,
++    tvm::ffi::TensorView topk_ids,
++    tvm::ffi::TensorView topk_weights,
++    tvm::ffi::TensorView route_table,
++    tvm::ffi::TensorView w13,
++    tvm::ffi::TensorView w2,
++    tvm::ffi::TensorView w13_scale,
++    tvm::ffi::TensorView w2_scale,
++    tvm::ffi::TensorView post_norm_weight,
++    tvm::ffi::TensorView inter,
++    tvm::ffi::TensorView zbuf,
++    tvm::ffi::TensorView token_tiles,
++    tvm::ffi::TensorView inter_tiles,
++    tvm::ffi::TensorView prev_routes,
++    tvm::ffi::TensorView ctrl,
++    tvm::ffi::TensorView out,
++    int64_t local_start,
++    int64_t num_blocks) {
++  using namespace host;
++
++  auto num_tokens = SymbolicSize{"num_tokens"};
++  auto table_ints = SymbolicSize{"route_table"};
++  auto device = SymbolicDevice{};
++  device.set_options<kDLCUDA>();
++  TensorMatcher({num_tokens, HD}).with_dtype<bf16_t>().with_device(device).verify(hidden_states).verify(out);
++  TensorMatcher({num_tokens, CSLOTS}).with_dtype<int32_t>().with_device(device).verify(topk_ids);
++  TensorMatcher({num_tokens, CSLOTS}).with_dtype<fp32_t>().with_device(device).verify(topk_weights);
++  TensorMatcher({table_ints}).with_dtype<int32_t>().with_device(device).verify(route_table);
++  const int64_t total_tokens = num_tokens.unwrap();
++  CHECK_HOST(total_tokens > 0) << "no tokens";
++  CHECK_HOST(table_ints.unwrap() == RouteTable::ints(total_tokens))
++      << "route_table has " << table_ints.unwrap() << " elements, need " << RouteTable::ints(total_tokens);
++  const RouteTable table(static_cast<int*>(route_table.data_ptr()), total_tokens);
++  // token_rows keeps a token's first row in 24 bits.
++  CHECK_HOST(table.num_launches * MAXM <= (int64_t{1} << 24)) << "too many tokens: " << total_tokens;
++
++  CUtensorMap maps[4];
++  Params p = shared_params(
++      {w13, w2, w13_scale, w2_scale, post_norm_weight, inter, zbuf, token_tiles, inter_tiles, prev_routes, ctrl},
++      device,
++      local_start,
++      num_blocks,
++      maps);
++  const auto* ids = static_cast<const int*>(topk_ids.data_ptr());
++  const int layout_tokens = static_cast<int>(total_tokens), layout_start = static_cast<int>(local_start);
++  // One token per thread, on at most the persistent grid's blocks.
++  const auto layout_blocks = static_cast<uint32_t>(std::min<int64_t>(num_blocks, div_ceil(total_tokens, 256)));
++  LaunchKernel(layout_blocks, 256, device.unwrap())(route_counts_kernel, ids, layout_tokens, layout_start, table);
++  LaunchKernel(1, LAYOUT_THREADS, device.unwrap())(route_starts_kernel, layout_tokens, table);
++  LaunchKernel(layout_blocks, 256, device.unwrap())(
++      route_rows_kernel, ids, static_cast<const float*>(topk_weights.data_ptr()), layout_tokens, layout_start, table);
++  p.M = MAXM;
++  p.dqgrab = 2;
++  p.x = static_cast<const __nv_bfloat16*>(hidden_states.data_ptr());
++  p.out = static_cast<__nv_bfloat16*>(out.data_ptr());
++  p.token_rows = table.token_rows;
++  p.launch_tokens = table.launch_tokens;
++  for (int64_t launch = 0; launch < table.num_launches; launch++) {
++    p.launch = static_cast<int>(launch);
++    p.ids = table.row_ids + launch * MAXM;
++    p.topw = table.row_weights + launch * MAXM;
++    p.row_token = table.row_token + launch * MAXM;
+     LaunchKernel(static_cast<uint32_t>(num_blocks), NTHREADS, device.unwrap(), SMEM_BYTES)(
+         moe_kernel, p, maps[0], maps[1], maps[2], maps[3]);
+   }
+ }
+ 
++#else
++
++/// \brief Weighted sum of the post-normed outputs of this rank's routed NVFP4 experts.
++/// \param hidden_states [M, 4096] bf16, already through the pre-expert norm.
++/// \param topk_ids [M, 8] int32 global expert ids.
++/// \param topk_weights [M, 8] fp32 routing weights.
++/// \param w13 ... ctrl see ExpertOperands.
++/// \param out [M, 4096] bf16.
++/// \param local_start first global expert id of this rank.
++/// \param num_blocks persistent grid size: the device's SM count, at most MAX_CTAS.
++inline void muse_spark_nvfp4_experts_forward(
++    tvm::ffi::TensorView hidden_states,
++    tvm::ffi::TensorView topk_ids,
++    tvm::ffi::TensorView topk_weights,
++    tvm::ffi::TensorView w13,
++    tvm::ffi::TensorView w2,
++    tvm::ffi::TensorView w13_scale,
++    tvm::ffi::TensorView w2_scale,
++    tvm::ffi::TensorView post_norm_weight,
++    tvm::ffi::TensorView inter,
++    tvm::ffi::TensorView zbuf,
++    tvm::ffi::TensorView token_tiles,
++    tvm::ffi::TensorView inter_tiles,
++    tvm::ffi::TensorView prev_routes,
++    tvm::ffi::TensorView ctrl,
++    tvm::ffi::TensorView out,
++    int64_t local_start,
++    int64_t num_blocks) {
++  using namespace host;
++
++  auto num_tokens = SymbolicSize{"num_tokens"};
++  auto device = SymbolicDevice{};
++  device.set_options<kDLCUDA>();
++  TensorMatcher({num_tokens, HD}).with_dtype<bf16_t>().with_device(device).verify(hidden_states).verify(out);
++  TensorMatcher({num_tokens, TOPK}).with_dtype<int32_t>().with_device(device).verify(topk_ids);
++  TensorMatcher({num_tokens, TOPK}).with_dtype<fp32_t>().with_device(device).verify(topk_weights);
++  const int64_t total_tokens = num_tokens.unwrap();
++  // One launch: the route lists live in shared memory (MAXM tokens), and the A-only builds hold fewer.
++#ifdef A_PATH_ONLY
++  constexpr int64_t max_tokens = MAX_CALL_TOKENS;
++#else
++  constexpr int64_t max_tokens = MAXM;
++#endif
++  CHECK_HOST(total_tokens <= max_tokens) << "this build takes at most " << max_tokens << " tokens";
++  if (total_tokens == 0) {
++    return;
++  }
++
++  CUtensorMap maps[4];
++  Params p = shared_params(
++      {w13, w2, w13_scale, w2_scale, post_norm_weight, inter, zbuf, token_tiles, inter_tiles, prev_routes, ctrl},
++      device,
++      local_start,
++      num_blocks,
++      maps);
++  p.M = static_cast<int>(total_tokens);
++  p.dqgrab = p.M == 1 ? 1 : 2;
++  p.x = static_cast<const __nv_bfloat16*>(hidden_states.data_ptr());
++  p.ids = static_cast<const int*>(topk_ids.data_ptr());
++  p.topw = static_cast<const float*>(topk_weights.data_ptr());
++  p.out = static_cast<__nv_bfloat16*>(out.data_ptr());
++  LaunchKernel(static_cast<uint32_t>(num_blocks), NTHREADS, device.unwrap(), SMEM_BYTES)(
++      moe_kernel, p, maps[0], maps[1], maps[2], maps[3]);
++}
++
++#endif
++
+ }  // namespace sglang

@@ -1,0 +1,170 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -84,14 +84,9 @@
+ __host__ __device__ constexpr int wmt(int nv) {
+   return nv > 64 ? WMT_WIDE : WMT;
+ }
+-__host__ __device__ constexpr int wkg(int nv) {
+-  return 1;
+-}
+-__host__ __device__ constexpr int wstages(int nv) {
+-  return 32 / wkg(nv);
+-}
++constexpr int WSTAGES = HD / 128;  // stages of a W unit: one granule (128 K) each
+ __host__ __device__ constexpr int wst(int nv) {
+-  return wmt(nv) * wkg(nv) * GRAN;
++  return wmt(nv) * GRAN;
+ }
+ constexpr int WMAXN = 128;  // tokens per W pass
+ #ifdef A_PATH_ONLY
+@@ -108,13 +103,14 @@
+ constexpr int NSLOT = NSLOT_N;
+ // Ring slot: an A unit, or one W stage (its weights, then its token tile); the widest W stage is the largest.
+ constexpr int SLOT = HAS_W_PATH ? wst(WMAXN) + WMAXN * 256 : STAGE;
+-// Rows the packed token tiles pad: a pass pads to a multiple of 16 tokens, and a launch has at most 160 passes.
+-constexpr int TILE_PAD_ROWS = 64 * 160;
+ #ifndef MAXM_N
+ #define MAXM_N 512  // tokens per launch (larger batches: consecutive launches; smem for the B16 tile)
+ #endif
+ constexpr int MAXM = MAXM_N;
+ constexpr int MAXPAIRS = MAXM * TOPK;
++// Padding rows of a launch's packed W-pass tiles: at most 16 P - 1 per expert of P passes (nv rounds ceil(ne / P)
++// up to 16), and a launch has at most (MAXPAIRS + NEXP (WMAXN - 1)) / WMAXN passes. Mirrored in the Python op.
++constexpr int TILE_PAD_ROWS = 16 * ((MAXPAIRS + NEXP * (WMAXN - 1)) / WMAXN) - NEXP;
+ constexpr int NMT1 = 512, NMT2 = 256;
+ static_assert(
+     NMT1 == 512 && NMT2 == 256,
+@@ -161,8 +157,8 @@
+ #define WC48 208
+ #define WC64 244
+ #endif
+-// Wide units (8 m-tiles): WC64 scaled by the stage time. Measured on H100 for 96 and 128 tokens (920 and 1088
+-// cycles per stage against 1383 at 64); 80 and 112 are interpolated.
++// Wide units (8 m-tiles): WC64 x stage cycles / 1383, measured on H100 (920 at 96 and 1088 at 128 tokens);
++// 80 and 112 are picked by hand between them (linear: 147 and 177). Re-tune on H200 with the stage loop.
+ #ifndef WC80
+ #define WC80 145
+ #define WC96 162
+@@ -254,8 +250,10 @@
+ static_assert(
+     STAGE <= SLOT && (!HAS_W_PATH || (wst(64) + 64 * 256 <= SLOT && wst(WMAXN) + WMAXN * 256 <= SLOT)), "ring slot");
+ // A wide W13 unit is 64 inter features: half of a W2 token-tile stage, staged in the partial-sum buffers.
+-static_assert(NPART * NCW * 32 * 16 >= 64 * 256 && NPART * NCW * 32 * 16 >= WMAXN * 128, "W13 staging tile");
+-static_assert(NSLOT % 2 == 0, "double W stages take slot pairs");
++static_assert(
++    !HAS_W_PATH || (NPART * NCW * 32 * 16 >= 64 * 256 && NPART * NCW * 32 * 16 >= WMAXN * 128),
++    "W13 staging tile");
++static_assert(NSLOT >= 2, "the first two A units are requested into slots 0 and 1 at kernel start");
+ 
+ struct Params {
+   const __nv_bfloat16* x;
+@@ -1139,8 +1137,7 @@
+ #endif
+     const uint8_t* base =
+         ph == 0 ? p.w1 + ((size_t)d.e * NMT1 + d.mt) * ASTG : p.w2 + ((size_t)d.e * NMT2 + d.mt) * ASTG;
+-    const int kg = w ? wkg(d.nv) : 1;
+-    for (int st = 0; st < (w ? wstages(d.nv) : 1); st++, n++) {
++    for (int st = 0; st < (w ? WSTAGES : 1); st++, n++) {
+       const int slot = n % NSLOT;
+       const uint32_t full = bars_s + slot * 8, empty = bars_s + (NSLOT + slot) * 8,
+                      descb = bars_s + (2 * NSLOT + slot) * 8;
+@@ -1268,7 +1265,7 @@
+       }
+     }
+     if (lane == 0) {
+-      const uint32_t bytes = d.nv * 256 * wkg(d.nv);
++      const uint32_t bytes = d.nv * 256;
+       mbar_expect_tx(bars_s + slot * 8, bytes);
+       tma_load(
+           ring_s + slot * SLOT + wst(d.nv),
+@@ -1294,9 +1291,8 @@
+     const int r = i - S.xpre[o];
+     const int t = r >> 6, j = r & 63;
+     const int e = S.order[o], cnt = S.cnt[e], P = S.wp[o], NV = S.wnv[o];
+-    int ps = 0;
+-    while ((ps + 1) * cnt / P <= t)
+-      ps++;
++    // the pass holding route t (passes end at (ps + 1) cnt / P, rounded down); one division, not up to P
++    const int ps = ((t + 1) * P + cnt - 1) / cnt - 1;
+     const int nn = t - ps * cnt / P;
+     const int pair = S.pairs[S.off[e] + t];
+     const uint4* src = reinterpret_cast<const uint4*>(p.x + (size_t)pair_token(p.row_token, pair) * HD + j * 64);
+@@ -1304,9 +1300,8 @@
+ #pragma unroll
+     for (int q = 0; q < 8; q++)
+       L[q] = __ldg(src + q);
+-    const int kg = wkg(NV), jj = j % (2 * kg);
+-    uint8_t* dst =
+-        p.xp + S.wqoff[o] + (size_t)ps * NV * 8192 + (j / (2 * kg)) * NV * 256 * kg + (nn >> 3) * 256 + (nn & 7) * 16;
++    const int jj = j % 2;
++    uint8_t* dst = p.xp + S.wqoff[o] + (size_t)ps * NV * 8192 + (j / 2) * NV * 256 + (nn >> 3) * 256 + (nn & 7) * 16;
+ #pragma unroll
+     for (int s = 0; s < 4; s++)
+ #pragma unroll
+@@ -1600,8 +1595,8 @@
+ 
+ // W unit: 16 m-tiles, full K in 32 stages of one granule (128 K). Warp w = 4 wg + wi takes m-tiles 8 wg + wi and
+ // 8 wg + 4 + wi (rows 16 wi of each of its warpgroup's two m64 tiles); every token of the pass at once with wgmma
+-// (decoded weights from registers, the token tile from the stage's slot). A stage's slot is released once the next
+-// stage's first commit group is in flight (no drain at stage boundaries).
++// (decoded weights from registers, the token tile from the stage's slot). A stage waits for all its wgmma groups
++// before it releases its slot.
+ #ifndef STAG_A_NS
+ #define STAG_A_NS 450
+ #endif
+@@ -1627,7 +1622,7 @@
+     acc0[i] = 0.f;
+     acc1[i] = 0.f;
+   }
+-  constexpr int NST = wstages(NV);
++  constexpr int NST = WSTAGES;
+   const int wg = warp >> 2, wi = warp & 3;
+   const int m0 = 8 * wg + wi, m1 = m0 + 4;
+   {
+@@ -1758,7 +1753,7 @@
+   for (int i = 0; i < NV / 2; i++)
+     acc[i] = 0.f;
+ #pragma unroll 1
+-  for (int st = 0; st < wstages(NV); st++) {
++  for (int st = 0; st < WSTAGES; st++) {
+     const int n = n0 + st, slot = n % NSLOT;
+     mbar_wait(bars_s + slot * 8, (n / NSLOT) & 1);  // weights (producer) and token tile (loader)
+     const uint64_t d0 = bdesc(ring_s + slot * SLOT + wst(NV));
+@@ -1917,7 +1912,7 @@
+         break;
+     }
+ #endif
+-    n += wstages(d.nv);
++    n += WSTAGES;
+     if (d.kind == 3) {
+       // the inter rows of this unit are published by the reducer (named barrier 2, then a GPU fence)
+       while (*reinterpret_cast<volatile int*>(&S.w13_ack) < nw13)
+--- a/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
++++ b/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
+@@ -36,8 +36,15 @@
+ _MAX_ROWS_PER_LAUNCH = _MAX_PAIRS
+ _LAUNCH_FILL_ROWS = _MAX_ROWS_PER_LAUNCH - (TOP_K - 1)
+ _PADDING_ROW_ID = -1  # no rank's local expert
+-# Packed operand tiles: every route plus padding of each expert pass to 64 rows.
+-_TILE_SCRATCH_BYTES = (_MAX_PAIRS + 64 * 160) * 2 * HIDDEN_SIZE
++# Kernel WMAXN: routes of the widest expert pass.
++_MAX_ROUTES_PER_PASS = 128
++# Kernel TILE_PAD_ROWS: padding rows of a launch's packed operand tiles (the kernel checks the size).
++_TILE_PAD_ROWS = (
++    16 * ((_MAX_PAIRS + NUM_LOCAL_EXPERTS * (_MAX_ROUTES_PER_PASS - 1)) // _MAX_ROUTES_PER_PASS)
++    - NUM_LOCAL_EXPERTS
++)
++# Packed operand tiles: every route plus the padding of the expert passes.
++_TILE_SCRATCH_BYTES = (_MAX_PAIRS + _TILE_PAD_ROWS) * 2 * HIDDEN_SIZE
+ _SENTINEL = -1  # 0xFFFF in the BF16 scratch rows: not written yet
+ _CTRL_INTS = 1024  # the kernel's control counters
+ # Kernel WMIN: an expert needs this many tokens to take the wide-tile path.
+@@ -50,7 +57,7 @@
+ 
+ 
+ class MuseSparkNvfp4ExpertsScratch(msgspec.Struct, frozen=True):
+-    """Per-device scratch shared by every layer (0.57 GB); calls on a device must be
++    """Per-device scratch shared by every layer (0.43 GB); calls on a device must be
+     serialized. Allocate it while the weights load: the first use may be inside a
+     CUDA graph capture, and the KV pool is sized from what is free after loading."""
+ 

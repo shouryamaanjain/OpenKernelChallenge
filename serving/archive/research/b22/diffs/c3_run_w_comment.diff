@@ -1,0 +1,13 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -1600,8 +1600,8 @@
+ 
+ // W unit: 16 m-tiles, full K in 32 stages of one granule (128 K). Warp w = 4 wg + wi takes m-tiles 8 wg + wi and
+ // 8 wg + 4 + wi (rows 16 wi of each of its warpgroup's two m64 tiles); every token of the pass at once with wgmma
+-// (decoded weights from registers, the token tile from the stage's slot). A stage's slot is released once the next
+-// stage's first commit group is in flight (no drain at stage boundaries).
++// (decoded weights from registers, the token tile from the stage's slot). A stage waits for all its wgmma groups
++// before it releases its slot.
+ #ifndef STAG_A_NS
+ #define STAG_A_NS 450
+ #endif

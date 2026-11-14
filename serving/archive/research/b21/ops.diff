@@ -1,0 +1,92 @@
+--- wt-kern/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py	2026-11-13 06:02:39.232313789 +0000
++++ wt-next/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py	2026-11-14 14:15:39.486875187 +0000
+@@ -30,16 +30,23 @@
+ # Tokens per launch (kernel MAXM): the route lists must fit in shared memory.
+ _MAX_TOKENS_PER_LAUNCH = 1024
+ _MAX_PAIRS = _MAX_TOKENS_PER_LAUNCH * TOP_K
+-# Tokens per expert pass of the widest build (kernel WMAXN).
+-_MAX_TOKENS_PER_PASS = 128
+-# Packed operand tiles: every route plus padding of each expert pass to its token variant.
+-_TILE_SCRATCH_BYTES = (_MAX_PAIRS + _MAX_TOKENS_PER_PASS * 160) * 2 * HIDDEN_SIZE
++# Packed operand tiles: every route plus padding of each expert pass to 64 rows.
++_TILE_SCRATCH_BYTES = (_MAX_PAIRS + 64 * 160) * 2 * HIDDEN_SIZE
+ _SENTINEL = -1  # 0xFFFF in the BF16 scratch rows: not written yet
++_CTRL_INTS = 1024  # the kernel's control counters
++# Kernel WMIN: an expert needs this many tokens to take the wide-tile path.
++_WIDE_PATH_MIN_TOKENS = 9
++# Kernel MAX_CALL_TOKENS of the multi-pass build: its 64 (expert, pass) entries hold
++# every routing of this many tokens.
++_MULTI_PASS_MAX_TOKENS = 32
++_MAX_CTAS = 135  # kernel MAX_CTAS: the persistent grid its schedule arrays hold
+ _GRANULE_BYTES = 1152  # 16 rows x 128 columns: 1024 B of codes + 128 B of scales
+ 
+ 
+ class MuseSparkNvfp4ExpertsScratch(msgspec.Struct, frozen=True):
+-    """Per-device scratch shared by every layer; calls on a device must be serialized."""
++    """Per-device scratch shared by every layer (0.57 GB); calls on a device must be
++    serialized. Allocate it while the weights load: the first use may be inside a
++    CUDA graph capture, and the KV pool is sized from what is free after loading."""
+ 
+     inter: torch.Tensor
+     zbuf: torch.Tensor
+@@ -70,19 +77,22 @@
+         prev_routes=torch.full(
+             (2 * _MAX_PAIRS,), NUM_LOCAL_EXPERTS, dtype=torch.uint8, device=device
+         ),
+-        ctrl=torch.zeros(1024, dtype=torch.int32, device=device),
+-        num_blocks=torch.cuda.get_device_properties(device).multi_processor_count,
++        ctrl=torch.zeros(_CTRL_INTS, dtype=torch.int32, device=device),
++        num_blocks=min(
++            torch.cuda.get_device_properties(device).multi_processor_count, _MAX_CTAS
++        ),
+     )
+ 
+ 
+-def _variant(num_tokens: int) -> tuple[str, list[str]]:
+-    # Smaller batches get builds without the wide-tile path: its code alone costs
+-    # several percent of a call when no expert has enough rows to use it.
+-    if num_tokens <= 8:
+-        return "rows8", ["-DDBG_NOW", "-DEARLYARR"]
+-    if num_tokens <= 32:
+-        return "rows32", ["-DDBG_NOW", "-DMPASS", "-DEARLYARR"]
+-    return "full", ["-DWCE"]
++def _variant(num_tokens: int) -> tuple[str, tuple[str, ...]]:
++    # Batches too small for any expert to take the wide-tile path get builds without
++    # it: its code alone costs several percent of a call. Both bounds are what the
++    # builds can hold, not tuning points.
++    if num_tokens < _WIDE_PATH_MIN_TOKENS:
++        return "rows8", ("-DA_PATH_ONLY", "-DEARLYARR")
++    if num_tokens <= _MULTI_PASS_MAX_TOKENS:
++        return "rows32", ("-DA_PATH_ONLY", "-DMPASS", "-DEARLYARR")
++    return "full", ()
+ 
+ 
+ @cache_once
+@@ -128,7 +138,7 @@
+     dev = w.device
+     R = w.shape[0]
+     K = w.shape[1] * 2
+-    assert K == 4096
++    assert K == HIDDEN_SIZE
+     codes = torch.stack([w & 0x0F, w >> 4], dim=-1).view(R, K).to(torch.int32)
+     # A zero block scale makes the block zero whatever its codes are.
+     codes.mul_((sf.float() != 0).repeat_interleave(16, dim=1))
+@@ -267,7 +277,7 @@
+         topk_ids = topk_ids.index_select(0, order)
+         topk_weights = topk_weights.index_select(0, order)
+     out = torch.empty_like(hidden_states)
+-    _jit_module(variant, tuple(flags)).forward(
++    _jit_module(variant, flags).forward(
+         hidden_states,
+         topk_ids,
+         topk_weights,
+@@ -288,4 +298,8 @@
+     )
+     if order is None:
+         return out
+-    return torch.empty_like(out).index_copy_(0, order, out)
++    # Undo the grouping with a gather: it costs half of scattering the rows.
++    inverse = torch.empty_like(order).scatter_(
++        0, order, torch.arange(num_tokens, device=order.device)
++    )
++    return out.index_select(0, inverse)

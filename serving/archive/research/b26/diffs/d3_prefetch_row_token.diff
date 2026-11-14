@@ -1,0 +1,32 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -910,9 +910,17 @@
+ // Consumer warps at kernel start: pack the tokens of every W pass into wgmma core-matrix tiles (xp), all CTAs together.
+ // Item = (token, 64-K chunk): 128 B of x -> 8 rows of 16 B (k-steps 4 jj + s, halves h) of stage tile jj / 2.
+ // the helper warp's share of the W13 token tiles (one 64-K piece of one token row per lane and step)
++// The hidden-state row of packing item i (route t of its W expert, 64-K chunk j).
++__device__ __forceinline__ int item_token(const Params& p, const Sched& S, int i) {
++  const int o = wfind(S.xpre, S.nwe, i);
++  return pair_token(p.row_token, S.pairs[S.off[S.order[o]] + ((i - S.xpre[o]) >> 6)]);
++}
++
+ __device__ void prepack_x(const Params& p, const Sched& S, int lane) {
+   const int total = S.xpre[S.nwe];
+   const int nw = gridDim.x;
++  // route-row launches: the next item's token is requested one item ahead (its row_token entry is a global load)
++  int tok = ROUTE_ROWS && (int)blockIdx.x * 32 + lane < total ? item_token(p, S, (int)blockIdx.x * 32 + lane) : 0;
+ #pragma unroll 1
+   for (int base = blockIdx.x * 32; base < total; base += nw * 32) {
+     const int i = base + lane;
+@@ -924,8 +932,9 @@
+     // the pass holding route t: passes end at (ps + 1) cnt / P, rounded down
+     const int ps = ((t + 1) * P + cnt - 1) / cnt - 1;
+     const int nn = t - ps * cnt / P;
+-    const int pair = S.pairs[S.off[e] + t];
+-    const uint4* src = reinterpret_cast<const uint4*>(p.x + (size_t)pair_token(p.row_token, pair) * HD + j * 64);
++    const int row = ROUTE_ROWS ? tok : pair_token(p.row_token, S.pairs[S.off[e] + t]);
++    if (ROUTE_ROWS && i + nw * 32 < total) tok = item_token(p, S, i + nw * 32);
++    const uint4* src = reinterpret_cast<const uint4*>(p.x + (size_t)row * HD + j * 64);
+     uint4 L[8];
+ #pragma unroll
+     for (int q = 0; q < 8; q++)

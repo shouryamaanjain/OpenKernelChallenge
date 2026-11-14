@@ -1,0 +1,29 @@
+Batch 29 verification (2026-11-14 22:29 UTC)
+diff: d2_test_delay.diff (14 lines) against wt-b (base/ = wt-b's four headers, sha256 of nvfp4_experts.cuh 2f50af1e47ce065c); applies to wt-b and tmp-d2 (patch --dry-run); clang-format 20.1.7 clean
+CPU builds (okc-serve, CUDA_VISIBLE_DEVICES empty, nice 19, no rig server running at 22:21):
+  d2000 route_rows rc=0
+  base route_rows rc=0
+  nodelay route_rows rc=0
+  d20000 route_rows rc=0
+  nodelay full rc=0
+  base full rc=0
+  route_rows without the flag: SASS identical to wt-b (15272 instructions)
+  full without the flag: SASS identical to wt-b (14400 instructions)
+  route_rows with the flag: 15288 instructions (+16: the globaltimer loop after the block release); 2000 vs 20000 differ only in the constant (0x7d0 / 0x4e20)
+mock self-test (selftest/mock_run.py, CPU torch, fake modules):
+  1. arithmetic: 3687 passes agree with the brute-force item emulation (G = 132, 1, 2, 8, 133)
+  2a. clean run: 22 case lines, RESULT: PASS; e.g.
+      [G=132] 2 round(s) per block, a pass ending exact: 2,839 W routes = 181,696 items, 44 round(s) of 4,224, 2 round(s)/block, 22 block(s); pass 0/2 of expert 8 (order 7, 134 routes) ends at item 17
+      cross-grid (informational): 3 of 3 small-grid outputs bit-identical to the full grid
+  2b. NaN row in the delayed build:
+      [G=132] 1 round(s) per block, a pass ending over: 956 W routes = 61,184 items, 15 round(s) of 4,224, 1 round(s)/block, 15 block(s); pass 0/1 of expert 14 (order 5, 63 routes) ends at item 54,975
+            delay 20000: 1 non-finite rows, 0 finite rows differ: launch 0 expert 11 (197 routes, blocks 5-7); launch 0 expert 5 (269 routes, blocks 1-4); launch 0 expert 14 (63 routes, block 13); lau
+            delay 20000: 1 non-finite rows, 0 finite rows differ: launch 0 expert 11 (197 routes, blocks 5-7); launch 0 expert 5 (269 routes, blocks 1-4); launch 0 expert 14 (63 routes, block 13); lau
+  2c. finite wrong row:
+      [G=132] one expert with 8,185 routes (64 passes; the most a launch holds for one expert): 8,185 W routes = 523,840 items, 125 round(s) of 4,224, 4 round(s)/block, 32 block(s); 64 passes, the las
+            delay 2000: 0 non-finite rows, 1 finite rows differ: launch 0 expert 7 (8185 routes, blocks 0-31)
+  2d. delayed build that does not delay:
+      [G=132] one expert with 8,185 routes (64 passes; the most a launch holds for one expert): 8,185 W routes = 523,840 items, 125 round(s) of 4,224, 4 round(s)/block, 32 block(s); 64 passes, the las
+            delay 20000: calls took 0.65 ms < the 2.50 ms its 125 packing rounds x 20000 ns imply: is d2_test_delay.diff applied?
+      [G=8] one expert with 8,185 routes (64 passes; the most a launch holds for one expert): 8,185 W routes = 523,840 items, 2047 round(s) of 256, 64 round(s)/block, 32 block(s); 64 passes, the last 
+  SELFTEST OK

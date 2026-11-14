@@ -1,0 +1,77 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -84,14 +84,9 @@
+ __host__ __device__ constexpr int wmt(int nv) {
+   return nv > 64 ? WMT_WIDE : WMT;
+ }
+-__host__ __device__ constexpr int wkg(int nv) {
+-  return 1;
+-}
+-__host__ __device__ constexpr int wstages(int nv) {
+-  return 32 / wkg(nv);
+-}
++constexpr int WSTAGES = HD / 128;  // stages of a W unit: one granule (128 K) each
+ __host__ __device__ constexpr int wst(int nv) {
+-  return wmt(nv) * wkg(nv) * GRAN;
++  return wmt(nv) * GRAN;
+ }
+ constexpr int WMAXN = 128;  // tokens per W pass
+ #ifdef A_PATH_ONLY
+@@ -1139,8 +1134,7 @@
+ #endif
+     const uint8_t* base =
+         ph == 0 ? p.w1 + ((size_t)d.e * NMT1 + d.mt) * ASTG : p.w2 + ((size_t)d.e * NMT2 + d.mt) * ASTG;
+-    const int kg = w ? wkg(d.nv) : 1;
+-    for (int st = 0; st < (w ? wstages(d.nv) : 1); st++, n++) {
++    for (int st = 0; st < (w ? WSTAGES : 1); st++, n++) {
+       const int slot = n % NSLOT;
+       const uint32_t full = bars_s + slot * 8, empty = bars_s + (NSLOT + slot) * 8,
+                      descb = bars_s + (2 * NSLOT + slot) * 8;
+@@ -1268,7 +1262,7 @@
+       }
+     }
+     if (lane == 0) {
+-      const uint32_t bytes = d.nv * 256 * wkg(d.nv);
++      const uint32_t bytes = d.nv * 256;
+       mbar_expect_tx(bars_s + slot * 8, bytes);
+       tma_load(
+           ring_s + slot * SLOT + wst(d.nv),
+@@ -1304,9 +1298,8 @@
+ #pragma unroll
+     for (int q = 0; q < 8; q++)
+       L[q] = __ldg(src + q);
+-    const int kg = wkg(NV), jj = j % (2 * kg);
+-    uint8_t* dst =
+-        p.xp + S.wqoff[o] + (size_t)ps * NV * 8192 + (j / (2 * kg)) * NV * 256 * kg + (nn >> 3) * 256 + (nn & 7) * 16;
++    const int jj = j % 2;
++    uint8_t* dst = p.xp + S.wqoff[o] + (size_t)ps * NV * 8192 + (j / 2) * NV * 256 + (nn >> 3) * 256 + (nn & 7) * 16;
+ #pragma unroll
+     for (int s = 0; s < 4; s++)
+ #pragma unroll
+@@ -1627,7 +1620,7 @@
+     acc0[i] = 0.f;
+     acc1[i] = 0.f;
+   }
+-  constexpr int NST = wstages(NV);
++  constexpr int NST = WSTAGES;
+   const int wg = warp >> 2, wi = warp & 3;
+   const int m0 = 8 * wg + wi, m1 = m0 + 4;
+   {
+@@ -1758,7 +1751,7 @@
+   for (int i = 0; i < NV / 2; i++)
+     acc[i] = 0.f;
+ #pragma unroll 1
+-  for (int st = 0; st < wstages(NV); st++) {
++  for (int st = 0; st < WSTAGES; st++) {
+     const int n = n0 + st, slot = n % NSLOT;
+     mbar_wait(bars_s + slot * 8, (n / NSLOT) & 1);  // weights (producer) and token tile (loader)
+     const uint64_t d0 = bdesc(ring_s + slot * SLOT + wst(NV));
+@@ -1917,7 +1910,7 @@
+         break;
+     }
+ #endif
+-    n += wstages(d.nv);
++    n += WSTAGES;
+     if (d.kind == 3) {
+       // the inter rows of this unit are published by the reducer (named barrier 2, then a GPU fence)
+       while (*reinterpret_cast<volatile int*>(&S.w13_ack) < nw13)

@@ -1,0 +1,72 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -1164,9 +1164,14 @@
+     atomicAdd(p.ctrl + S.cbase + (d.kind == 1 ? C_CNT1 : C_CNT2) + d.e, 1);  // ncols 0: dry pass
+ }
+ 
+-// W epilogues as rolled loops: two accumulator quads per iteration, then the (register) array shifts down by 8 with
+-// static indices. Unrolled, each token variant's epilogue is ~9 KB of code that a CTA's first unit of the variant
+-// fetches cold behind the in-flight weights.
++// W epilogues as rolled loops: epi_quads accumulator quads (8 tokens each) per iteration, then the (register) array
++// shifts down by as many with static indices. Unrolled, each token variant's epilogue is ~9 KB of code that a CTA's
++// first unit of the variant fetches cold behind the in-flight weights; route-row launches run tens of W units per
++// CTA, so their larger bodies (fewer shift moves) pay that back, and the token builds keep 2.
++template <int NV>
++__host__ __device__ constexpr int epi_quads() {
++  return !ROUTE_ROWS ? 2 : (NV / 8) % 8 == 0 ? 8 : (NV / 8) % 4 == 0 ? 4 : 2;
++}
+ // W13: a W unit's 16 m-tiles are 128 inter features, exactly one W2 token-tile stage (NV x 256 B); each lane writes
+ // its values into a shared-memory copy of that tile (same layout), copied out afterwards with coalesced 16-byte stores.
+ template <int NV>
+@@ -1179,10 +1184,11 @@
+   const int k = 8 * mtl + g;
+   const int ks = (4 * (k >> 6) + (k >> 2 & 3)) & (NV > 64 ? 3 : 7);
+   unsigned char* ptr = T + (k >> 1 & 1) * 128 + (k >> 4 & 3) * 4 + (k & 1) * 2 + ks * (NV / 8) * 256 + 2 * c * 16;
++  constexpr int EQ = epi_quads<NV>();
+ #pragma unroll 1
+-  for (int j = 0; j < NV / 8; j += 2) {
+-#pragma unroll
+-    for (int q = 0; q < 2; q++) {
++  for (int j = 0; j < NV / 8; j += EQ) {
++#pragma unroll
++    for (int q = 0; q < EQ; q++) {
+ #pragma unroll
+       for (int h = 0; h < 2; h++) {
+         const float ga = rb(rb(acc[4 * q + h]) * gsc), ua = rb(rb(acc[4 * q + 2 + h]) * gsc);
+@@ -1191,8 +1197,8 @@
+       }
+     }
+ #pragma unroll
+-    for (int i = 0; i < NV / 2 - 8; i++)
+-      acc[i] = acc[i + 8];
++    for (int i = 0; i < NV / 2 - 4 * EQ; i++)
++      acc[i] = acc[i + 4 * EQ];
+   }
+ }
+ template <int NV>
+@@ -1204,10 +1210,11 @@
+   const int f = 16 * mt + g;
+   const float w0 = gsc, w1 = gsc;
+   __nv_bfloat16* zb = p.zbuf + S.coff + f;
++  constexpr int EQ = epi_quads<NV>();
+ #pragma unroll 1
+-  for (int j = 0; j < NV / 8; j += 2) {
+-#pragma unroll
+-    for (int q = 0; q < 2; q++) {
++  for (int j = 0; j < NV / 8; j += EQ) {
++#pragma unroll
++    for (int q = 0; q < EQ; q++) {
+ #pragma unroll
+       for (int h = 0; h < 2; h++) {
+         // branch-free: padding columns write a scratch row (the last of zbuf, never read)
+@@ -1218,8 +1225,8 @@
+       }
+     }
+ #pragma unroll
+-    for (int i = 0; i < NV / 2 - 8; i++)
+-      acc[i] = acc[i + 8];
++    for (int i = 0; i < NV / 2 - 4 * EQ; i++)
++      acc[i] = acc[i + 4 * EQ];
+   }
+ }
+ 

@@ -1,0 +1,22 @@
+Build of variants/o2 as it was at ~22:58 UTC (= today's variants/o2a: the epilogue's stores through one generic
+pointer), copied from the tool output of that run (its .o files were removed afterwards; the rebuild of o2a by
+compile/wait_then_build2.sh writes check_o2a.log).
+ptxas (route_rows.log): 5 x "0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads"; no C75xx / warning lines
+o2 route_rows: REG:168 STACK:0 SHARED:1024 LOCAL:0; spills [('0', '0')]; ptxas warnings 0
+o2 full: REG:168 STACK:0 SHARED:1024 LOCAL:0; spills [('0', '0')]; ptxas warnings 0
+    SASS identical to wt-b: True
+o2 rows8: REG:168 STACK:0 SHARED:1024 LOCAL:0; spills [('0', '0')]; ptxas warnings 0
+    SASS identical to wt-b: True
+o2 rows32: REG:168 STACK:0 SHARED:1024 LOCAL:0; spills [('0', '0')]; ptxas warnings 0
+    SASS identical to wt-b: True
+route_rows moe_kernel: 14384 -> 17104 instructions (+42.5 KB)
+route_rows max register index 220 (consumer budget 224 via setmaxnreg; wt-b: 214)
+NV 80: 8 HGMMA over 113 instrs, 0 stores between, 36 distinct regs (max R180) | 8 HGMMA over 299 instrs, 12 stores between, 65 distinct regs (max R207)
+NV 96: 8 HGMMA over 108 instrs, 0 stores between, 36 distinct regs (max R180) | 8 HGMMA over 306 instrs, 12 stores between, 65 distinct regs (max R207)
+NV 112: 8 HGMMA over 108 instrs, 0 stores between, 34 distinct regs (max R180) | 8 HGMMA over 305 instrs, 12 stores between, 64 distinct regs (max R209)
+NV 128: 8 HGMMA over 108 instrs, 0 stores between, 34 distinct regs (max R180) | 8 HGMMA over 316 instrs, 12 stores between, 63 distinct regs (max R215)
+RESULT: token builds identical
+SASS of the NV 128 overlap stage: WARPGROUP.ARRIVE, 2 HGMMA (gsb0), DEPBAR.LE 1, WARPGROUP.ARRIVE, 2 HGMMA (gsb0),
+then the epilogue iteration (W2 branch: F2FP packs and 8 ST.E.U16; W13 branch: F2F, MUFU.EX2 / RCP, 4 ST.E.U16),
+then DEPBAR.LE 1, the stage's last two groups, DEPBAR.LE 1 / 0 and the slot release; no compiler-inserted waits.
+Store mix of the kernel: wt-b STS 163 / STG 161; this build STS 155 / STG 129 / generic ST 96 (the hooks' stores).

@@ -1,0 +1,13 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -161,8 +161,8 @@
+ #define WC48 208
+ #define WC64 244
+ #endif
+-// Wide units (8 m-tiles): WC64 scaled by the stage time. Measured on H100 for 96 and 128 tokens (920 and 1088
+-// cycles per stage against 1383 at 64); 80 and 112 are interpolated.
++// Wide units (8 m-tiles): WC64 x stage cycles / 1383, measured on H100 (920 at 96 and 1088 at 128 tokens);
++// 80 and 112 are picked by hand between them (linear: 147 and 177). Re-tune on H200 with the stage loop.
+ #ifndef WC80
+ #define WC80 145
+ #define WC96 162
