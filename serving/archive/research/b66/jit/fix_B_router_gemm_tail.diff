@@ -1,0 +1,27 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/router_gemm.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/router_gemm.cuh
+@@ -146,15 +146,21 @@
+   if (!is_last) return;
+   __threadfence();
+ 
+-  // Fixed summation order keeps the result deterministic.
++  // Fixed summation order keeps the result deterministic. Every partial of an element is loaded before the first
++  // add: one L2 round trip per element instead of kSplitK / 8 dependent ones.
+   for (int i = threadIdx.x; i < T * kNTile; i += kThreads) {
+     const int t = i / kNTile;
+     const int c = i - t * kNTile;
+     const int64_t idx = static_cast<int64_t>(t) * params.n + n_tile * kNTile + c;
++    float v[kSplitK];
++#pragma unroll
++    for (int sp = 0; sp < kSplitK; ++sp) {
++      v[sp] = __ldcg(params.partials + static_cast<int64_t>(sp) * kMaxTokens * params.n + idx);
++    }
+     float s = 0.0f;
+-#pragma unroll 8
++#pragma unroll
+     for (int sp = 0; sp < kSplitK; ++sp) {
+-      s += __ldcg(params.partials + static_cast<int64_t>(sp) * kMaxTokens * params.n + idx);
++      s += v[sp];
+     }
+     params.out[idx] = s;
+   }

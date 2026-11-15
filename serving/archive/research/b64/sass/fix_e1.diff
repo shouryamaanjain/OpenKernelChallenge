@@ -1,0 +1,11 @@
+--- src_wtj/nvfp4_experts.cuh	2026-11-15 21:00:16.389199094 +0000
++++ src_e1/nvfp4_experts.cuh	2026-11-15 21:04:45.765625017 +0000
+@@ -1680,7 +1680,7 @@
+ 
+ // Lane r's entry of token t's row list (route rows).
+ __device__ __forceinline__ int token_row(const Params& p, int t, int lane) {
+-  return lane < TOPK ? __ldg(p.token_rows + (size_t)t * TOPK + lane) : -1;
++  return lane < TOPK ? __ldg(p.token_rows + (t * TOPK + lane)) : -1;
+ }
+ 
+ // out[t] = sum over t's local slots of topw * z / rms(z). Token t goes to CTA t % grid; consumer warp w takes

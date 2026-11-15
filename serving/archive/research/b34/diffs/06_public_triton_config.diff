@@ -1,0 +1,42 @@
+--- a/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py
++++ b/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py
+@@ -126,7 +126,7 @@
+     tl.store(K_OUT + k_dst[:, None] + cols[None, :], x, mask=mask & is_k[:, None])
+ 
+ 
+-def _triton_config(n_rows: int) -> tuple[int, int]:
++def qk_norm_triton_config(n_rows: int) -> tuple[int, int]:
+     """``(block_m, num_warps)``, swept on B300 (bf16, head_dim 64).
+ 
+     num_warps was flat at 4 across the sweep.
+@@ -333,7 +333,7 @@
+         has_kv = kv_store is not None
+         heads = self._num_q_heads + self._num_kv_heads * (2 if has_kv else 1)
+         n_rows = tokens * heads
+-        block_m, num_warps = _triton_config(n_rows)
++        block_m, num_warps = qk_norm_triton_config(n_rows)
+         has_rope = positions is not None
+         pdl = {"USE_PDL": True, "launch_pdl": True} if is_arch_support_pdl() else {}
+         if has_rope:
+--- a/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py
++++ b/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py
+@@ -15,7 +15,9 @@
+ 
+ from sglang.kernels.jit.utils import cache_once, load_jit
+ from sglang.kernels.kernel_api_logging import debug_kernel_api
+-from sglang.kernels.ops.attention.muse_spark_qk_norm_rope_store import _triton_config
++from sglang.kernels.ops.attention.muse_spark_qk_norm_rope_store import (
++    qk_norm_triton_config,
++)
+ 
+ if TYPE_CHECKING:
+     from tvm_ffi.module import Module
+@@ -94,7 +96,7 @@
+ def _qk_norm_lanes(num_requests: int, num_kv_heads: int) -> int:
+     """Lanes per row of the Triton QK-norm this replaces; they fix its fp32 sum order."""
+     heads = (Q_HEADS_PER_KV_HEAD + 1) * num_kv_heads
+-    block_m, num_warps = _triton_config(BLOCK_TOKENS * num_requests * heads)
++    block_m, num_warps = qk_norm_triton_config(BLOCK_TOKENS * num_requests * heads)
+     return num_warps * 32 // block_m
+ 
+ 

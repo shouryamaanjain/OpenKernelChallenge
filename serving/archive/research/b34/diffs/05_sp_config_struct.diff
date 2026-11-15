@@ -1,0 +1,35 @@
+--- a/python/sglang/srt/layers/layernorm_sp.py
++++ b/python/sglang/srt/layers/layernorm_sp.py
+@@ -37,6 +37,7 @@
+ 
+ from typing import Optional
+ 
++import msgspec
+ import torch
+ 
+ from sglang.srt.model_executor.runner_backend_utils.breakable_cuda_graph import (
+@@ -76,7 +77,7 @@
+     return get_flags().sp.enabled
+ 
+ 
+-class _SPModelConfig:
++class _SPModelConfig(msgspec.Struct, frozen=True):
+     """Per-model SP choices, bound once at model construction."""
+ 
+     # Prefill forwards with fewer rows than this stay replicated.
+@@ -93,9 +94,12 @@
+ def configure_sp(
+     *, min_tokens: int, fused_collectives: bool, eager_collectives: bool = False
+ ) -> None:
+-    _sp_config.min_tokens = min_tokens
+-    _sp_config.fused_collectives = fused_collectives
+-    _sp_config.eager_collectives = eager_collectives
++    global _sp_config
++    _sp_config = _SPModelConfig(
++        min_tokens=min_tokens,
++        fused_collectives=fused_collectives,
++        eager_collectives=eager_collectives,
++    )
+ 
+ 
+ def runs_sp(forward_mode, num_tokens: Optional[int] = None) -> bool:

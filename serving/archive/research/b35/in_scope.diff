@@ -1,0 +1,549 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -117,9 +117,6 @@
+     NMT1 == 512 && NMT2 == 256,
+     "NMTSH shifts assume 2^9 / 2^8 m-tiles");  // m-tiles per expert: W13 (8 gate + 8 up rows each), W2
+ constexpr int CA = 8;                          // schedule cost of an A unit
+-#ifndef CA16
+-#define CA16 10  // ... of an A16 unit (9-16 tokens: two MMAs per decoded word)
+-#endif
+ // A unit order: the A16 experts' units come first (higher counts); cumulative cost of the first u of them, and its
+ // inverse (the unit at cumulative cost c)
+ __device__ __forceinline__ int acost(int u, int n16u) {
+@@ -130,9 +127,9 @@
+ }
+ constexpr unsigned FULL = 0xffffffffu;
+ 
+-// control words in global memory (zero between calls)
+-// C_DQS + 2 seg + ph: sub-queue claims
+-constexpr int C_XPREP = 2, C_DQ = 4, C_DQS = 8, C_CNT1 = 64, C_CNT2 = 96;
++// control words in global memory (zero between calls), offsets within a counter set: C_DQ + ph pool claims,
++// C_CNT1 / C_CNT2 + expert finished m-tiles
++constexpr int C_XPREP = 2, C_DQ = 4, C_CNT1 = 64, C_CNT2 = 96;
+ constexpr int XPREP_PER_CTA = 1;
+ // Route-row launches release the token-tile packing per block of packing rounds (set-relative ctrl words
+ // [C_XBLK, C_XBLK + XBLOCKS)), so a W13 unit waits only for the block holding its pass's last item.
+@@ -142,21 +139,14 @@
+   const int rounds = (total + gridDim.x * 32 - 1) / (gridDim.x * 32);
+   return (rounds + XBLOCKS - 1) / XBLOCKS;
+ }
++// ctrl: [0, 256) per-device words (C_PREVN), counter set 0, counter set 1, then the generation
+ constexpr int CSET0 = 256, CSET = 128, C_GEN = CSET0 + 2 * CSET;
+-//  // ctrl: [unused 0, 256) [set 0] [set 1] [generation]  // C_DQ + ph: pool claims  // cnt1/cnt2: finished m-tiles per
+-//  expert
+ constexpr int C_PREVN = 16;  // ctrl[C_PREVN + copy]: pairs (M * ROW_SLOTS) of the last call that used that copy
+ constexpr size_t CROWS = (size_t)(MAXPAIRS + 1) * HD;  // elements per copy of inter / zbuf
+ 
+ #ifndef CLR_DELAY_NS
+ #define CLR_DELAY_NS \
+   8000  // the helper's sentinel restore starts this long after its warp starts (off the startup burst)
+-#endif
+-#ifndef SS_NS
+-#define SS_NS 700
+-#endif
+-#ifndef DF_MAXE
+-#define DF_MAXE 4
+ #endif
+ #ifndef WC16
+ // Schedule cost of a W unit by token variant, in the units of CA. Measured on H200 (unit time medians of ~19.5 /
+@@ -292,22 +282,6 @@
+   uint8_t* prevr;  // per copy: the local expert of every (token, slot) of the last call that used it
+ };
+ 
+-// Unit pools: every A expert's NMT m-tiles = [static: NMT - lp - lg][local pool: lp][global slice: lg].
+-// Static parts of all
+-// A experts, expert-major, are split over the CTAs as before; an expert's local pool is claimed first by the CTAs whose
+-// static range touched it (no expert switch for them); the global pool = every expert's slice, expert-major, for CTAs
+-// that run out early. Pool budget D (A units) of the phase: 3/4 local, 1/4 global.
+-__host__ __device__ __forceinline__ int lpool_lp(int D, int nAe, int NMT) {
+-  if (nAe <= 0) return 0;
+-  const int lp = D * 3 / 4 / nAe;
+-  return lp < NMT / 4 ? lp : NMT / 4;
+-}
+-__host__ __device__ __forceinline__ int lpool_lg(int D, int nAe, int NMT) {
+-  if (nAe <= 0) return 0;
+-  const int lg = (D - lpool_lp(D, nAe, NMT) * nAe) / nAe;
+-  return lg < NMT / 8 ? lg : NMT / 8;
+-}
+-
+ // largest o < n with wb[o] <= i
+ __device__ __forceinline__ int wfind(const int* wb, int n, int i) {
+   int lo = 0, hi = n - 1;
+@@ -628,9 +602,8 @@
+ }
+ 
+ // consumer warps: per-expert pair lists in token order (deterministic, identical in every CTA)
+-// Consumer warps 1-7 build the per-expert pair lists while warp 0 builds the schedule (it was on the consumers'
+-// start-up path, ~1.3 us of cold code). Same order as one list per expert in pair order; offsets from the counts
+-// directly.
++// Consumer warps 1-7 build them while warp 0 builds the schedule, which keeps ~1.3 us of cold code off the
++// consumers' start-up path; offsets come straight from the counts.
+ __device__ void build_pairs7(Sched& S, const Params& p, int warp, int lane) {
+   const int npairs = p.M * ROW_SLOTS, wi = warp - 1;
+   const int seg = ((npairs + NCW - 2) / (NCW - 1) + 31) / 32 * 32;
+@@ -839,16 +812,12 @@
+   mbar_arrive_release(bars_s + slot * 8);  // consumers read descriptors after the full barrier
+ }
+ 
++__device__ __forceinline__ void fence_proxy_async_global() {
++  asm volatile("fence.proxy.async.global;" ::: "memory");
++}
++
+ // Loader warp (lane 0): the token tile of every W stage, one TMA from the packed tiles (xp: written by every CTA
+ // at kernel start; ip: written by the W13 epilogues), into the stage's slot after its weights, on the same barrier.
+-__device__ __forceinline__ unsigned char* smem_dyn() {
+-  extern __shared__ __align__(128) unsigned char smem_d[];
+-  return smem_d;
+-}
+-__device__ __forceinline__ void fence_proxy_async_global() {
+-  asm volatile("fence.proxy.async.global;" ::: "memory");
+-}
+-
+ __device__ void loader(const Params& p, Sched& S, const Desc* descs, uint32_t ring_s, uint32_t bars_s, int lane) {
+   bool xready = false;
+   int xready_blk = -1;  // route-row launches: packing blocks known complete
+@@ -1108,9 +1077,8 @@
+     }
+   } else {
+     const __nv_bfloat16* src = p.inter + S.coff + (size_t)pair * HD + kbase;
+-    // the expert's W13 count, polled in L2 by one lane (the helper's flag adds a poll period and a hop)
+-    // (not polled: the rows' sentinels tell complete rows from unwritten ones, and at the handoff the count is
+-    // almost always complete already, so the poll was one more round trip behind the in-flight weights)
++    // No W13 count poll: the rows' sentinels tell complete rows from unwritten ones, and at the hand-off a poll
++    // would put one more round trip behind the in-flight weights.
+     int ns = 64;
+     for (;;) {
+       bool stale = false;
+@@ -1133,18 +1101,8 @@
+ }
+ 
+ // A unit: this warp's K slice (granules 4 warp .. 4 warp + 3) of one m-tile
+-template <bool PROBE = false>
+-__device__ __forceinline__ void stage_mma(
+-    const unsigned char* st_smem,
+-    int warp,
+-    int lane,
+-    const uint4 (&bq)[8][2],
+-    float (&acc)[4],
+-    uint32_t pb0 = 0,
+-    uint32_t pp0 = 0,
+-    uint32_t pb1 = 0,
+-    uint32_t pp1 = 0,
+-    uint32_t* pok = nullptr) {
++__device__ __forceinline__ void
++stage_mma(const unsigned char* st_smem, int warp, int lane, const uint4 (&bq)[8][2], float (&acc)[4]) {
+   const unsigned char* piece = st_smem + warp * GPW * GRAN;
+   float acc2[4] = {0.f, 0.f, 0.f, 0.f};
+   const uint32_t k16 = 16u + ((uint32_t)warp >> 8);  // (opaque 16)
+@@ -1280,12 +1238,6 @@
+ // 8 wg + 4 + wi (rows 16 wi of each of its warpgroup's two m64 tiles); every token of the pass at once with wgmma
+ // (decoded weights from registers, the token tile from the stage's slot). A stage waits for all its wgmma groups
+ // before it releases its slot.
+-#ifndef STAG_A_NS
+-#define STAG_A_NS 450
+-#endif
+-#ifndef STAG_W_NS
+-#define STAG_W_NS 350
+-#endif
+ template <int NV>
+ __device__ __forceinline__ void run_w(
+     const Params& p,
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh
+@@ -62,22 +62,6 @@
+       "r"(parity),
+       "n"(1000000)
+       : "memory");
+-}
+-__device__ __forceinline__ bool mbar_try(uint32_t bar, uint32_t parity) {
+-  uint32_t ok;
+-  asm volatile(
+-      "{\n"
+-      ".reg .pred p;\n"
+-      "mbarrier.test_wait.parity.shared::cta.b64 p, [%1], %2;\n"
+-      "selp.u32 %0, 1, 0, p;\n"
+-      "}\n"
+-      : "=r"(ok)
+-      : "r"(bar), "r"(parity)
+-      : "memory");
+-  return ok != 0;
+-}
+-__device__ __forceinline__ void prefetch_l1(const void* p) {
+-  asm volatile("prefetch.global.L1 [%0];" ::"l"(p));
+ }
+ __device__ __forceinline__ int ld_relaxed(const int* p) {
+   int v;
+@@ -148,12 +132,6 @@
+ }
+ __device__ __forceinline__ void cp_async4(uint32_t dst, const void* src) {
+   asm volatile("cp.async.ca.shared.global [%0], [%1], 4;" ::"r"(dst), "l"(src) : "memory");
+-}
+-__device__ __forceinline__ void cp_async_arrive(uint32_t bar) {
+-  asm volatile("cp.async.mbarrier.arrive.noinc.shared::cta.b64 [%0];" ::"r"(bar) : "memory");
+-}
+-__device__ __forceinline__ void fence_proxy_async() {
+-  asm volatile("fence.proxy.async.shared::cta;" ::: "memory");
+ }
+ __device__ __forceinline__ uint32_t hmul2(uint32_t a, uint32_t b) {
+   uint32_t d;
+--- a/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py
++++ b/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py
+@@ -126,7 +126,7 @@
+     tl.store(K_OUT + k_dst[:, None] + cols[None, :], x, mask=mask & is_k[:, None])
+ 
+ 
+-def _triton_config(n_rows: int) -> tuple[int, int]:
++def qk_norm_triton_config(n_rows: int) -> tuple[int, int]:
+     """``(block_m, num_warps)``, swept on B300 (bf16, head_dim 64).
+ 
+     num_warps was flat at 4 across the sweep.
+@@ -333,7 +333,7 @@
+         has_kv = kv_store is not None
+         heads = self._num_q_heads + self._num_kv_heads * (2 if has_kv else 1)
+         n_rows = tokens * heads
+-        block_m, num_warps = _triton_config(n_rows)
++        block_m, num_warps = qk_norm_triton_config(n_rows)
+         has_rope = positions is not None
+         pdl = {"USE_PDL": True, "launch_pdl": True} if is_arch_support_pdl() else {}
+         if has_rope:
+--- a/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py
++++ b/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py
+@@ -15,7 +15,9 @@
+ 
+ from sglang.kernels.jit.utils import cache_once, load_jit
+ from sglang.kernels.kernel_api_logging import debug_kernel_api
+-from sglang.kernels.ops.attention.muse_spark_qk_norm_rope_store import _triton_config
++from sglang.kernels.ops.attention.muse_spark_qk_norm_rope_store import (
++    qk_norm_triton_config,
++)
+ 
+ if TYPE_CHECKING:
+     from tvm_ffi.module import Module
+@@ -94,7 +96,7 @@
+ def _qk_norm_lanes(num_requests: int, num_kv_heads: int) -> int:
+     """Lanes per row of the Triton QK-norm this replaces; they fix its fp32 sum order."""
+     heads = (Q_HEADS_PER_KV_HEAD + 1) * num_kv_heads
+-    block_m, num_warps = _triton_config(BLOCK_TOKENS * num_requests * heads)
++    block_m, num_warps = qk_norm_triton_config(BLOCK_TOKENS * num_requests * heads)
+     return num_warps * 32 // block_m
+ 
+ 
+@@ -104,13 +106,18 @@
+     # lean8s runs each request's window on 2 clusters of 16 small CTAs per KV head. It
+     # wins while they all run in the first wave (measured on H100: 5.4-10.6 us against
+     # attn8's 11.3 from 1 request up to the 4 that fill the device).
+-    if window == _LEAN_WINDOW and _max_active_clusters(_LEAN8, 16, device) >= (
+-        2 * num_kv_heads * num_requests
+-    ):
++    if window == _LEAN_WINDOW and _max_active_clusters(
++        kernel=_LEAN8, cluster_size=16, device=device
++    ) >= (2 * num_kv_heads * num_requests):
+         return _LEAN8, 1, 16
+     num_launched = num_requests * num_kv_heads // 2
+     for cluster_size in _SLIDING_CLUSTER_SIZES:
+-        if _max_active_clusters(_ATTN8, cluster_size, device) >= num_launched:
++        if (
++            _max_active_clusters(
++                kernel=_ATTN8, cluster_size=cluster_size, device=device
++            )
++            >= num_launched
++        ):
+             break
+     return _ATTN8, 1, cluster_size
+ 
+@@ -130,7 +137,10 @@
+         # attn8 and attn8w have the same footprint, so one occupancy query serves both.
+         num_clusters = min(
+             ctas_per_request // cluster_size,
+-            _max_active_clusters(_ATTN8, cluster_size, device) // num_launched,
++            _max_active_clusters(
++                kernel=_ATTN8, cluster_size=cluster_size, device=device
++            )
++            // num_launched,
+             _MAX_CLUSTERS_PER_REQUEST,
+         )
+         if num_clusters * cluster_size > best[0]:
+@@ -150,18 +160,27 @@
+     """Plan for a sliding layer (``window`` keys per query, itself included) or a full
+     layer (``window`` 0) of contexts up to ``max_context`` tokens; None when the kernels
+     do not cover it on this device."""
+-    norm_lanes = _qk_norm_lanes(num_requests, num_kv_heads)
++    norm_lanes = _qk_norm_lanes(num_requests=num_requests, num_kv_heads=num_kv_heads)
+     if norm_lanes not in (16, 32):
+         return None
+     if window:
+         kernel, num_clusters, cluster_size = _sliding_plan(
+-            num_requests, window, num_kv_heads, device
++            num_requests=num_requests,
++            window=window,
++            num_kv_heads=num_kv_heads,
++            device=device,
+         )
+     else:
+         kernel, num_clusters, cluster_size = _full_plan(
+-            num_requests, num_kv_heads, max_context, device
++            num_requests=num_requests,
++            num_kv_heads=num_kv_heads,
++            max_context=max_context,
++            device=device,
+         )
+-    if _max_active_clusters(kernel, cluster_size, device) == 0:
++    if (
++        _max_active_clusters(kernel=kernel, cluster_size=cluster_size, device=device)
++        == 0
++    ):
+         return None
+     return VerifyAttentionPlan(
+         kernel=kernel,
+--- a/python/sglang/kernels/ops/communication/muse_spark_all_gather.py
++++ b/python/sglang/kernels/ops/communication/muse_spark_all_gather.py
+@@ -32,8 +32,8 @@
+ 
+ SMALL_PROJECTION_MAX_TOKENS = 8
+ MAX_TOKENS = 512
+-# SM90 pays the [M, N] gather inline (no cluster boundary to defer it into);
+-# measured on H200 TP8, the 8192-wide gather outgrows the GEMM saving past 64 rows.
++# SM90 pays the [M, N] gather inline (no cluster boundary to defer it into). Measured on
++# H200 at TP8 (8192 wide: the gather outgrows the GEMM saving past 64 rows); TP4 not measured.
+ _SM90_MAX_TOKENS = {4096: MAX_TOKENS, 8192: 64}
+ _VEC = 8
+ 
+@@ -80,7 +80,9 @@
+     m, k = x.shape
+     n = weight.shape[0]
+     return (
+-        1 <= m <= projection_max_tokens(comm.world_size, n, x.device)
++        1
++        <= m
++        <= projection_max_tokens(world_size=comm.world_size, n=n, device=x.device)
+         and weight.shape[1] == k
+         and n % (comm.world_size * _VEC) == 0
+         and m * n * 2 <= comm.max_push_size
+--- a/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
++++ b/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
+@@ -253,8 +253,8 @@
+         device=device,
+     )
+     for e in range(num_experts):
+-        packed13[e] = _pack_matrix(w13[e], w13_scale[e], rows13)
+-        packed2[e] = _pack_matrix(w2[e], w2_scale[e], rows2)
++        packed13[e] = _pack_matrix(w=w13[e], sf=w13_scale[e], rows=rows13)
++        packed2[e] = _pack_matrix(w=w2[e], sf=w2_scale[e], rows=rows2)
+     return packed13, packed2
+ 
+ 
+--- a/python/sglang/srt/arg_groups/fields/exec_.py
++++ b/python/sglang/srt/arg_groups/fields/exec_.py
+@@ -920,7 +920,14 @@
+     ] = None
+     init_expert_location: A[str, "Initial location of EP experts."] = "trivial"
+     enable_eplb: A[bool, "Enable EPLB algorithm"] = False
+-    eplb_algorithm: A[str, "Chosen EPLB algorithm"] = "auto"
++    eplb_algorithm: A[
++        str,
++        "EPLB algorithm: auto, deepseek, deepseek_hierarchical, deepseek_vec, "
++        "deepseek_vec_hierarchical, elasticity_aware, elasticity_aware_hierarchical, or swap. "
++        "swap moves single experts from the placement in force, places no redundant experts, "
++        "does not support DP attention, and records only prefill passes of "
++        "--expert-distribution-recorder-min-tokens rows or more.",
++    ] = "auto"
+     eplb_rebalance_num_iterations: A[
+         int, "Number of iterations to automatically trigger a EPLB re-balance."
+     ] = 1000
+--- a/python/sglang/srt/arg_groups/fields/parallel.py
++++ b/python/sglang/srt/arg_groups/fields/parallel.py
+@@ -246,10 +246,10 @@
+         "all-reduce becomes reduce-scatter + all-gather, so LayerNorm runs on "
+         "sequence-sharded activations with no extra communication volume. "
+         "Prefill only; supports Qwen3 dense and Muse Spark ModelOpt NVFP4 with "
+-        "TP4/EP4 or TP8/EP8 with FlashInfer A2A or MegaMoE. "
+-        "Muse Spark requires NVLink/NVSwitch and either the FlashInfer TRT-LLM MoE "
+-        "runner, or the Marlin runner, whose experts stay rank-local and whose "
+-        "prefill forwards below --layernorm-sp-min-tokens rows keep the replicated layout.",
++        "TP4/EP4 or TP8/EP8 on NVLink/NVSwitch, with the FlashInfer TRT-LLM MoE "
++        "runner and FlashInfer A2A or MegaMoE, or with the Marlin runner and "
++        "--moe-a2a-backend none: Marlin experts stay rank-local, and prefill "
++        "forwards below --layernorm-sp-min-tokens rows keep the replicated layout.",
+     ] = False
+     layernorm_sp_min_tokens: A[
+         Optional[int],
+--- a/python/sglang/srt/arg_groups/layernorm_sp_hook.py
++++ b/python/sglang/srt/arg_groups/layernorm_sp_hook.py
+@@ -189,8 +189,9 @@
+             )
+         if moe_runner_backend != "flashinfer_trtllm" and not marlin_experts:
+             raise ValueError(
+-                "Muse Spark --enable-layernorm-sp requires "
+-                "--moe-runner-backend flashinfer_trtllm or marlin."
++                "Muse Spark --enable-layernorm-sp requires --moe-runner-backend "
++                "flashinfer_trtllm, or marlin without "
++                "--enable-megamoe-for-layernorm-sp."
+             )
+     if attn_dp_enabled:
+         raise ValueError(
+--- a/python/sglang/srt/environ.py
++++ b/python/sglang/srt/environ.py
+@@ -1006,8 +1006,8 @@
+     # not compatible with runtime weight updates or EPLB expert rearrangement,
+     # both of which assume the checkpoint's halves layout.
+     SGLANG_OPT_FUSE_SWIGLU_INTERLEAVED = EnvBool(False)
+-    # Muse Spark NVFP4 experts on Hopper: one persistent kernel per EP rank in place of
+-    # the Marlin chain (align, gate/up GEMM, SiLU, down GEMM, post-expert finalize).
++    # Muse Spark NVFP4 experts on Hopper: one persistent kernel per EP rank of 32 experts in
++    # place of the Marlin chain; other shapes, or False, run the Marlin chain.
+     SGLANG_OPT_MUSE_SPARK_NVFP4_EXPERTS_KERNEL = EnvBool(True)
+     # Opt in to Beam's SM103 BF16 TP4/EP1 single-token MoE GEMV.
+     # Requires SGLANG_OPT_FUSE_SWIGLU_INTERLEAVED.
+@@ -1568,8 +1568,8 @@
+     SGLANG_OPT_FLASHINFER_DRAFT_HOST_INDPTR = EnvBool(False)
+     SGLANG_OPT_FLASHINFER_VERIFY_HOST_PLAN = EnvBool(False)
+     SGLANG_OPT_FUSED_KDA_VERIFY = EnvBool(False)
+-    # Muse Spark on Hopper: one kernel for a target-verify attention block (QK-norm, FP8 KV
+-    # write, attention, output gate) in place of the FlashAttention-3 chain.
++    # Muse Spark on Hopper: one kernel for an 8-token target-verify attention block (QK-norm,
++    # FP8 KV write, attention, output gate); other layouts, or False, run the FA3 chain.
+     SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION = EnvBool(True)
+     # A/B: keep the DFLASH draft greedy head eager (not folded in-graph).
+     SGLANG_DFLASH_EAGER_DRAFT_SAMPLER = EnvBool(False)
+--- a/python/sglang/srt/layers/communication/muse_spark_gemm_ag.py
++++ b/python/sglang/srt/layers/communication/muse_spark_gemm_ag.py
+@@ -43,7 +43,9 @@
+         and n in (4096, 8192)
+     ):
+         comm.reserve_push_capacity(
+-            projection_max_tokens(comm.world_size, n, comm.device) * n * 2
++            projection_max_tokens(world_size=comm.world_size, n=n, device=comm.device)
++            * n
++            * 2
+         )
+ 
+ 
+--- a/python/sglang/srt/layers/layernorm_sp.py
++++ b/python/sglang/srt/layers/layernorm_sp.py
+@@ -37,6 +37,7 @@
+ 
+ from typing import Optional
+ 
++import msgspec
+ import torch
+ 
+ from sglang.srt.model_executor.runner_backend_utils.breakable_cuda_graph import (
+@@ -76,7 +77,7 @@
+     return get_flags().sp.enabled
+ 
+ 
+-class _SPModelConfig:
++class _SPModelConfig(msgspec.Struct, frozen=True):
+     """Per-model SP choices, bound once at model construction."""
+ 
+     # Prefill forwards with fewer rows than this stay replicated.
+@@ -93,9 +94,12 @@
+ def configure_sp(
+     *, min_tokens: int, fused_collectives: bool, eager_collectives: bool = False
+ ) -> None:
+-    _sp_config.min_tokens = min_tokens
+-    _sp_config.fused_collectives = fused_collectives
+-    _sp_config.eager_collectives = eager_collectives
++    global _sp_config
++    _sp_config = _SPModelConfig(
++        min_tokens=min_tokens,
++        fused_collectives=fused_collectives,
++        eager_collectives=eager_collectives,
++    )
+ 
+ 
+ def runs_sp(forward_mode, num_tokens: Optional[int] = None) -> bool:
+@@ -224,7 +228,7 @@
+     and the predicate from ``runs_sp``, so this stays correct on CUDA graph
+     replay, where the writes made inside the captured region do not re-execute.
+     """
+-    if input_ids is None or not runs_sp(forward_mode, input_ids.shape[0]):
++    if input_ids is None or not runs_sp(forward_mode, num_tokens=input_ids.shape[0]):
+         return hidden_states, hidden_states_before_norm
+     num_tokens = input_ids.shape[0]
+     hidden_states = sp_exit_gather(hidden_states, num_tokens=num_tokens)
+--- a/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
++++ b/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
+@@ -605,7 +605,9 @@
+         if self._post_expert_norm is not post_expert_norm:
+             self.set_post_expert_norm(post_expert_norm)
+         if self.use_experts_kernel:
+-            return self._forward_experts_kernel(hidden_states, topk_scores, topk_ids)
++            return self._forward_experts_kernel(
++                hidden_states=hidden_states, topk_scores=topk_scores, topk_ids=topk_ids
++            )
+         expert_outputs, local_topk_ids = self._marlin_expert_outputs(
+             hidden_states, topk_scores, topk_ids
+         )
+--- a/python/sglang/srt/models/muse_spark.py
++++ b/python/sglang/srt/models/muse_spark.py
+@@ -125,10 +125,8 @@
+ # Archs whose pooler runs as slice GEMM + all-gather past the small-M range;
+ # the per-width M bounds live in muse_spark_all_gather.projection_max_tokens.
+ _PROJECTION_SPLIT_CAPABILITIES = ((9, 0), (10, 3))
+-# Default of --layernorm-sp-min-tokens: prefill row count from which rank-local
+-# experts run sequence-parallel. Smaller forwards keep the custom all-reduce, which
+-# takes up to 16 MB (2048 rows of the 4096-wide expert output); the value above that
+-# cap is arbitrary, not swept.
++# Default of --layernorm-sp-min-tokens with rank-local experts: above the custom all-reduce's
++# 16 MB (2048 rows of 4096); the value beyond that cap is arbitrary, not swept.
+ _SP_GATHERED_EXPERTS_MIN_TOKENS = 4096
+ 
+ 
+@@ -478,11 +476,11 @@
+         # The page table is as wide as the longest context it can hold; rounded up so
+         # eager forwards (tables cut to the batch) share a few plans.
+         plan = verify_attention.verify_attention_plan(
+-            num_requests,
+-            self._verify_attention_window,
+-            self.num_kv_heads,
+-            1 << (page_table.shape[1] - 1).bit_length(),
+-            qkv.device,
++            num_requests=num_requests,
++            window=self._verify_attention_window,
++            num_kv_heads=self.num_kv_heads,
++            max_context=1 << (page_table.shape[1] - 1).bit_length(),
++            device=qkv.device,
+         )
+         if plan is None:
+             return None
+@@ -544,7 +542,9 @@
+         if hidden_states.shape[0] == 0:
+             return hidden_states
+         qkv, _ = self.qkv_proj(hidden_states)
+-        verify_inputs = self._verify_attention_inputs(qkv, positions, forward_batch)
++        verify_inputs = self._verify_attention_inputs(
++            qkv=qkv, positions=positions, forward_batch=forward_batch
++        )
+         if verify_inputs is not None:
+             output = verify_attention.muse_spark_verify_attention(
+                 qkv=qkv, positions=positions, **msgspec.structs.asdict(verify_inputs)
+@@ -1123,7 +1123,7 @@
+             )
+         if self.sp_gathers_expert_input:
+             return self._forward_sp_experts_gathered(
+-                expert_input, topk_scores, topk_ids
++                expert_input=expert_input, topk_scores=topk_scores, topk_ids=topk_ids
+             )
+         if self.sp_dispatcher is None:
+             raise RuntimeError(
+@@ -1490,7 +1490,7 @@
+         if input_embeds is None and self.embed_norm is not None:
+             hidden_states = self.embed_norm(hidden_states)
+         sp_active = layernorm_sp.runs_sp(
+-            forward_batch.forward_mode, hidden_states.shape[0]
++            forward_batch.forward_mode, num_tokens=hidden_states.shape[0]
+         )
+         get_forward().set("sp_active", sp_active)
+         if sp_active:
+@@ -1590,7 +1590,9 @@
+         num_tokens = (
+             input_ids.shape[0] if input_ids is not None else input_embeds.shape[0]
+         )
+-        runs_sp = layernorm_sp.runs_sp(forward_batch.forward_mode, num_tokens)
++        runs_sp = layernorm_sp.runs_sp(
++            forward_batch.forward_mode, num_tokens=num_tokens
++        )
+         if aux_hidden_states is not None and runs_sp:
+             # DFLASH consumes every prompt token in replicated token order.
+             # Gather the taps before logits pruning applies full-token indices;

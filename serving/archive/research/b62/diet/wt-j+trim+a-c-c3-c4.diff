@@ -1,0 +1,388 @@
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+index 3d9632e..efd7ae2 100644
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -51,9 +51,9 @@ constexpr int TOPK = 8;  // routes per token (the router's top-k)
+ #endif
+ constexpr int ROW_SLOTS = ROW_SLOTS_N;  // routing slots per input row: TOPK, or 1 in the route-row build
+ static_assert(ROW_SLOTS == 1 || ROW_SLOTS == TOPK, "routing slots per row");
+-// One slot per row is the route-row build: every input row is one local route of a token. Launch l takes rows
+-// [l MAXM, (l + 1) MAXM), which hold exactly the routes of tokens [launch_tokens[l], launch_tokens[l + 1]), grouped
+-// by local expert and in token order within an expert (the layout kernels of nvfp4_experts_routes.cuh).
++// One slot per row is the route-row build: each input row is one local route. Launch l's rows [l MAXM, (l + 1) MAXM)
++// hold exactly the routes of tokens [launch_tokens[l], launch_tokens[l + 1]), grouped by local expert, in token
++// order within an expert (laid out by nvfp4_experts_routes.cuh).
+ constexpr bool ROUTE_ROWS = ROW_SLOTS == 1;
+ constexpr int MAX_CTAS = 135;  // persistent grid size the schedule's per-CTA arrays hold
+ #ifdef MPASS
+@@ -310,10 +310,10 @@ __device__ __forceinline__ int wfind(const int* wb, int n, int i) {
+ }
+ 
+ #define SNAKE_FLIP(r, ph) (((r) & 1) != 0)
+-// This CTA's work in phase ph: W units i = r G + (r even ? b : G - 1 - b) (snake over CTAs, counted in
+-// build_order), then a contiguous range of A units sized so that every CTA's cost is about the same. The W cost of
+-// every CTA comes from a difference array: in each snake row, each W expert's units cover one range of CTAs.
+-// Run by the reducer warp at kernel start (off the critical path); published through S.rready[ph].
++// This CTA's work in phase ph: W units i = r G + (r even ? b : G - 1 - b) (snake over CTAs, counted in build_order),
++// then a contiguous range of A units that evens out the CTAs' costs. Each CTA's W cost comes from a difference
++// array (per snake row, a W expert's units cover one range of CTAs). Run by the reducer warp at kernel start (off
++// the critical path); published through S.rready[ph].
+ __device__ __forceinline__ void cta_range_body(Sched& S, int ph, int lane) {
+   // compact code (no unrolled loops, two divisions): it runs cold at kernel start, ahead of the first weights
+   const int G = gridDim.x, b = blockIdx.x;
+@@ -616,8 +616,8 @@ __device__ void build_order(Sched& S, int lane, const Params& p, uint32_t ring_s
+ }
+ 
+ // consumer warps: per-expert pair lists in token order (deterministic, identical in every CTA)
+-// Consumer warps 1-7 build them while warp 0 builds the schedule, which keeps ~1.3 us of cold code off the
+-// consumers' start-up path; offsets come straight from the counts.
++// Warps 1-7 build them while warp 0 builds the schedule (~1.3 us of cold code off the consumers' start-up path);
++// offsets come straight from the counts.
+ __device__ void build_pairs7(Sched& S, const Params& p, int warp, int lane) {
+   const int npairs = p.M * ROW_SLOTS, wi = warp - 1;
+   const int seg = ((npairs + NCW - 2) / (NCW - 1) + 31) / 32 * 32;
+@@ -994,9 +994,9 @@ __device__ void helper(const Params& p, Sched& S, int lane) {
+   const bool active = S.cnt[lane] > 0;
+   const int t1 = NMT1 * S.nche[lane];
+   bool done1 = !active;
+-  // Sentinel restore, off the critical path: this call's routing is recorded for the next call (its copy), and the
+-  // rows the previous call wrote in the other copy (which the next call uses) go back to 0xFFFF here, mid-call,
+-  // by every CTA's helper warp (pairs b, b + G, ...), instead of in the combine at the very end.
++  // Sentinel restore, mid-call and off the critical path (not in the combine): this call's routing is recorded for
++  // the next call (its copy); the rows the previous call wrote in the other copy (the next call's) go back to
++  // 0xFFFF, by every CTA's helper warp (pairs b, b + G, ...).
+   // (a route-row launch's rows are the first S.off[NEXP] of its MAXM)
+   const int npairs = ROUTE_ROWS ? S.off[NEXP] : p.M * ROW_SLOTS, c = S.cpar, c2 = c ^ 1;
+   // record: local expert, + 64 for a W expert (its W13 output goes to packed tiles: only its z rows are written)
+@@ -1191,9 +1191,9 @@ epilogue(const Params& p, const Sched& S, const Desc& d, int lane, const float (
+     atomicAdd(p.ctrl + S.cbase + (d.kind == 1 ? C_CNT1 : C_CNT2) + d.e, 1);  // ncols 0: dry pass
+ }
+ 
+-// W epilogues as rolled loops: two accumulator quads per iteration, then the (register) array shifts down by 8 with
+-// static indices. Unrolled, each token variant's epilogue is ~9 KB of code that a CTA's first unit of the variant
+-// fetches cold behind the in-flight weights.
++// W epilogues as rolled loops (two accumulator quads per iteration, then the register array shifts down by 8 with
++// static indices): unrolled, each token variant's ~9 KB epilogue is fetched cold by a CTA's first unit of it,
++// behind the in-flight weights.
+ // W13: a W unit's 16 m-tiles are 128 inter features, exactly one W2 token-tile stage (NV x 256 B); each lane writes
+ // its values into a shared-memory copy of that tile (same layout), copied out afterwards with coalesced 16-byte stores.
+ template <int NV>
+@@ -1533,9 +1533,8 @@ __device__ void consumer(
+     }
+     // a W unit (32 stages)
+ #ifndef A_PATH_ONLY
+-    // Builds for small batches compile only the token variants they can meet; every other
+-    // variant's code stays out of the binary (cold instruction fetch after the L2 flush: a smaller kernel starts
+-    // faster)
++    // Builds for small batches compile only the token variants they can meet; every other variant's code stays out
++    // of the binary (cold instruction fetch after the L2 flush: a smaller kernel starts faster)
+     switch (d.nv) {
+       case 16:
+         run_w<16>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+@@ -1585,10 +1584,9 @@ __device__ void reducer(const Params& p, Sched& S, float4* part, uint32_t bars_s
+ #ifndef A_PATH_ONLY
+   if (S.nW[1] > 0) cta_range(S, 1, lane);  // phase 0's: warp 0 at kernel start
+ #endif
+-  // n = -2, -1: dry passes through this same loop body (an A unit of each kind with no columns: scratch-row stores,
+-  // no count, no barriers) while the warp waits for the first unit anyway. Its code is cold, and fetched later
+-  // under the weight stream the first epilogue took ~4.6 us, which left this warp units behind the consumers and
+-  // delayed every expert's W13 completion (the W2 handoff).
++  // n = -2, -1: dry passes through this loop body (an A unit of each kind with no columns: scratch-row stores, no
++  // count, no barriers) while the warp waits anyway: fetched cold under the weight stream, the first epilogue took
++  // ~4.6 us, leaving this warp units behind and delaying every expert's W13 completion (the W2 handoff).
+   for (int n = -2;; n++) {
+     const int b = (n + NPART) % NPART;
+     const uint32_t pfull = bars_s + (4 * NSLOT + b) * 8, pempty = bars_s + (4 * NSLOT + NPART + b) * 8;
+@@ -1650,11 +1648,10 @@ __device__ __forceinline__ const uint4* route_z(const Params& p, const Sched& S,
+   return reinterpret_cast<const uint4*>(p.zbuf + S.coff + (size_t)z_row * HD + f);
+ }
+ 
+-// A token of the combine: the result is which of its TOPK routes are local. Route rows: row_entry is this lane's
+-// entry of the token's row list (lane r: the row of its route r, -1 past its local routes), kept in row, and the
+-// routing weight of this lane's route is requested along with z. Token builds: row is the token's first row.
+-// Requests this thread's slice of each route's z into stage ([route][32 lanes][2]); the caller commits the
+-// cp.async group.
++// A token of the combine: returns which of its TOPK routes are local, and requests this thread's slice of each
++// one's z into stage ([route][32 lanes][2]; the caller commits the cp.async group). Route rows: row_entry, kept in
++// row, is lane r's entry of the token's row list (route r's row, -1 past the local routes), and the lane's routing
++// weight is requested with z. Token builds: row is the token's first row.
+ __device__ __forceinline__ unsigned stage_token(
+     const Params& p, const Sched& S, int t, int row_entry, int f, int lane, uint4* stage, int& row, float& topw) {
+   unsigned okm;
+@@ -1683,13 +1680,12 @@ __device__ __forceinline__ int token_row(const Params& p, int t, int lane) {
+   return lane < TOPK ? __ldg(p.token_rows + (size_t)t * TOPK + lane) : -1;
+ }
+ 
+-// out[t] = sum over t's local slots of topw * z / rms(z). Token t goes to CTA t % grid; consumer warp w takes
+-// features [512 w, 512 w + 512), 16 per lane. Compact on purpose: this code runs once per launch at its very end,
+-// when its instructions may have left L2: rolled slot loops, z staged in the (now idle) weight ring. The 8-slot
+-// builds preload the first 8 tokens' routing weights at kernel start. A route-row launch gives a CTA tens of
+-// tokens, each a chain of memory round trips: there the next token's z and routing weights are requested (into a
+-// second staging buffer) before this token's are waited for, and the row list of the token after that one round
+-// trip earlier still.
++// out[t] = sum over t's local slots of topw * z / rms(z); token t on CTA t % grid, consumer warp w on features
++// [512 w, 512 w + 512), 16 per lane. Compact (it runs once per launch, at the end, its code may have left L2): rolled
++// slot loops, z staged in the idle weight ring; 8-slot builds preload the first 8 tokens' routing weights at kernel
++// start. Route rows (tens of tokens per CTA, each a chain of round trips): the next token's z and routing weights
++// go into a second staging buffer before this token's are waited for, and the row list of the token after that one
++// round trip earlier still.
+ __device__ void combine(const Params& p, Sched& S, unsigned char* ring, int warp, int lane) {
+   constexpr int FPW = HD / NCW;              // features per warp
+   constexpr int STAGE_U4 = NCW * TOPK * 64;  // uint4 of one staging buffer: [warp][route][32 lanes][2]
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh
+index 87f6033..b5328af 100644
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh
+@@ -7,11 +7,10 @@ namespace sglang {
+ 
+ namespace {
+ 
+-// A token's routes stay in one launch: the next token opens a new launch once this many rows are laid out, so a
+-// launch holds at most LAUNCH_FILL_ROWS - 1 + TOPK = MAXM rows.
++// A token's routes stay in one launch: the next token opens a new one once this many rows are laid out (<= MAXM rows).
+ constexpr int LAUNCH_FILL_ROWS = MAXM - (TOPK - 1);
+-// Tokens a block of the per-token layout kernels takes, one per thread. Arbitrary: small enough that a call
+-// spreads over the device, large enough that the per-chunk prefix stays short.
++// Tokens per block (one per thread) of the per-token layout kernels. Arbitrary: a call spreads over the device,
++// the per-chunk prefix stays short.
+ constexpr int CHUNK_TOKENS = 256;
+ 
+ // The route-row layout of one call, in one int32 scratch buffer.
+@@ -54,15 +53,13 @@ struct RouteTable {
+   }
+ };
+ 
+-// The layout of a call's local routes as one row each, by five kernels. With the routes packed without gaps in
+-// (token, slot) order, token t starts at index start[t] (the routes of the tokens before it) and belongs to launch
+-// start[t] / LAUNCH_FILL_ROWS. Inside its launch a route's row is its expert's first row plus the routes of that
+-// expert in the launch's earlier tokens: a stable sort of the launch's routes by expert. A token's expert ids are
+-// distinct.
++// Five kernels lay out a call's local routes, one row each. Packed in (token, slot) order, token t starts at start[t]
++// (the local routes of the tokens before it), in launch start[t] / LAUNCH_FILL_ROWS; there a route's row is its
++// expert's first row plus that expert's routes in the launch's earlier tokens (a stable sort by expert). A token's
++// expert ids are distinct.
+ 
+-// Runs first (one block per chunk, one thread per token): inside the chunk, every token's start (left in
+-// token_launch) and every local route's count of earlier routes to its expert (left in token_rows); the chunk's
+-// routes per expert; every row marked unused.
++// Runs first (block per chunk, thread per token): within the chunk, each token's start (left in token_launch) and
++// each local route's earlier routes to its expert (left in token_rows); the chunk's routes per expert; all rows unused.
+ __global__ void __launch_bounds__(CHUNK_TOKENS)
+     route_counts_kernel(const int* __restrict__ ids, int num_tokens, int local_start, RouteTable table) {
+   __shared__ unsigned routed[CHUNK_TOKENS / 32][NEXP];  // per warp and expert: the lanes whose token routes to it
+@@ -149,10 +146,9 @@ __global__ void route_chunks_kernel(int num_tokens, RouteTable table) {
+   }
+ }
+ 
+-// Runs third (one block per chunk, one thread per token): every token's launch and the launches' first tokens;
+-// token_rows goes to the count of earlier routes in the whole call; the chunk's routes per expert are added to
+-// the launches' rows, once per chunk and launch (a chunk has fewer routes than a launch holds: two launches at
+-// most).
++// Runs third (block per chunk, thread per token): every token's launch and the launches' first tokens; token_rows
++// counts earlier routes in the whole call; the chunk's routes per expert go to its launches' counts, once per launch
++// (two at most, asserted below).
+ static_assert(CHUNK_TOKENS * TOPK < LAUNCH_FILL_ROWS, "a chunk spans at most two launches");
+ __global__ void __launch_bounds__(CHUNK_TOKENS)
+     route_starts_kernel(const int* __restrict__ ids, int num_tokens, int local_start, RouteTable table) {
+diff --git a/python/sglang/srt/arg_groups/fields/exec_.py b/python/sglang/srt/arg_groups/fields/exec_.py
+index 014741c..662faf6 100644
+--- a/python/sglang/srt/arg_groups/fields/exec_.py
++++ b/python/sglang/srt/arg_groups/fields/exec_.py
+@@ -678,7 +678,7 @@ class ExecGraph(msgspec.Struct):
+     ] = False
+     enable_cudagraph_gc: A[
+         bool,
+-        "Enable garbage collection during CUDA graph capture. If disabled (default), GC is frozen and paused during capture, which speeds it up and keeps a collection from invalidating the graph.",
++        "Enable garbage collection during CUDA graph capture. If disabled (default), GC is frozen during capture to speed up the process.",
+     ] = False
+     debug_cuda_graph: A[
+         bool,
+@@ -922,11 +922,9 @@ class ExecMoe(msgspec.Struct):
+     enable_eplb: A[bool, "Enable EPLB algorithm"] = False
+     eplb_algorithm: A[
+         str,
+-        "EPLB algorithm: auto, deepseek, deepseek_hierarchical, deepseek_vec, "
+-        "deepseek_vec_hierarchical, elasticity_aware, elasticity_aware_hierarchical, or swap. "
+-        "swap moves single experts from the placement in force, places no redundant experts, "
+-        "does not support DP attention, and records only prefill passes of "
+-        "--expert-distribution-recorder-min-tokens rows or more.",
++        "EPLB algorithm: auto, deepseek[_hierarchical], deepseek_vec[_hierarchical], "
++        "elasticity_aware[_hierarchical], or swap (moves single experts; no redundant "
++        "experts, no DP attention).",
+     ] = "auto"
+     eplb_rebalance_num_iterations: A[
+         int, "Number of iterations to automatically trigger a EPLB re-balance."
+@@ -949,9 +947,8 @@ class ExecMoe(msgspec.Struct):
+     ] = None
+     expert_distribution_recorder_min_tokens: A[
+         Optional[int],
+-        "Record only prefill passes of at least this many tokens, and count only those "
+-        "towards --eplb-rebalance-num-iterations. Default: the EPLB algorithm's choice "
+-        "(4096 for swap, which balances large prefill passes; every pass otherwise).",
++        "Record and count only prefill passes of at least this many tokens. "
++        "Default: 4096 with --eplb-algorithm swap, else every pass.",
+     ] = None
+     expert_balancedness_report_mode: A[
+         Literal["off", "server_log", "prometheus", "both"],
+diff --git a/python/sglang/srt/arg_groups/fields/parallel.py b/python/sglang/srt/arg_groups/fields/parallel.py
+index 7821386..7fd61b8 100644
+--- a/python/sglang/srt/arg_groups/fields/parallel.py
++++ b/python/sglang/srt/arg_groups/fields/parallel.py
+@@ -247,24 +247,18 @@ class Parallel(msgspec.Struct):
+         "sequence-sharded activations with no extra communication volume. "
+         "Prefill only; supports Qwen3 dense and Muse Spark ModelOpt NVFP4 with "
+         "TP4/EP4 or TP8/EP8 on NVLink/NVSwitch, with the FlashInfer TRT-LLM MoE "
+-        "runner and FlashInfer A2A or MegaMoE, or with the Marlin runner and "
+-        "--moe-a2a-backend none: Marlin experts stay rank-local, and prefill "
+-        "forwards below --layernorm-sp-min-tokens rows keep the replicated layout.",
++        "runner and FlashInfer A2A or MegaMoE, or with the Marlin runner.",
+     ] = False
+     layernorm_sp_min_tokens: A[
+         Optional[int],
+-        "Prefill forwards with fewer rows than this stay replicated under "
+-        "--enable-layernorm-sp. Default: the model's choice (0, or 4096 for Muse Spark "
+-        "with the Marlin runner, where smaller forwards keep the custom all-reduce).",
++        "Prefill forwards with fewer rows stay replicated under --enable-layernorm-sp. "
++        "Default: 4096 for Muse Spark with the Marlin runner, else 0.",
+     ] = None
+     layernorm_sp_lend_experts: A[
+         bool,
+-        "Per-pass expert lending under --enable-layernorm-sp with the Marlin runner "
+-        "(Muse Spark): in large eager prefill passes the ranks with the most routes "
+-        "in a layer lend packed experts to the idlest ranks for that layer, and the "
+-        "lent experts' routes are split between owner and borrower. The borrower "
+-        "reads the owner's weights through CUDA IPC. Not with EPLB or deterministic "
+-        "inference.",
++        "Muse Spark, --enable-layernorm-sp, Marlin runner: in large prefill passes the "
++        "busiest ranks lend experts to the idlest (CUDA IPC). Not with EPLB or "
++        "deterministic inference.",
+     ] = False
+     enable_megamoe_for_layernorm_sp: A[
+         bool,
+diff --git a/python/sglang/srt/model_executor/runner/base_cuda_graph_runner.py b/python/sglang/srt/model_executor/runner/base_cuda_graph_runner.py
+index 2035e46..c50598e 100644
+--- a/python/sglang/srt/model_executor/runner/base_cuda_graph_runner.py
++++ b/python/sglang/srt/model_executor/runner/base_cuda_graph_runner.py
+@@ -47,8 +47,8 @@ logger = logging.getLogger(__name__)
+ def freeze_gc(enable_cudagraph_gc: bool):
+     """Optimize garbage collection during CUDA graph capture.
+ 
+-    Clean up first. If GC is disabled during capture, freeze the remaining
+-    objects and pause automatic collection until capture ends.
++    Clean up first, then freeze remaining objects from being included in
++    future collections if GC is disabled during capture.
+     """
+     gc.collect()
+     should_freeze = not enable_cudagraph_gc
+diff --git a/python/sglang/srt/models/muse_spark.py b/python/sglang/srt/models/muse_spark.py
+index 52c8f4d..b24bd54 100644
+--- a/python/sglang/srt/models/muse_spark.py
++++ b/python/sglang/srt/models/muse_spark.py
+@@ -13,7 +13,6 @@ from __future__ import annotations
+ import contextlib
+ import functools
+ import logging
+-import re
+ from typing import Iterable, List, Optional, Tuple
+ 
+ import msgspec
+@@ -618,19 +617,11 @@ class MuseSpark1xMLP(nn.Module):
+         return output
+ 
+ 
+-_LAYER_INDEX = re.compile(r"\.layers\.(\d+)\.")
+-
+-
+-def _static_expert_placement(config: MuseSparkTextConfig) -> Optional[torch.Tensor]:
+-    """physical_to_logical_map [num_layers, num_experts] (CPU) of an
+-    --init-expert-location placement, or None for the trivial one.
+-
+-    Each rank loads the logical experts placed on it and the router, which
+-    still scores and selects logical experts, writes their physical ids.
+-    """
++def _check_expert_location(config: MuseSparkTextConfig) -> None:
++    """Muse Spark keeps one copy of every expert and starts from the trivial placement."""
+     metadata = get_global_expert_location_metadata()
+     if metadata is None:
+-        return None
++        return
+     if metadata.num_physical_experts != config.num_local_experts:
+         raise ValueError(
+             "Muse Spark keeps one copy of every expert: "
+@@ -640,26 +631,20 @@ def _static_expert_placement(config: MuseSparkTextConfig) -> Optional[torch.Tens
+     trivial = torch.arange(config.num_local_experts, device=placement.device).expand_as(
+         placement
+     )
+-    if not torch.equal(placement.sort(dim=1).values, trivial):
+-        raise ValueError(
+-            "--init-expert-location must give every layer a permutation of its "
+-            f"{config.num_local_experts} experts"
+-        )
+-    return None if torch.equal(placement, trivial) else placement
++    if not torch.equal(placement, trivial):
++        raise ValueError("Muse Spark does not support --init-expert-location.")
+ 
+ 
+-def _logical_to_physical_experts(
+-    *, config: MuseSparkTextConfig, layer_idx: int
+-) -> Optional[torch.Tensor]:
++def _logical_to_physical_experts(*, layer_idx: int) -> Optional[torch.Tensor]:
+     """[num_experts] int32, logical id -> physical id; None while the placement is
+     trivial and cannot change."""
+-    if _static_expert_placement(config) is None and not get_exec().moe.enable_eplb:
++    if not get_exec().moe.enable_eplb:
+         return None
+     if get_exec().moe.elastic_ep_backend is not None:
+         raise ValueError(
+             "Muse Spark binds its routing table to the expert location metadata "
+-            "created at startup, which elastic EP replaces: use neither "
+-            "--init-expert-location nor --enable-eplb with an elastic EP backend."
++            "created at startup, which elastic EP replaces: do not use --enable-eplb "
++            "with an elastic EP backend."
+         )
+     # A row of the table expert rebalancing rewrites in place.
+     return get_global_expert_location_metadata().logical_to_single_physical_map[
+@@ -705,7 +690,7 @@ class MuseSpark1xMoE(nn.Module):
+         self.num_local_experts = self.num_experts // self.ep_size
+         self.local_expert_start = self.ep_rank * self.num_local_experts
+         self.logical_to_physical_expert = _logical_to_physical_experts(
+-            config=config, layer_idx=layer_idx
++            layer_idx=layer_idx
+         )
+         self.top_k = config.num_experts_per_tok
+         self.route_scale = config.routed_scaling_factor
+@@ -1628,12 +1613,7 @@ class MuseSparkTextForCausalLM(nn.Module):
+         self.quant_config = quant_config
+         self.nvfp4_checkpoint = quant_name == "modelopt_fp4"
+         self.int4_checkpoint = int4_checkpoint
+-        self.expert_placement = _static_expert_placement(config)
+-        if self.expert_placement is not None and not self.nvfp4_checkpoint:
+-            raise ValueError(
+-                "--init-expert-location is supported for Muse Spark NVFP4 "
+-                "checkpoints only, whose expert weights are stacked per layer."
+-            )
++        _check_expert_location(config)
+         self.model = MuseSparkModel(config, quant_config, add_prefix("model", prefix))
+         self.lm_head = ParallelLMHead(
+             config.vocab_size,
+@@ -1746,20 +1726,6 @@ class MuseSparkTextForCausalLM(nn.Module):
+     def _copy_expert_stack(
+         self, param: torch.Tensor, loaded_weight: torch.Tensor, name: str
+     ) -> None:
+-        if (
+-            self.expert_placement is not None
+-            and loaded_weight.shape[0] == self.config.num_local_experts
+-        ):
+-            # This rank's physical experts, picked by the logical ids the
+-            # checkpoint stacks them under; only those rows are read.
+-            parallel = get_parallel()
+-            local = loaded_weight.shape[0] // parallel.moe_ep_size
+-            start = parallel.moe_ep_rank * local
+-            layer_idx = int(_LAYER_INDEX.search(name).group(1))
+-            logical_ids = self.expert_placement[layer_idx][start : start + local]
+-            loaded_weight = loaded_weight.index_select(
+-                0, logical_ids.to(loaded_weight.device)
+-            )
+         if param.shape == loaded_weight.shape:
+             param.data.copy_(loaded_weight)
+             return

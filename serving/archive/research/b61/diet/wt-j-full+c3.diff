@@ -1,0 +1,31 @@
+diff --git a/python/sglang/srt/arg_groups/fields/exec_.py b/python/sglang/srt/arg_groups/fields/exec_.py
+index 014741c..82e05c4 100644
+--- a/python/sglang/srt/arg_groups/fields/exec_.py
++++ b/python/sglang/srt/arg_groups/fields/exec_.py
+@@ -922,11 +922,9 @@ class ExecMoe(msgspec.Struct):
+     enable_eplb: A[bool, "Enable EPLB algorithm"] = False
+     eplb_algorithm: A[
+         str,
+-        "EPLB algorithm: auto, deepseek, deepseek_hierarchical, deepseek_vec, "
+-        "deepseek_vec_hierarchical, elasticity_aware, elasticity_aware_hierarchical, or swap. "
+-        "swap moves single experts from the placement in force, places no redundant experts, "
+-        "does not support DP attention, and records only prefill passes of "
+-        "--expert-distribution-recorder-min-tokens rows or more.",
++        "EPLB algorithm: auto, deepseek[_hierarchical], deepseek_vec[_hierarchical], "
++        "elasticity_aware[_hierarchical], or swap (moves single experts; no redundant "
++        "experts, no DP attention).",
+     ] = "auto"
+     eplb_rebalance_num_iterations: A[
+         int, "Number of iterations to automatically trigger a EPLB re-balance."
+@@ -949,9 +947,8 @@ class ExecMoe(msgspec.Struct):
+     ] = None
+     expert_distribution_recorder_min_tokens: A[
+         Optional[int],
+-        "Record only prefill passes of at least this many tokens, and count only those "
+-        "towards --eplb-rebalance-num-iterations. Default: the EPLB algorithm's choice "
+-        "(4096 for swap, which balances large prefill passes; every pass otherwise).",
++        "Record and count only prefill passes of at least this many tokens. "
++        "Default: 4096 with --eplb-algorithm swap, else every pass.",
+     ] = None
+     expert_balancedness_report_mode: A[
+         Literal["off", "server_log", "prometheus", "both"],

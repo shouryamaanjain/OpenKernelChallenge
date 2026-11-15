@@ -1,0 +1,16 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -1676,10 +1676,10 @@
+     okm = __ballot_sync(FULL, e < NEXP);
+   }
+   // every route's z slice in flight at once (one round trip), straight into shared memory
+-#pragma unroll 1
+-  for (unsigned m = okm; m; m &= m - 1) {
+-    const int r = __ffs(m) - 1;
++#pragma unroll
++  for (int r = 0; r < TOPK; r++) {
+     const uint4* z = route_z(zbase, row, r);
++    if (!(okm >> r & 1)) continue;
+     cp_async16(smem_u32(stage + (r * 32 + lane) * 2), z);
+     cp_async16(smem_u32(stage + (r * 32 + lane) * 2 + 1), z + 1);
+   }

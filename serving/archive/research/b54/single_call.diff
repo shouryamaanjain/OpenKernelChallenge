@@ -1,0 +1,448 @@
+diff -ruN a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -113,6 +113,9 @@
+ // up to 16), and a launch has at most (MAXPAIRS + NEXP (WMAXN - 1)) / WMAXN passes. Mirrored in the Python op.
+ constexpr int TILE_PAD_ROWS = 16 * ((MAXPAIRS + NEXP * (WMAXN - 1)) / WMAXN) - NEXP;
+ constexpr int NMT1 = 512, NMT2 = 256;
++#ifdef ALIAS_SLOTS
++constexpr int NALIAS = 2;  // aliased local slots per call; mirrored in the Python op (_MAX_ALIAS_SLOTS)
++#endif
+ static_assert(
+     NMT1 == 512 && NMT2 == 256,
+     "NMTSH shifts assume 2^9 / 2^8 m-tiles");  // m-tiles per expert: W13 (8 gate + 8 up rows each), W2
+@@ -280,8 +283,33 @@
+   __nv_bfloat16* out;
+   int* ctrl;
+   uint8_t* prevr;  // per copy: the local expert of every (token, slot) of the last call that used it
++#ifdef ALIAS_SLOTS
++  // Single-call lending: local slot alias_e[j] (NEXP: unused) takes its weights from expert j of the alias tables
++  // (a borrower's lending scratch, pack layout) instead of the rank's own banks; its scales come in gs1 / gs2.
++  const uint8_t* aw1;  // [rows >= aliases used, NMT1, 32, GRAN]
++  const uint8_t* aw2;  // [rows >= aliases used, NMT2, 32, GRAN]
++  int alias_e[NALIAS];
++#endif
++};
++
++#ifdef ALIAS_SLOTS
++// Tensor maps over the alias tables, in moe_kernel's order: W13, W2, W13 wide, W2 wide.
++struct AliasMaps {
++  CUtensorMap m[4];
+ };
+ 
++// Bulk source of the A unit (m-tile mt x full K) of local expert e in phase ph (0: W13, 1: W2).
++__device__ __forceinline__ const uint8_t* a_unit_src(const Params& p, int ph, int e, int mt) {
++#pragma unroll
++  for (int j = 0; j < NALIAS; j++) {
++    if (e == p.alias_e[j]) {
++      return ph == 0 ? p.aw1 + ((size_t)j * NMT1 + mt) * ASTG : p.aw2 + ((size_t)j * NMT2 + mt) * ASTG;
++    }
++  }
++  return ph == 0 ? p.w1 + ((size_t)e * NMT1 + mt) * ASTG : p.w2 + ((size_t)e * NMT2 + mt) * ASTG;
++}
++#endif
++
+ // largest o < n with wb[o] <= i
+ __device__ __forceinline__ int wfind(const int* wb, int n, int i) {
+   int lo = 0, hi = n - 1;
+@@ -452,7 +480,11 @@
+ #endif
+         if (!dry) {
+           mbar_expect_tx(bars_s, ASTG);
++#ifdef ALIAS_SLOTS
++          tma_load_ef(ring_s, a_unit_src(p, 0, e, mt), ASTG, bars_s, l2_evict_first());
++#else
+           tma_load_ef(ring_s, p.w1 + ((size_t)e * NMT1 + mt) * ASTG, ASTG, bars_s, l2_evict_first());
++#endif
+ #ifdef EARLYARR
+           mbar_arrive(bars_s);  // the loader's arrival too: its first iteration runs cold, behind the in-flight weights
+ #endif
+@@ -737,7 +769,12 @@
+     const CUtensorMap* tm1,
+     const CUtensorMap* tm2,
+     const CUtensorMap* tm1w,
++#ifdef ALIAS_SLOTS
++    const CUtensorMap* tm2w,
++    const CUtensorMap* atm) {  // AliasMaps::m
++#else
+     const CUtensorMap* tm2w) {
++#endif
+   int n = 0;
+   const uint64_t pol = l2_evict_first();
+   auto emit = [&](Desc d, int ph) {
+@@ -746,8 +783,12 @@
+ #else
+     const bool w = d.kind >= 3;
+ #endif
++#ifdef ALIAS_SLOTS
++    const uint8_t* base = a_unit_src(p, ph, d.e, d.mt);
++#else
+     const uint8_t* base =
+         ph == 0 ? p.w1 + ((size_t)d.e * NMT1 + d.mt) * ASTG : p.w2 + ((size_t)d.e * NMT2 + d.mt) * ASTG;
++#endif
+     for (int st = 0; st < (w ? WSTAGES : 1); st++, n++) {
+       const int slot = n % NSLOT;
+       const uint32_t full = bars_s + slot * 8, empty = bars_s + (NSLOT + slot) * 8,
+@@ -780,7 +821,21 @@
+         mbar_expect_tx(full, wmt(d.nv) * GRAN);  // the token tile: the loader warp's own arrival and bytes
+         // the unit's m-tiles x granule st: one box of the [m-tile row][granule][1152 B] view of the expert bank
+         const CUtensorMap* tm = ph == 0 ? (wide ? tm1w : tm1) : (wide ? tm2w : tm2);
++#ifdef ALIAS_SLOTS
++        // an aliased slot: the same box from the alias tables' map, at alias j's m-tiles
++        // UNSURE(b54): this runs after setmaxnreg.dec (56 registers); check the alias build for spills.
++        int row = d.e * (ph == 0 ? NMT1 : NMT2) + d.mt;
++#pragma unroll
++        for (int j = 0; j < NALIAS; j++) {
++          if (d.e == p.alias_e[j]) {
++            tm = atm + (wide ? 2 : 0) + ph;
++            row = j * (ph == 0 ? NMT1 : NMT2) + d.mt;
++          }
++        }
++        tma_load3_ef(dst, tm, 0, st, row, full, pol);
++#else
+         tma_load3_ef(dst, tm, 0, st, d.e * (ph == 0 ? NMT1 : NMT2) + d.mt, full, pol);
++#endif
+       }
+     }
+   };
+@@ -1801,7 +1856,11 @@
+       mbar_arrive(bars_s + (2 * NSLOT) * 8);
+       if (!S.early) {
+         mbar_expect_tx(bars_s, ASTG);
++#ifdef ALIAS_SLOTS
++        tma_load_ef(ring_s, a_unit_src(p, 0, d.e, d.mt), ASTG, bars_s, l2_evict_first());
++#else
+         tma_load_ef(ring_s, p.w1 + ((size_t)d.e * NMT1 + d.mt) * ASTG, ASTG, bars_s, l2_evict_first());
++#endif
+ #ifdef EARLYARR
+         mbar_arrive(bars_s);
+ #endif
+@@ -1815,7 +1874,11 @@
+         mbar_arrive(bars_s + (2 * NSLOT + 1) * 8);
+         if (!S.early2) {  // (else requested at kernel start, with the loader's arrival)
+           mbar_expect_tx(bars_s + 8, ASTG);
++#ifdef ALIAS_SLOTS
++          tma_load_ef(ring_s + SLOT, a_unit_src(p, 0, d1.e, d1.mt), ASTG, bars_s + 8, l2_evict_first());
++#else
+           tma_load_ef(ring_s + SLOT, p.w1 + ((size_t)d1.e * NMT1 + d1.mt) * ASTG, ASTG, bars_s + 8, l2_evict_first());
++#endif
+ #ifdef EARLYARR
+           mbar_arrive(bars_s + 8);
+ #endif
+@@ -1831,7 +1894,14 @@
+     const __grid_constant__ CUtensorMap tm1,
+     const __grid_constant__ CUtensorMap tm2,
+     const __grid_constant__ CUtensorMap tm1w,
++#ifdef ALIAS_SLOTS
++    const __grid_constant__ CUtensorMap tm2w,
++    // UNSURE(b54): a struct of 4 maps as one __grid_constant__ parameter (512 B, 64-B aligned) and am.m + i as a
++    // TMA descriptor address; CUTLASS passes maps inside __grid_constant__ structs, but this file has not.
++    const __grid_constant__ AliasMaps am) {
++#else
+     const __grid_constant__ CUtensorMap tm2w) {
++#endif
+   extern __shared__ __align__(128) unsigned char smem[];
+   unsigned char* ring = smem + RING_OFF;
+   float4* part = reinterpret_cast<float4*>(smem + PART_OFF);
+@@ -1905,7 +1975,11 @@
+       if (a1 > a0) {
+         const int e = (int)__fns(lm, 0, a0 / NMT1 + 1), mt = a0 % NMT1;
+         mbar_expect_tx(bars_s, ASTG);
++#ifdef ALIAS_SLOTS
++        tma_load_ef(ring_s, a_unit_src(p, 0, e, mt), ASTG, bars_s, l2_evict_first());
++#else
+         tma_load_ef(ring_s, p.w1 + ((size_t)e * NMT1 + mt) * ASTG, ASTG, bars_s, l2_evict_first());
++#endif
+ #ifdef EARLYARR
+         mbar_arrive(bars_s);
+ #endif
+@@ -1999,8 +2073,12 @@
+       while (gtime() < t1) {
+       }
+       mbar_expect_tx(bars_s + 8, ASTG);
++#ifdef ALIAS_SLOTS
++      tma_load_ef(ring_s + SLOT, a_unit_src(p, 0, S.stag2_e, S.stag2_mt), ASTG, bars_s + 8, l2_evict_first());
++#else
+       tma_load_ef(
+           ring_s + SLOT, p.w1 + ((size_t)S.stag2_e * NMT1 + S.stag2_mt) * ASTG, ASTG, bars_s + 8, l2_evict_first());
++#endif
+ #ifdef EARLYARR
+       mbar_arrive(bars_s + 8);
+ #endif
+@@ -2015,7 +2093,11 @@
+     // the support warpgroup (producer, reducer, loader, helper) hands registers to the consumer warpgroups
+     asm volatile("setmaxnreg.dec.sync.aligned.u32 %0;\n" ::"n"(REG_SUPPORT));
+     if (warp == W_PROD) {
++#ifdef ALIAS_SLOTS
++      if (lane == 0) producer(p, S, descs, ring_s, bars_s, &tm1, &tm2, &tm1w, &tm2w, am.m);
++#else
+       if (lane == 0) producer(p, S, descs, ring_s, bars_s, &tm1, &tm2, &tm1w, &tm2w);
++#endif
+       __syncwarp();
+     } else if (warp == W_HELP) {
+       helper(p, S, lane);
+diff -ruN a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh
+@@ -100,6 +100,68 @@
+   return p;
+ }
+ 
++#ifdef ALIAS_SLOTS
++// Single-call lending: checks the alias tables (pack layout, alias j in table row j) and slots (local indices, NEXP for
++// an unused one), sets them in p and builds the alias tables' tensor maps the way shared_params builds the banks'.
++inline void alias_params(
++    Params& p,
++    tvm::ffi::TensorView alias_w13,
++    tvm::ffi::TensorView alias_w2,
++    int64_t alias_e0,
++    int64_t alias_e1,
++    host::SymbolicDevice& device,
++    AliasMaps& am) {
++  using namespace host;
++
++  auto tables = SymbolicSize{"alias_tables"};
++  TensorMatcher({tables, NMT1, 32, GRAN}).with_dtype<uint8_t>().with_device(device).verify(alias_w13);
++  TensorMatcher({tables, NMT2, 32, GRAN}).with_dtype<uint8_t>().with_device(device).verify(alias_w2);
++  const int64_t slots[NALIAS] = {alias_e0, alias_e1};
++  for (int j = 0; j < NALIAS; j++) {
++    CHECK_HOST(slots[j] >= 0 && slots[j] <= NEXP) << "alias slot " << slots[j];
++    CHECK_HOST(slots[j] == NEXP || j < tables.unwrap()) << "alias " << j << " has no table";
++    for (int i = 0; i < j; i++) {
++      CHECK_HOST(slots[j] == NEXP || slots[i] != slots[j]) << "alias slot " << slots[j] << " given twice";
++    }
++    p.alias_e[j] = static_cast<int>(slots[j]);
++  }
++  p.aw1 = static_cast<const uint8_t*>(alias_w13.data_ptr());
++  p.aw2 = static_cast<const uint8_t*>(alias_w2.data_ptr());
++
++  static const auto encode_tiled = [] {
++    void* sym = nullptr;
++    cudaDriverEntryPointQueryResult status;
++    RuntimeDeviceCheck(
++        cudaGetDriverEntryPointByVersion("cuTensorMapEncodeTiled", &sym, 12000, cudaEnableDefault, &status));
++    RuntimeCheck(status == cudaDriverEntryPointSuccess && sym != nullptr, "cuTensorMapEncodeTiled unavailable");
++    return reinterpret_cast<PFN_cuTensorMapEncodeTiled_v12000>(sym);
++  }();
++  // As the banks' maps, over the alias tables' rows: m-tile row j * NMT + mt is alias j's m-tile mt.
++  for (int i = 0; i < 4; i++) {
++    const int b = i & 1;
++    const auto& table = b == 0 ? alias_w13 : alias_w2;
++    const cuuint64_t dims[3] = {GRAN / 8, 32, static_cast<cuuint64_t>(tables.unwrap()) * (b == 0 ? NMT1 : NMT2)};
++    const cuuint64_t strides[2] = {GRAN, 32 * GRAN};
++    const cuuint32_t box[3] = {GRAN / 8, 1, static_cast<cuuint32_t>(i < 2 ? WMT : WMT_WIDE)};
++    const cuuint32_t elem_strides[3] = {1, 1, 1};
++    const CUresult res = encode_tiled(
++        &am.m[i],
++        CU_TENSOR_MAP_DATA_TYPE_UINT64,
++        3,
++        table.data_ptr(),
++        dims,
++        strides,
++        box,
++        elem_strides,
++        CU_TENSOR_MAP_INTERLEAVE_NONE,
++        CU_TENSOR_MAP_SWIZZLE_NONE,
++        CU_TENSOR_MAP_L2_PROMOTION_L2_256B,
++        CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE);
++    RuntimeCheck(res == CUDA_SUCCESS, "cuTensorMapEncodeTiled failed: ", static_cast<int>(res));
++  }
++}
++#endif
++
+ }  // namespace
+ 
+ #if ROW_SLOTS_N == 1
+@@ -115,6 +177,8 @@
+ /// \param out [T, 4096] bf16; tokens without a local route get zeros.
+ /// \param local_start first global expert id of this rank.
+ /// \param num_blocks persistent grid size: the device's SM count, at most MAX_CTAS.
++/// \param alias_w13, alias_w2, alias_e0, alias_e1 (ALIAS_SLOTS builds) local slots alias_e0 / alias_e1 (NEXP: unused)
++/// run with the weights of row 0 / 1 of these [rows, NMT, 32, GRAN] tables; see Params::alias_e.
+ inline void muse_spark_nvfp4_experts_route_rows_forward(
+     tvm::ffi::TensorView hidden_states,
+     tvm::ffi::TensorView topk_ids,
+@@ -133,7 +197,15 @@
+     tvm::ffi::TensorView ctrl,
+     tvm::ffi::TensorView out,
+     int64_t local_start,
++#ifdef ALIAS_SLOTS
++    int64_t num_blocks,
++    tvm::ffi::TensorView alias_w13,
++    tvm::ffi::TensorView alias_w2,
++    int64_t alias_e0,
++    int64_t alias_e1) {
++#else
+     int64_t num_blocks) {
++#endif
+   using namespace host;
+ 
+   auto num_tokens = SymbolicSize{"num_tokens"};
+@@ -159,6 +231,10 @@
+       local_start,
+       num_blocks,
+       maps);
++#ifdef ALIAS_SLOTS
++  AliasMaps amaps;
++  alias_params(p, alias_w13, alias_w2, alias_e0, alias_e1, device, amaps);
++#endif
+   const auto* ids = static_cast<const int*>(topk_ids.data_ptr());
+   const int layout_tokens = static_cast<int>(total_tokens), layout_start = static_cast<int>(local_start);
+   // Grid-stride and memory-bound: 256 threads per block is arbitrary; at most the persistent grid's blocks.
+@@ -180,8 +256,13 @@
+     p.ids = table.row_ids + launch * MAXM;
+     p.topw = table.row_weights + launch * MAXM;
+     p.row_token = table.row_token + launch * MAXM;
++#ifdef ALIAS_SLOTS
++    LaunchKernel(static_cast<uint32_t>(num_blocks), NTHREADS, device.unwrap(), SMEM_BYTES)(
++        moe_kernel, p, maps[0], maps[1], maps[2], maps[3], amaps);
++#else
+     LaunchKernel(static_cast<uint32_t>(num_blocks), NTHREADS, device.unwrap(), SMEM_BYTES)(
+         moe_kernel, p, maps[0], maps[1], maps[2], maps[3]);
++#endif
+   }
+ }
+ 
+@@ -197,6 +278,7 @@
+ /// \param out [M, 4096] bf16.
+ /// \param local_start first global expert id of this rank.
+ /// \param num_blocks persistent grid size: the device's SM count, at most MAX_CTAS.
++/// \param alias_w13, alias_w2, alias_e0, alias_e1 (ALIAS_SLOTS builds) as for the route-row entry point.
+ inline void muse_spark_nvfp4_experts_forward(
+     tvm::ffi::TensorView hidden_states,
+     tvm::ffi::TensorView topk_ids,
+@@ -214,7 +296,15 @@
+     tvm::ffi::TensorView ctrl,
+     tvm::ffi::TensorView out,
+     int64_t local_start,
++#ifdef ALIAS_SLOTS
++    int64_t num_blocks,
++    tvm::ffi::TensorView alias_w13,
++    tvm::ffi::TensorView alias_w2,
++    int64_t alias_e0,
++    int64_t alias_e1) {
++#else
+     int64_t num_blocks) {
++#endif
+   using namespace host;
+ 
+   auto num_tokens = SymbolicSize{"num_tokens"};
+@@ -242,14 +332,23 @@
+       local_start,
+       num_blocks,
+       maps);
++#ifdef ALIAS_SLOTS
++  AliasMaps amaps;
++  alias_params(p, alias_w13, alias_w2, alias_e0, alias_e1, device, amaps);
++#endif
+   p.M = static_cast<int>(total_tokens);
+   p.dqgrab = p.M == 1 ? 1 : 2;
+   p.x = static_cast<const __nv_bfloat16*>(hidden_states.data_ptr());
+   p.ids = static_cast<const int*>(topk_ids.data_ptr());
+   p.topw = static_cast<const float*>(topk_weights.data_ptr());
+   p.out = static_cast<__nv_bfloat16*>(out.data_ptr());
++#ifdef ALIAS_SLOTS
++  LaunchKernel(static_cast<uint32_t>(num_blocks), NTHREADS, device.unwrap(), SMEM_BYTES)(
++      moe_kernel, p, maps[0], maps[1], maps[2], maps[3], amaps);
++#else
+   LaunchKernel(static_cast<uint32_t>(num_blocks), NTHREADS, device.unwrap(), SMEM_BYTES)(
+       moe_kernel, p, maps[0], maps[1], maps[2], maps[3]);
++#endif
+ }
+ 
+ #endif
+Binary files a/python/sglang/kernels/ops/moe/__pycache__/muse_spark_nvfp4_experts.cpython-312.pyc and b/python/sglang/kernels/ops/moe/__pycache__/muse_spark_nvfp4_experts.cpython-312.pyc differ
+diff -ruN a/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py b/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
+--- a/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
++++ b/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
+@@ -10,7 +10,7 @@
+ 
+ from __future__ import annotations
+ 
+-from typing import TYPE_CHECKING
++from typing import TYPE_CHECKING, Optional, Sequence
+ 
+ import msgspec
+ import torch
+@@ -58,6 +58,8 @@
+ # every routing of this many tokens.
+ _MULTI_PASS_MAX_TOKENS = 32
+ _MAX_CTAS = 135  # kernel MAX_CTAS: the persistent grid its schedule arrays hold
++# Kernel NALIAS: local slots per call that may run a borrowed expert (ALIAS_SLOTS builds).
++_MAX_ALIAS_SLOTS = 2
+ _GRANULE_BYTES = 1152  # 16 rows x 128 columns: 1024 B of codes + 128 B of scales
+ 
+ 
+@@ -102,10 +104,15 @@
+     )
+ 
+ 
+-def _variant(num_tokens: int) -> tuple[str, tuple[str, ...]]:
++def _variant(num_tokens: int, aliased: bool = False) -> tuple[str, tuple[str, ...]]:
+     # Batches too small for any expert to take the wide-tile path get builds without
+     # it: its code alone costs several percent of a call. All bounds are what the
+     # builds can hold, not tuning points.
++    if aliased:
++        # Only lending calls alias slots, and they take several launches: one more build
++        # (route_rows + ALIAS_SLOTS); every other call keeps today's builds unchanged.
++        assert num_tokens > _MAX_TOKENS_PER_LAUNCH, "aliased slots need the route-row build"
++        return "route_rows_alias", ("-DROW_SLOTS_N=1", "-DALIAS_SLOTS")
+     if num_tokens < _WIDE_PATH_MIN_TOKENS:
+         return "rows8", ("-DA_PATH_ONLY", "-DEARLYARR")
+     if num_tokens <= _MULTI_PASS_MAX_TOKENS:
+@@ -117,7 +124,7 @@
+ 
+ @cache_once
+ def _jit_module(variant: str, flags: tuple[str, ...]) -> Module:
+-    route_rows = variant == "route_rows"
++    route_rows = variant.startswith("route_rows")
+     return load_jit(
+         "muse_spark_nvfp4_experts",
+         variant,
+@@ -276,6 +283,9 @@
+     w2_scale: torch.Tensor,
+     post_norm_weight: torch.Tensor,
+     local_start: int,
++    alias_slots: Sequence[int] = (),
++    alias_w13: Optional[torch.Tensor] = None,
++    alias_w2: Optional[torch.Tensor] = None,
+ ) -> torch.Tensor:
+     """Weighted sum of the post-normed outputs of the local experts each token routes to.
+ 
+@@ -285,10 +295,20 @@
+     `pack_muse_spark_nvfp4_experts`, ``w13_scale`` / ``w2_scale`` are fp32 ``[32]`` holding
+     128 x the BF16 global scales, ``post_norm_weight`` fp32 ``[4096]``. Tokens without a
+     local expert get zeros.
++
++    Single-call lending: local slot ``alias_slots[j]`` (at most two, distinct) runs with
++    the weights of expert ``j`` of ``alias_w13`` / ``alias_w2`` (pack layout, ``[rows, 512,
++    32, 1152]`` / ``[rows, 256, 32, 1152]``) instead of the rank's own. The caller
++    guarantees, for this call: no own route of an aliased slot (it would run with the
++    borrowed weights); the borrowed routes' ids already set to ``local_start +
++    alias_slots[j]``; ``w13_scale`` / ``w2_scale`` already holding the borrowed experts'
++    scales at the aliased slots; the alias tables complete on this stream and unchanged
++    until the call is done. Calls above 1,024 tokens only.
+     """
+     num_tokens = hidden_states.shape[0]
+     scratch = muse_spark_nvfp4_experts_scratch(hidden_states.device)
+-    variant, flags = _variant(num_tokens)
++    aliased = len(alias_slots) > 0
++    variant, flags = _variant(num_tokens, aliased)
+     out = torch.empty_like(hidden_states)
+     operands = (
+         w13,
+@@ -306,6 +326,14 @@
+         local_start,
+         scratch.num_blocks,
+     )
++    if aliased:
++        assert len(alias_slots) <= _MAX_ALIAS_SLOTS and len(set(alias_slots)) == len(alias_slots)
++        assert all(0 <= slot < NUM_LOCAL_EXPERTS for slot in alias_slots)
++        assert alias_w13 is not None and alias_w2 is not None
++        assert alias_w13.shape[0] >= len(alias_slots) and alias_w2.shape[0] >= len(alias_slots)
++        # NUM_LOCAL_EXPERTS marks an unused alias: no local slot has that index.
++        padded = list(alias_slots) + [NUM_LOCAL_EXPERTS] * (_MAX_ALIAS_SLOTS - len(alias_slots))
++        operands = (*operands, alias_w13, alias_w2, *padded)
+     if num_tokens > _MAX_TOKENS_PER_LAUNCH:
+         # Several launches: each streams every expert its rows route to, so a launch is
+         # filled with local routes (_MAX_ROWS_PER_LAUNCH rows, one per route), not tokens.

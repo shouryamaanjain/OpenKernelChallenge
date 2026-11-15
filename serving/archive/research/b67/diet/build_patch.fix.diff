@@ -1,0 +1,11 @@
+--- ../../../rig/build_patch.sh	2026-11-14 19:11:42.185496659 +0000
++++ build_patch.fixed.sh	2026-11-15 22:37:40.391438580 +0000
+@@ -7,6 +7,8 @@
+ BASE=297e54fd
+ cd $WT
+ changed=$(git status --short -- python/sglang | awk '{print $NF}' | grep '\.py$' || true)
++# Paths deleted in the working tree (item b's swap.py: "AD") have nothing to format or sort.
++changed=$(for f in $changed; do if [[ -f $f ]]; then echo "$f"; fi; done)
+ if [[ -n $changed ]]; then
+   uvx ruff@0.15.1 format $changed | tail -1
+   uvx isort@7.0.0 $changed

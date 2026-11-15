@@ -1,0 +1,546 @@
+"""Batch 60: port Batch 57's diet item b (and a, c, c2, c3, c4, e) to wt-i (snap-W2's tree) and wt-j (patch-V4 +
+the uncommitted route-rows-v2 change), and measure the patches exactly. CPU only; the real trees are read only.
+
+Method:
+- Sources are frozen first (`snapshot`): wt-i's and wt-j's index (`git show :path`) and wt-j's working tree, for every
+  path the patch touches, under work/src/<variant>/.
+- A scratch bare repo (work/scratch.git, alternates -> sglang/.git/objects, so it only reads the real repo) rebuilds
+  each tree's index from base 297e54fd plus the variant's files and runs `git diff --cached 297e54fd -- python/sglang`,
+  which is exactly what rig/build_patch.sh writes. The method is first checked byte for byte against patch-W2.diff
+  (wt-i index) and patch-V4.diff (wt-j index).
+- Each item edits copies of the variant's files. Edited Python is formatted with the pinned ruff 0.15.1, byte-compiled,
+  and checked with ruff (pre-commit selection F401,F821,F823,UP037; and ruff's default rules, no new findings) and
+  isort 7.0.0 with the tree's .isort.cfg (pre-commit pins).
+- Each item is written as a diff against the variant's tree (paths relative to the tree root), checked with
+  `git apply --check` + `git apply` on a scratch copy of the needed files (reproduces the edited files) and with
+  `git apply --cached --check` against the variant's index in the scratch repo.
+Run: nice -n 19 python3 -I measure.py [snapshot]
+"""
+import hashlib
+import json
+import os
+import pathlib
+import py_compile
+import shutil
+import subprocess
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+SERVING = HERE.parent.parent.parent
+WORK = HERE / "work"
+SRC = WORK / "src"
+GITDIR = WORK / "scratch.git"
+REPO = SERVING / "sglang"
+BASE_REV = "297e54fd"
+RUFF = "/home/ubuntu/.cache/uv/archive-v0/79FqZcbtA8cx42bH/bin/ruff"
+ISORT = "/home/ubuntu/.cache/uv/archive-v0/F2f4-Uqn_vCFsNC1/bin/isort"
+ISORT_CFG = SERVING / "wt-i" / ".isort.cfg"
+ENV = dict(os.environ, GIT_OPTIONAL_LOCKS="0", LC_ALL="C")
+P = "python/sglang/"
+MS = P + "srt/models/muse_spark.py"
+OMNI = P + "srt/models/muse_spark_omni.py"
+FP4 = P + "srt/layers/muse_spark/muse_spark_fp4_moe.py"
+LOC = P + "srt/eplb/expert_location.py"
+DIST = P + "srt/eplb/expert_distribution.py"
+MGR = P + "srt/eplb/eplb_manager.py"
+ALGS = P + "srt/eplb/eplb_algorithms/__init__.py"
+SWAP = P + "srt/eplb/eplb_algorithms/swap.py"
+EXEC = P + "srt/arg_groups/fields/exec_.py"
+ORDER = P + "srt/arg_groups/field_order.py"
+PHOOK = P + "srt/arg_groups/parallel_hook.py"
+PAR = P + "srt/arg_groups/fields/parallel.py"
+STAGED = P + "kernels/jit/csrc/kvcacheio/staged_write_back.cuh"
+ENVF = P + "srt/environ.py"
+GCR = P + "srt/model_executor/runner/base_cuda_graph_runner.py"
+DFL = P + "srt/models/dflash.py"
+VARIANTS = {"wt-i": SERVING / "patch-W2.diff", "wt-j-index": SERVING / "patch-V4.diff", "wt-j-full": None}
+
+
+def run(cmd, **kw):
+    kw.setdefault("env", ENV)
+    r = subprocess.run(cmd, capture_output=True, **kw)
+    return r
+
+
+def git(*args, index=None, input=None):
+    env = dict(ENV)
+    if index is not None:
+        env["GIT_INDEX_FILE"] = str(index)
+    r = subprocess.run(["git", f"--git-dir={GITDIR}", *args], capture_output=True, env=env, input=input)
+    assert r.returncode == 0, (args, r.stderr.decode())
+    return r.stdout
+
+
+def base_text(rel: str) -> str:
+    r = run(["git", "-C", str(REPO), "show", f"{BASE_REV}:{rel}"])
+    return r.stdout.decode() if r.returncode == 0 else ""
+
+
+# ---------------------------------------------------------------- frozen sources
+def snapshot() -> None:
+    shutil.rmtree(SRC, ignore_errors=True)
+    meta = {}
+    for name, tree, cached in (("wt-i", "wt-i", True), ("wt-j-index", "wt-j", True), ("wt-j-full", "wt-j", False)):
+        t = SERVING / tree
+        args = ["git", "-C", str(t), "diff", "--name-status", "--no-renames"] + (["--cached"] if cached else [])
+        r = run(args + [BASE_REV, "--", "python/sglang"])
+        assert r.returncode == 0, r.stderr
+        files = {}
+        for line in r.stdout.decode().splitlines():
+            st, rel = line.split("\t")
+            if st == "D":
+                files[rel] = None
+                continue
+            if cached:
+                data = run(["git", "-C", str(t), "show", f":{rel}"]).stdout
+                mode = run(["git", "-C", str(t), "ls-files", "-s", "--", rel]).stdout.decode().split()[0]
+            else:
+                data = (t / rel).read_bytes()
+                mode = "100755" if os.access(t / rel, os.X_OK) else "100644"
+            p = SRC / name / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(data)
+            files[rel] = {"mode": mode, "sha256": hashlib.sha256(data).hexdigest()[:16], "status": st}
+        meta[name] = files
+    unstaged = run(["git", "-C", str(SERVING / "wt-i"), "diff", "--quiet", "--", "python/sglang"]).returncode
+    meta["wt-i-unstaged-changes"] = bool(unstaged)
+    meta["taken"] = run(["date", "-u", "+%FT%TZ"]).stdout.decode().strip()
+    (SRC / "meta.json").write_text(json.dumps(meta, indent=1, sort_keys=True))
+    print(f"snapshot taken {meta['taken']}; wt-i unstaged changes: {meta['wt-i-unstaged-changes']}")
+
+
+def load(name: str) -> tuple[dict, dict]:
+    meta = json.loads((SRC / "meta.json").read_text())[name]
+    files = {rel: (None if m is None else (SRC / name / rel).read_text()) for rel, m in meta.items()}
+    modes = {rel: m["mode"] for rel, m in meta.items() if m is not None}
+    return files, modes
+
+
+# ---------------------------------------------------------------- whole-patch generation (as rig/build_patch.sh)
+def build_index(tag: str, files: dict, modes: dict) -> pathlib.Path:
+    """An index of base 297e54fd with `files` (rel -> text, or None = absent) applied."""
+    idx = WORK / f"index.{tag}"
+    idx.unlink(missing_ok=True)
+    git("read-tree", BASE_REV, index=idx)
+    lines = []
+    for rel, text in sorted(files.items()):
+        if text is None:
+            if base_text(rel):
+                git("update-index", "--force-remove", "--", rel, index=idx)
+            continue
+        sha = git("hash-object", "-w", "--stdin", input=text.encode()).decode().strip()
+        lines.append(f"{modes.get(rel, '100644')} {sha}\t{rel}")
+    git("update-index", "--add", "--index-info", index=idx, input=("\n".join(lines) + "\n").encode())
+    return idx
+
+
+def patch_of(tag: str, files: dict, modes: dict) -> bytes:
+    idx = build_index(tag, files, modes)
+    return git("diff", "--cached", BASE_REV, "--", "python/sglang", index=idx)
+
+
+def tree_of(tag: str, files: dict, modes: dict) -> str:
+    return git("write-tree", index=build_index(tag, files, modes)).decode().strip()
+
+
+# ---------------------------------------------------------------- edit helpers
+def sub(t: str, old: str, new: str) -> str:
+    assert t.count(old) == 1, (t.count(old), old[:200])
+    return t.replace(old, new)
+
+
+def cut(t: str, start: str, end: str, new: str = "") -> str:
+    """Replace the unique span from `start` through `end` (inclusive) with `new`."""
+    assert t.count(start) == 1, (t.count(start), start[:200])
+    i = t.index(start)
+    j = t.index(end, i) + len(end)
+    return t[:i] + new + t[j:]
+
+
+# ---------------------------------------------------------------- (a) static placement -> identity check
+CHECK = '''def _check_expert_location(config: MuseSparkTextConfig) -> None:
+    """Muse Spark keeps one copy of every expert and starts from the trivial placement."""
+    metadata = get_global_expert_location_metadata()
+    if metadata is None:
+        return
+    if metadata.num_physical_experts != config.num_local_experts:
+        raise ValueError(
+            "Muse Spark keeps one copy of every expert: "
+            "--ep-num-redundant-experts is not supported."
+        )
+    placement = metadata.physical_to_logical_map_cpu
+    trivial = torch.arange(config.num_local_experts, device=placement.device).expand_as(
+        placement
+    )
+    if not torch.equal(placement, trivial):
+        raise ValueError("Muse Spark does not support --init-expert-location.")
+'''
+
+
+def static_placement(f: dict) -> None:
+    t = f[MS]
+    t = sub(t, "import logging\nimport re\nfrom typing", "import logging\nfrom typing")
+    t = cut(t, "_LAYER_INDEX = re.compile(", "return None if torch.equal(placement, trivial) else placement\n", CHECK)
+    t = sub(t, "def _logical_to_physical_experts(\n    *, config: MuseSparkTextConfig, layer_idx: int\n)",
+            "def _logical_to_physical_experts(*, layer_idx: int)")
+    t = sub(t, "    if _static_expert_placement(config) is None and not get_exec().moe.enable_eplb:\n",
+            "    if not get_exec().moe.enable_eplb:\n")
+    t = sub(t, '"created at startup, which elastic EP replaces: use neither "\n'
+               '            "--init-expert-location nor --enable-eplb with an elastic EP backend."',
+            '"created at startup, which elastic EP replaces: do not use --enable-eplb "\n'
+            '            "with an elastic EP backend."')
+    t = sub(t, "_logical_to_physical_experts(\n            config=config, layer_idx=layer_idx\n        )",
+            "_logical_to_physical_experts(layer_idx=layer_idx)")
+    t = cut(t, "        self.expert_placement = _static_expert_placement(config)\n",
+            '"checkpoints only, whose expert weights are stacked per layer."\n            )\n',
+            "        _check_expert_location(config)\n")
+    t = cut(t, "        if (\n            self.expert_placement is not None\n",
+            "0, logical_ids.to(loaded_weight.device)\n            )\n")
+    assert "expert_placement" not in t and "_LAYER_INDEX" not in t
+    f[MS] = t
+
+
+# ---------------------------------------------------------------- (b) online rebalancer on Muse
+def rebalancer(f: dict) -> None:
+    t = f[MS]
+    if "import logging\nimport re\nfrom typing" in t:  # V4 (W1-like); W2 dropped it with item a
+        t = sub(t, "import logging\nimport re\nfrom typing", "import logging\nfrom typing")
+    t = cut(t, "from sglang.srt.eplb.expert_distribution import (\n",
+            "    get_global_expert_location_metadata,\n)\n")
+    # helpers: V4 has the static placement, W2 the identity check (item a)
+    start = "_LAYER_INDEX = re.compile(" if "_LAYER_INDEX = re.compile(" in t else "def _check_expert_location("
+    t = cut(t, start, "        layer_idx\n    ]\n\n\n")
+    t = cut(t, "        self.logical_to_physical_expert = _logical_to_physical_experts(\n",
+            "layer_idx=layer_idx\n        )\n")
+    t = sub(t, "            op.set_local_expert_mapping(self.logical_to_physical_expert)\n", "")
+    t = cut(t, "            if self.logical_to_physical_expert is not None:\n",
+            "                    ][capture_topk_ids]\n                )\n")
+    t = sub(t, "        self._record_expert_load(topk_ids)\n", "")
+    t = sub(t, "        self._record_expert_load(routes.topk_ids)\n", "")
+    t = cut(t, "    def _record_expert_load(self, topk_ids: torch.Tensor) -> None:\n",
+            "            recorder.on_select_experts(topk_ids=topk_ids)\n\n")
+    if "        _check_expert_location(config)\n" in t:
+        t = sub(t, "        _check_expert_location(config)\n", "")
+    else:
+        t = cut(t, "        self.expert_placement = _static_expert_placement(config)\n",
+                '"checkpoints only, whose expert weights are stacked per layer."\n            )\n')
+    t = cut(t, "    @classmethod\n    def get_model_config_for_expert_location(cls, config):\n",
+            "            and layer.mlp.experts.use_experts_kernel\n        }\n\n")
+    if "            self.expert_placement is not None\n" in t:
+        t = cut(t, "        if (\n            self.expert_placement is not None\n",
+                "0, logical_ids.to(loaded_weight.device)\n            )\n")
+    if "get_exec(" not in t:
+        t = sub(t, "from sglang.srt.runtime_context import get_exec, get_forward, get_memory, get_parallel\n",
+                "from sglang.srt.runtime_context import get_forward, get_memory, get_parallel\n")
+    for gone in ("expert_placement", "_LAYER_INDEX", "logical_to_physical_expert", "_record_expert_load",
+                 "recorder", "expert_location", "get_exec", "_check_expert_location"):
+        assert gone not in t, gone
+    f[MS] = t
+    f[OMNI] = cut(f[OMNI], "    @classmethod\n    def get_model_config_for_expert_location(cls, config):\n",
+                  "config.text_config)\n\n")
+    f[FP4] = cut(f[FP4], "    def expert_weights(self) -> list[torch.Tensor]:\n",
+                 "            self.down_proj_input_scale,\n        ]\n\n")
+    for rel in (LOC, DIST, MGR, ALGS, PHOOK):
+        f[rel] = base_text(rel)
+    f[SWAP] = None
+    t = f[EXEC]
+    t = cut(t, "    eplb_algorithm: A[\n        str,\n        \"EPLB algorithm: auto,", '    ] = "auto"\n',
+            '    eplb_algorithm: A[str, "Chosen EPLB algorithm"] = "auto"\n')
+    t = cut(t, "    expert_distribution_recorder_min_tokens: A[\n", "    ] = None\n")
+    f[EXEC] = t
+    f[ORDER] = sub(f[ORDER], '    "expert_distribution_recorder_min_tokens",\n', "")
+
+
+# ---------------------------------------------------------------- (c) help text of the SP flags (W2's wording)
+def help_text(f: dict) -> None:
+    t = f[PAR]
+    t = sub(t, '        "runner and FlashInfer A2A or MegaMoE, or with the Marlin runner and "\n'
+               '        "--moe-a2a-backend none: Marlin experts stay rank-local, and prefill "\n'
+               '        "forwards below --layernorm-sp-min-tokens rows keep the replicated layout.",\n',
+            '        "runner and FlashInfer A2A or MegaMoE, or with the Marlin runner.",\n')
+    t = sub(t, '        "Prefill forwards with fewer rows than this stay replicated under "\n'
+               '        "--enable-layernorm-sp. Default: the model\'s choice (0, or 4096 for Muse Spark "\n'
+               '        "with the Marlin runner, where smaller forwards keep the custom all-reduce).",\n',
+            '        "Prefill forwards with fewer rows stay replicated under --enable-layernorm-sp. "\n'
+            '        "Default: 4096 for Muse Spark with the Marlin runner, else 0.",\n')
+    if "    layernorm_sp_replicate_o_proj: A[\n" in t:
+        t = cut(t, '        "Hold the full attention output projection on every rank under "\n',
+                '        "per layer and rank.",\n',
+                '        "Muse Spark, --enable-layernorm-sp, Marlin runner: hold the full o_proj on "\n'
+                '        "every rank and send head outputs to the rows\' owners in place of the "\n'
+                '        "reduce-scatter.",\n')
+    t = cut(t, '        "Per-pass expert lending under --enable-layernorm-sp with the Marlin runner "\n',
+            '        "inference.",\n',
+            '        "Muse Spark, --enable-layernorm-sp, Marlin runner: in large prefill passes the "\n'
+            '        "busiest ranks lend experts to the idlest (CUDA IPC). Not with EPLB or "\n'
+            '        "deterministic inference.",\n')
+    f[PAR] = t
+
+
+# ---------------------------------------------------------------- (c2) env kill switches the judge cannot set
+def env_switches(f: dict) -> None:
+    f[ENVF] = base_text(ENVF)
+    f[FP4] = sub(f[FP4], "from sglang.srt.environ import envs\n", "")
+    f[FP4] = sub(f[FP4], "            and envs.SGLANG_OPT_MUSE_SPARK_NVFP4_EXPERTS_KERNEL.get()\n", "")
+    f[MS] = sub(f[MS], "            envs.SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION.get()\n            and torch.cuda",
+                "            torch.cuda")
+    f[DFL] = sub(f[DFL], "from sglang.srt.environ import envs\n", "")
+    f[DFL] = sub(f[DFL], "            envs.SGLANG_OPT_DFLASH_SPLIT_FC.get()\n            and get_parallel()",
+                 "            get_parallel()")
+    assert "envs." not in f[FP4] and "envs." not in f[DFL]
+
+
+# ---------------------------------------------------------------- (c3) EPLB help text (only without item b)
+def eplb_help(f: dict) -> None:
+    t = f[EXEC]
+    t = cut(t, '        "EPLB algorithm: auto,', '    ] = "auto"\n',
+            '        "EPLB algorithm: auto, deepseek[_hierarchical], deepseek_vec[_hierarchical], "\n'
+            '        "elasticity_aware[_hierarchical], or swap (moves single experts; no redundant "\n'
+            '        "experts, no DP attention).",\n    ] = "auto"\n')
+    t = cut(t, '        "Record only prefill passes of at least this many tokens, and count only those "\n',
+            '    ] = None\n',
+            '        "Record and count only prefill passes of at least this many tokens. "\n'
+            '        "Default: 4096 with --eplb-algorithm swap, else every pass.",\n    ] = None\n')
+    f[EXEC] = t
+
+
+# ---------------------------------------------------------------- (c4) GC help and docstring back to base wording
+def gc_text(f: dict) -> None:
+    base_exec = base_text(EXEC)
+    old_help = [l for l in f[EXEC].splitlines(True) if "Enable garbage collection during CUDA graph capture" in l]
+    new_help = [l for l in base_exec.splitlines(True) if "Enable garbage collection during CUDA graph capture" in l]
+    assert len(old_help) == 1 and len(new_help) == 1
+    f[EXEC] = sub(f[EXEC], old_help[0], new_help[0])
+    f[GCR] = sub(f[GCR], "    Clean up first. If GC is disabled during capture, freeze the remaining\n"
+                         "    objects and pause automatic collection until capture ends.\n",
+                 "    Clean up first, then freeze remaining objects from being included in\n"
+                 "    future collections if GC is disabled during capture.\n")
+
+
+# ---------------------------------------------------------------- (e) HiCache run-copy backport (only with the tier off)
+def staged_backport(f: dict) -> None:
+    f[STAGED] = base_text(STAGED)
+
+
+ITEMS = {
+    "a": static_placement,
+    "b": rebalancer,
+    "c": help_text,
+    "c2": env_switches,
+    "c3": eplb_help,
+    "c4": gc_text,
+    "e": staged_backport,
+}
+
+
+# ---------------------------------------------------------------- checks
+def ruff_format(rel: str, text: str) -> str:
+    r = run([RUFF, "format", "--no-cache", "--stdin-filename", rel, "-"], input=text.encode(), cwd=str(REPO))
+    assert r.returncode == 0, r.stderr.decode()
+    return r.stdout.decode()
+
+
+def ruff_check(rel: str, text: str, select: bool) -> list:
+    args = [RUFF, "check", "--no-cache", "--output-format", "concise", "--stdin-filename", rel]
+    if select:
+        args.append("--select=F401,F821,F823,UP037")
+    r = run(args + ["-"], input=text.encode(), cwd=str(REPO))
+    out = [l.split(":", 3)[-1].strip() for l in r.stdout.decode().splitlines() if l.startswith(rel)]
+    return sorted(out)
+
+
+def isort_ok(path: pathlib.Path) -> bool:
+    r = run([ISORT, "--settings-path", str(ISORT_CFG), "--check-only", "--diff", str(path)], cwd=str(WORK))
+    assert b"skipped" not in r.stdout + r.stderr, (r.stdout + r.stderr).decode()
+    return r.returncode == 0
+
+
+def check_python(rel: str, before: str, after: str, where: pathlib.Path) -> str:
+    if not rel.endswith(".py"):
+        return ""
+    assert ruff_format(rel, after) == after, f"{rel}: not ruff-format clean"
+    p = where / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(after)
+    py_compile.compile(str(p), doraise=True, cfile=str(p) + "c")
+    pathlib.Path(str(p) + "c").unlink()
+    notes = []
+    if not rel.endswith("__init__.py"):
+        sel = ruff_check(rel, after, True)
+        assert not sel, (rel, sel)
+        notes.append("ruff F401/F821/F823/UP037 clean")
+    new = sorted(set(ruff_check(rel, after, False)) - set(ruff_check(rel, before, False)))
+    assert not new, (rel, new)
+    notes.append("no new default-rule findings")
+    assert isort_ok(p), f"{rel}: isort"
+    notes.append("isort clean")
+    return ", ".join(notes)
+
+
+def item_diff(tag: str, before: dict, after: dict, modes: dict) -> bytes:
+    """The edit as a diff between the variant's tree and the edited tree (paths from the tree root)."""
+    ta = tree_of(tag + ".before", before, modes)
+    tb = tree_of(tag + ".after", after, modes)
+    changed = sorted(rel for rel in after if after[rel] != before.get(rel))
+    return git("diff", "--no-renames", ta, tb, "--", *changed)
+
+
+def apply_checks(tag: str, diff_path: pathlib.Path, before: dict, after: dict, modes: dict) -> None:
+    changed = sorted(rel for rel in after if after[rel] != before.get(rel))
+    chk = WORK / f"apply-{tag}"
+    shutil.rmtree(chk, ignore_errors=True)
+    chk.mkdir(parents=True)
+    run(["git", "init", "-q", str(chk)])
+    for rel in changed:
+        if before.get(rel) is not None:
+            (chk / rel).parent.mkdir(parents=True, exist_ok=True)
+            (chk / rel).write_text(before[rel])
+    for args in (["--check"], []):
+        r = run(["git", "apply", *args, str(diff_path)], cwd=str(chk))
+        assert r.returncode == 0, (tag, args, r.stderr.decode())
+    for rel in changed:
+        if after[rel] is None:
+            assert not (chk / rel).exists(), rel
+        else:
+            assert (chk / rel).read_text() == after[rel], rel
+    # and against the variant's whole index
+    idx = build_index(tag + ".before", before, modes)
+    env = dict(ENV, GIT_INDEX_FILE=str(idx))
+    r = subprocess.run(["git", f"--git-dir={GITDIR}", "apply", "--cached", "--check", str(diff_path)],
+                       capture_output=True, env=env)
+    assert r.returncode == 0, (tag, "cached", r.stderr.decode())
+
+
+def routes_v2() -> dict:
+    """wt-j's uncommitted change (frozen): path -> working-tree text, for the paths where it differs from the index."""
+    full, _ = load("wt-j-full")
+    idx, _ = load("wt-j-index")
+    return {rel: t for rel, t in full.items() if t != idx.get(rel)}
+
+
+def load_start(variant: str, start: str | None) -> dict:
+    files, _ = load(variant)
+    if start == "routes_v2":  # the stacked candidate: the variant's tree plus wt-j's route-rows-v2 change
+        wti, _ = load("wt-j-index")
+        for rel, t in routes_v2().items():
+            assert files[rel] == wti[rel], f"{rel}: {variant} differs from wt-j's index"
+            files[rel] = t
+    return files
+
+
+def measure(variant: str, names: tuple, write_as: str | None = None, start: str | None = None) -> int:
+    files, modes = load(variant)
+    before = dict(files)
+    files = load_start(variant, start)
+    for rel in (MS, OMNI, FP4, LOC, DIST, MGR, ALGS, SWAP, EXEC, ORDER, PHOOK, PAR, STAGED, ENVF, GCR, DFL):
+        assert rel in files, (variant, rel)
+    for n in names:
+        ITEMS[n](files)
+    for rel in files:
+        if files[rel] is not None and files[rel] != before[rel] and rel.endswith(".py"):
+            files[rel] = ruff_format(rel, files[rel])
+    tag = variant + ("+" + start if start else "") + ("+" + "-".join(names) if names else "")
+    notes = {}
+    for rel in sorted(files):
+        if files[rel] != before[rel] and files[rel] is not None:
+            notes[rel] = check_python(rel, before[rel], files[rel], WORK / "edited" / tag)
+    d = item_diff(tag, before, files, modes)
+    out = HERE / (write_as or f"{tag}.diff")
+    out.write_bytes(d)
+    apply_checks(tag, out, before, files, modes)
+    size = len(patch_of(tag, files, modes))
+    base_size = len(patch_of(variant, before, modes))
+    extra = ""
+    if start:
+        start_size = len(patch_of(tag + ".start", load_start(variant, start), modes))
+        extra = f" ({start_size} B with {start} alone; items save {start_size - size} B)"
+    print(f"  {variant}{' + ' + start if start else ''} + {'+'.join(names) or '-'}: patch {base_size} -> {size} B"
+          f"{extra}, change {size - base_size:+d} B, headroom {400000 - size} B; diff {out.name} ({len(d)} B) passes "
+          f"git apply --check/apply on a scratch copy and --cached --check on the index")
+    for rel, n in notes.items():
+        if n:
+            print(f"    {rel}: py_compile ok, ruff format clean, {n}")
+    for rel in sorted(files):
+        if files[rel] is None and before[rel] is not None:
+            print(f"    {rel}: deleted")
+        elif files[rel] != before[rel] and not rel.endswith(".py"):
+            what = "reverted to base" if files[rel] == base_text(rel) else "changed (route rows v2)"
+            print(f"    {rel}: {what} (non-Python)")
+    return size
+
+
+def sections(patch: bytes) -> dict:
+    import re
+    out = {}
+    for part in re.split(rb"(?=^diff --git )", patch, flags=re.M):
+        if part.startswith(b"diff --git"):
+            out[part.split(b" b/", 1)[1].split(b"\n", 1)[0].decode()] = len(part)
+    return out
+
+
+def stacked() -> None:
+    """wt-i (patch-W2) + wt-j's frozen route-rows-v2 change, alone, + b, + the unconditional set (W2 already has
+    a, c, c3, c4, so what is left of a + c + c2 + c3 + c4 is c2)."""
+    idx, modes = load("wt-j-index")
+    full, _ = load("wt-j-full")
+    rv2 = routes_v2()
+    d = item_diff("routes_v2", idx, full, modes)
+    (HERE / "routes_v2.frozen.diff").write_bytes(d)
+    wti, _ = load("wt-i")
+    after = load_start("wt-i", "routes_v2")
+    apply_checks("routes_v2-on-wt-i", HERE / "routes_v2.frozen.diff", wti, after, modes)
+    print(f"routes_v2.frozen.diff ({len(d)} B, wt-j index -> frozen working tree, {len(rv2)} files) applies to a scratch "
+          "copy of wt-i's files (git apply --check/apply) and to wt-i's index (--cached --check)")
+    measure("wt-i", (), "wt-i+routes_v2.diff", start="routes_v2")
+    measure("wt-i", ("b",), "wt-i+routes_v2+b.diff", start="routes_v2")
+    measure("wt-i", ("c2",), "wt-i+routes_v2+c2.diff", start="routes_v2")
+    measure("wt-i", ("b", "c2"), "wt-i+routes_v2+b-c2.diff", start="routes_v2")
+
+
+def main() -> None:
+    if "stacked" in sys.argv[1:]:
+        stacked()
+        return
+    if "snapshot" in sys.argv[1:] or not (SRC / "meta.json").exists():
+        snapshot()
+    meta = json.loads((SRC / "meta.json").read_text())
+    print(f"sources frozen {meta['taken']}")
+    sizes = {}
+    for variant, ref in VARIANTS.items():
+        files, modes = load(variant)
+        p = patch_of(variant, files, modes)
+        sizes[variant] = p
+        if ref is not None:
+            assert p == ref.read_bytes(), f"{variant}: regenerated patch differs from {ref.name}"
+            print(f"{variant}: regenerated patch == {ref.name} byte for byte ({len(p)} B)")
+        else:
+            print(f"{variant}: regenerated patch {len(p)} B (no reference file)")
+    a, b = sections(sizes["wt-j-index"]), sections(sizes["wt-j-full"])
+    print(f"wt-j working-tree change: {len(sizes['wt-j-full']) - len(sizes['wt-j-index']):+d} B")
+    for rel in sorted(set(a) | set(b)):
+        if a.get(rel) != b.get(rel):
+            print(f"  {rel}: section {a.get(rel)} -> {b.get(rel)} B ({b.get(rel, 0) - a.get(rel, 0):+d})")
+    unstaged = [rel for rel, m in meta["wt-j-full"].items() if m and meta["wt-j-index"].get(rel, {}) != m]
+    for rel in unstaged:
+        print(f"  frozen working-tree file {rel} sha256 {meta['wt-j-full'][rel]['sha256']}")
+    print("\nitem b:")
+    measure("wt-i", ("b",), "b_rebalancer_wt-i.diff")
+    measure("wt-j-full", ("b",), "b_rebalancer_wt-j.diff")
+    measure("wt-j-index", ("b",))
+    print("\nother items on wt-j (with the working-tree change), one at a time:")
+    for n in ("a", "c", "c2", "c3", "c4", "e"):
+        measure("wt-j-full", (n,))
+    print("\nother items on wt-i, one at a time (a, c, c3, c4 are already in W2):")
+    for n in ("c2", "e"):
+        measure("wt-i", (n,))
+    print("\ncombinations on wt-j (with the working-tree change):")
+    for names in (("b", "c", "c2", "c4"), ("b", "c", "c4"), ("b", "c", "c2", "c4", "e"), ("a", "c", "c3", "c4"),
+                  ("a", "c", "c2", "c3", "c4")):
+        measure("wt-j-full", names)
+    print("\ncombinations on wt-i:")
+    for names in (("b", "c2"), ("b", "c2", "e")):
+        measure("wt-i", names)
+
+
+if __name__ == "__main__":
+    main()

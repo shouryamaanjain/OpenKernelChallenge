@@ -1,0 +1,42 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
+@@ -685,10 +685,13 @@
+   const int maxpos = p.pt_stride;
+   const uint8_t* kbase = p.k_cache + grp * (HG * 64);
+   const uint8_t* vbase = p.v_cache + grp * (HG * 64);
+-  const int fc = lane & 7, ftk = 4 * warp + (lane >> 3);
++  // Gather lanes: an 8-lane phase covers two adjacent tokens of one head, so its 16 B smem writes fill one 128 B
++  // bank row (lanes on both heads of one token hit the same banks 4 KB apart). Same tokens per warp as itk.
++  const int fc = ((lane >> 3) & 1) * 4 + (lane & 3), ftk = 4 * warp + 2 * (lane >> 4) + ((lane >> 2) & 1);
++  const int itk = 4 * warp + (lane >> 3);
+   auto issue_idx = [&](int tl) {
+     if (tl < ntiles && (lane & 7) < 4) {
+-      const int tk = ftk + 16 * (lane & 7);
++      const int tk = itk + 16 * (lane & 7);
+       const int pos = p0 + ptile(tl) * TILE + tk;
+       const bool ok = pos < maxpos;
+       cp_async4(smem_u32(idxr + (tl % (2 * ST8)) * TILE + tk), ptab + (ok ? pos : 0), ok ? 4 : 0);
+@@ -1038,7 +1041,9 @@
+   const uint8_t* kbase = p.k_cache + grp * (HG * 64);
+   const uint8_t* vbase = p.v_cache + grp * (HG * 64);
+   const uint32_t kring_u = smem_u32(kring), vland_u = smem_u32(vland), vt_u = smem_u32(vt);
+-  const int fc = lane & 7, ftk = 4 * warp + (lane >> 3);
++  // Gather lanes as in attn8_kernel: one 8-lane phase = two adjacent tokens of one head (conflict-free 128 B row).
++  const int fc = ((lane >> 3) & 1) * 4 + (lane & 3), ftk = 4 * warp + 2 * (lane >> 4) + ((lane >> 2) & 1);
++  const int itk = 4 * warp + (lane >> 3);
+   uint32_t so[4];
+ #pragma unroll
+   for (int k = 0; k < 4; k++) {
+@@ -1049,10 +1054,10 @@
+   const uint8_t* vb_t = vbase + fc * 16;
+   auto issue_idx = [&](int tl) {
+     if (tl < ntiles && (lane & 7) < 4) {
+-      const int k = lane & 7, tk = ftk + 16 * k;
++      const int k = lane & 7, tk = itk + 16 * k;
+       const int pos = p0 + ptile(tl) * TILE + tk;
+       const bool ok = pos < maxpos;
+-      cp_async4(smem_u32(idxr + (tl % (2 * ST8)) * TILE + 4 * ftk + k), ptab + (ok ? pos : 0), ok ? 4 : 0);
++      cp_async4(smem_u32(idxr + (tl % (2 * ST8)) * TILE + 4 * itk + k), ptab + (ok ? pos : 0), ok ? 4 : 0);
+     }
+   };
+   auto issue_gather = [&](int tl, bool with_new) {

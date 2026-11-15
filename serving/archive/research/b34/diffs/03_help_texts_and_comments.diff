@@ -1,0 +1,101 @@
+--- a/python/sglang/srt/arg_groups/fields/exec_.py
++++ b/python/sglang/srt/arg_groups/fields/exec_.py
+@@ -920,7 +920,14 @@
+     ] = None
+     init_expert_location: A[str, "Initial location of EP experts."] = "trivial"
+     enable_eplb: A[bool, "Enable EPLB algorithm"] = False
+-    eplb_algorithm: A[str, "Chosen EPLB algorithm"] = "auto"
++    eplb_algorithm: A[
++        str,
++        "EPLB algorithm: auto, deepseek, deepseek_hierarchical, deepseek_vec, "
++        "deepseek_vec_hierarchical, elasticity_aware, elasticity_aware_hierarchical, or swap. "
++        "swap moves single experts from the placement in force, places no redundant experts, "
++        "does not support DP attention, and records only prefill passes of "
++        "--expert-distribution-recorder-min-tokens rows or more.",
++    ] = "auto"
+     eplb_rebalance_num_iterations: A[
+         int, "Number of iterations to automatically trigger a EPLB re-balance."
+     ] = 1000
+--- a/python/sglang/srt/arg_groups/fields/parallel.py
++++ b/python/sglang/srt/arg_groups/fields/parallel.py
+@@ -246,10 +246,10 @@
+         "all-reduce becomes reduce-scatter + all-gather, so LayerNorm runs on "
+         "sequence-sharded activations with no extra communication volume. "
+         "Prefill only; supports Qwen3 dense and Muse Spark ModelOpt NVFP4 with "
+-        "TP4/EP4 or TP8/EP8 with FlashInfer A2A or MegaMoE. "
+-        "Muse Spark requires NVLink/NVSwitch and either the FlashInfer TRT-LLM MoE "
+-        "runner, or the Marlin runner, whose experts stay rank-local and whose "
+-        "prefill forwards below --layernorm-sp-min-tokens rows keep the replicated layout.",
++        "TP4/EP4 or TP8/EP8 on NVLink/NVSwitch, with the FlashInfer TRT-LLM MoE "
++        "runner and FlashInfer A2A or MegaMoE, or with the Marlin runner and "
++        "--moe-a2a-backend none: Marlin experts stay rank-local, and prefill "
++        "forwards below --layernorm-sp-min-tokens rows keep the replicated layout.",
+     ] = False
+     layernorm_sp_min_tokens: A[
+         Optional[int],
+--- a/python/sglang/srt/arg_groups/layernorm_sp_hook.py
++++ b/python/sglang/srt/arg_groups/layernorm_sp_hook.py
+@@ -189,8 +189,9 @@
+             )
+         if moe_runner_backend != "flashinfer_trtllm" and not marlin_experts:
+             raise ValueError(
+-                "Muse Spark --enable-layernorm-sp requires "
+-                "--moe-runner-backend flashinfer_trtllm or marlin."
++                "Muse Spark --enable-layernorm-sp requires --moe-runner-backend "
++                "flashinfer_trtllm, or marlin without "
++                "--enable-megamoe-for-layernorm-sp."
+             )
+     if attn_dp_enabled:
+         raise ValueError(
+--- a/python/sglang/srt/environ.py
++++ b/python/sglang/srt/environ.py
+@@ -1006,8 +1006,8 @@
+     # not compatible with runtime weight updates or EPLB expert rearrangement,
+     # both of which assume the checkpoint's halves layout.
+     SGLANG_OPT_FUSE_SWIGLU_INTERLEAVED = EnvBool(False)
+-    # Muse Spark NVFP4 experts on Hopper: one persistent kernel per EP rank in place of
+-    # the Marlin chain (align, gate/up GEMM, SiLU, down GEMM, post-expert finalize).
++    # Muse Spark NVFP4 experts on Hopper: one persistent kernel per EP rank of 32 experts in
++    # place of the Marlin chain; other shapes, or False, run the Marlin chain.
+     SGLANG_OPT_MUSE_SPARK_NVFP4_EXPERTS_KERNEL = EnvBool(True)
+     # Opt in to Beam's SM103 BF16 TP4/EP1 single-token MoE GEMV.
+     # Requires SGLANG_OPT_FUSE_SWIGLU_INTERLEAVED.
+@@ -1568,8 +1568,8 @@
+     SGLANG_OPT_FLASHINFER_DRAFT_HOST_INDPTR = EnvBool(False)
+     SGLANG_OPT_FLASHINFER_VERIFY_HOST_PLAN = EnvBool(False)
+     SGLANG_OPT_FUSED_KDA_VERIFY = EnvBool(False)
+-    # Muse Spark on Hopper: one kernel for a target-verify attention block (QK-norm, FP8 KV
+-    # write, attention, output gate) in place of the FlashAttention-3 chain.
++    # Muse Spark on Hopper: one kernel for an 8-token target-verify attention block (QK-norm,
++    # FP8 KV write, attention, output gate); other layouts, or False, run the FA3 chain.
+     SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION = EnvBool(True)
+     # A/B: keep the DFLASH draft greedy head eager (not folded in-graph).
+     SGLANG_DFLASH_EAGER_DRAFT_SAMPLER = EnvBool(False)
+--- a/python/sglang/kernels/ops/communication/muse_spark_all_gather.py
++++ b/python/sglang/kernels/ops/communication/muse_spark_all_gather.py
+@@ -32,8 +32,8 @@
+ 
+ SMALL_PROJECTION_MAX_TOKENS = 8
+ MAX_TOKENS = 512
+-# SM90 pays the [M, N] gather inline (no cluster boundary to defer it into);
+-# measured on H200 TP8, the 8192-wide gather outgrows the GEMM saving past 64 rows.
++# SM90 pays the [M, N] gather inline (no cluster boundary to defer it into). Measured on
++# H200 at TP8 (8192 wide: the gather outgrows the GEMM saving past 64 rows); TP4 not measured.
+ _SM90_MAX_TOKENS = {4096: MAX_TOKENS, 8192: 64}
+ _VEC = 8
+ 
+--- a/python/sglang/srt/models/muse_spark.py
++++ b/python/sglang/srt/models/muse_spark.py
+@@ -125,10 +125,8 @@
+ # Archs whose pooler runs as slice GEMM + all-gather past the small-M range;
+ # the per-width M bounds live in muse_spark_all_gather.projection_max_tokens.
+ _PROJECTION_SPLIT_CAPABILITIES = ((9, 0), (10, 3))
+-# Default of --layernorm-sp-min-tokens: prefill row count from which rank-local
+-# experts run sequence-parallel. Smaller forwards keep the custom all-reduce, which
+-# takes up to 16 MB (2048 rows of the 4096-wide expert output); the value above that
+-# cap is arbitrary, not swept.
++# Default of --layernorm-sp-min-tokens with rank-local experts: above the custom all-reduce's
++# 16 MB (2048 rows of 4096); the value beyond that cap is arbitrary, not swept.
+ _SP_GATHERED_EXPERTS_MIN_TOKENS = 4096
+ 
+ 

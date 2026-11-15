@@ -1,0 +1,128 @@
+--- a/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
++++ b/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
+@@ -36,7 +36,7 @@
+ _MAX_ROWS_PER_LAUNCH = _MAX_PAIRS
+ # Kernel LAUNCH_FILL_ROWS: a token's rows stay in one launch, so the next token opens a
+ # new launch once this many rows are laid out.
+-_LAUNCH_FILL_ROWS = _MAX_ROWS_PER_LAUNCH - (TOP_K - 1)
++LAUNCH_FILL_ROWS = _MAX_ROWS_PER_LAUNCH - (TOP_K - 1)
+ # Kernel WMAXN: routes of the widest expert pass.
+ _MAX_ROUTES_PER_PASS = 128
+ # Kernel TILE_PAD_ROWS: padding rows of a launch's packed operand tiles (the kernel checks the size).
+@@ -260,7 +260,7 @@
+ 
+ def _route_table_ints(num_tokens: int) -> int:
+     """int32 elements of the route-row build's layout scratch (kernel RouteTable::ints)."""
+-    num_launches = -(-num_tokens * TOP_K // _LAUNCH_FILL_ROWS)
++    num_launches = -(-num_tokens * TOP_K // LAUNCH_FILL_ROWS)
+     return 3 * num_launches * _MAX_ROWS_PER_LAUNCH + num_tokens + 2 * num_launches + 1
+ 
+ 
+--- a/python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py
++++ b/python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py
+@@ -15,6 +15,7 @@
+ from __future__ import annotations
+ 
+ import functools
++from bisect import bisect_left
+ from typing import Optional
+ 
+ import msgspec
+@@ -39,6 +40,15 @@
+ # The borrowed call's fixed cost (about 0.1 ms on an H100), in routes of expert
+ # work; a borrower pays it once however many experts it hosts.
+ _BORROWED_CALL_ROUTES = 512
++# Kernel LAUNCH_FILL_ROWS: a rank's own call opens a new launch past this many rows.
++_LAUNCH_ROWS = experts_kernel.LAUNCH_FILL_ROWS
++# A launch re-streams the weights of every expert its rows touch: about 0.26 ms on
++# an H100 (~1,450 routes), less on an H200; any value in 700..2,200 plans the same.
++_LAUNCH_ROUTES = 1024
++
++
++def _own_call_load(routes: int) -> int:
++    return routes + _LAUNCH_ROUTES * -(-routes // _LAUNCH_ROWS)
+ 
+ 
+ class Loan(msgspec.Struct, frozen=True):
+@@ -55,14 +65,18 @@
+     (``[num_experts, _SPLIT_UNITS]``).
+ 
+     Greedy, in integers so every rank derives the same plan: the busiest rank that
+-    may still lend gives the idlest rank that may still borrow the expert whose
+-    split comes closest to evening the two out. A loan never moves load uphill.
++    may still lend gives the idlest rank that may still borrow the expert and split
++    that lower the larger of their two new loads most. A rank's load counts its own
++    call's launches. A loan never moves load uphill.
+     """
+     # Plain ints: this runs on the host while the expert inputs are in flight.
+     # taken[rank][local][split - 1]: the routes a split moves to the borrower.
+     taken = counts.reshape(num_ranks, -1, _SPLIT_UNITS).cumsum(axis=2).tolist()
+     experts_per_rank = len(taken[0])
+-    load = [sum(expert[-1] for expert in rank) for rank in taken]
++    own = [sum(expert[-1] for expert in rank) for rank in taken]
++    # Borrowed routes plus the borrowed call's charge.
++    borrowed = [0] * num_ranks
++    load = [_own_call_load(routes) for routes in own]
+     lends = [0] * num_ranks
+     hosts = [0] * num_ranks
+     lent: set[int] = set()
+@@ -83,26 +97,32 @@
+         # Twice the routes to move, once the borrower has paid for its extra call.
+         charge = 0 if hosts[borrower] else _BORROWED_CALL_ROUTES
+         gap = load[donor] - load[borrower] - charge
+-        best: Optional[tuple[int, int, int, int]] = None
++        # Moving at least the routes of the donor's last launch saves that launch.
++        last_launch = own[donor] - _LAUNCH_ROWS * ((own[donor] - 1) // _LAUNCH_ROWS)
++        best: Optional[tuple[int, int, int, int, int, int]] = None
+         for local, by_split in enumerate(taken[donor]):
+             expert = donor * experts_per_rank + local
+             count = by_split[-1]
+             if count == 0 or expert in lent:
+                 continue
+-            # The split that fits evenly spread routes; its exact routes decide.
+-            split = min(_SPLIT_UNITS, (_SPLIT_UNITS * gap + count) // (2 * count))
+-            if split <= 0:
+-                continue
+-            moved = by_split[split - 1]
+-            # Unevenly spread routes can exceed the gap: that loan would move load uphill.
+-            if moved > gap:
+-                continue
+-            error = abs(gap - 2 * moved)
+-            if best is None or error < best[0]:
+-                best = (error, expert, split, moved)
+-        if best is None or best[3] < _MIN_MOVED_ROUTES:
++            # The split that fits evenly spread routes, and the smallest that saves
++            # the donor's last launch; their exact routes decide.
++            even = min(_SPLIT_UNITS, (_SPLIT_UNITS * gap + count) // (2 * count))
++            cut = bisect_left(by_split, last_launch) + 1
++            for split in (even, cut) if cut != even else (even,):
++                if split <= 0 or split > _SPLIT_UNITS:
++                    continue
++                moved = by_split[split - 1]
++                if moved < _MIN_MOVED_ROUTES:
++                    continue
++                donor_load = _own_call_load(own[donor] - moved) + borrowed[donor]
++                borrower_load = load[borrower] + moved + charge
++                peak = max(donor_load, borrower_load)
++                if peak < load[donor] and (best is None or peak < best[0]):
++                    best = (peak, expert, split, moved, donor_load, borrower_load)
++        if best is None:
+             break
+-        _, expert, split, moved = best
++        _, expert, split, moved, donor_load, borrower_load = best
+         loans.append(
+             Loan(
+                 expert=expert,
+@@ -115,8 +135,10 @@
+         lent.add(expert)
+         lends[donor] += 1
+         hosts[borrower] += 1
+-        load[donor] -= moved
+-        load[borrower] += moved + charge
++        own[donor] -= moved
++        borrowed[borrower] += moved + charge
++        load[donor] = donor_load
++        load[borrower] = borrower_load
+     return loans
+ 
+ 

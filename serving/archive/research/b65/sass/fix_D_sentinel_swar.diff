@@ -1,0 +1,28 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -1686,6 +1686,16 @@
+   return okm;
+ }
+ 
++// Any 0xFFFF halfword in a lane's 32 B of z (has_sent4 of both halves, as one OR of per-word flags): a halfword h is
++// 0xFFFF iff ~h is 0, and (x - 0x00010001) & ~x & 0x80008000 is nonzero iff some halfword of x is 0 (x = ~w).
++__device__ __forceinline__ uint32_t sent_bits(uint32_t w) {
++  return (~w - 0x00010001u) & w & 0x80008000u;
++}
++__device__ __forceinline__ bool has_sent8(const uint4& a, const uint4& b) {
++  return ((sent_bits(a.x) | sent_bits(a.y) | sent_bits(a.z) | sent_bits(a.w)) |
++          (sent_bits(b.x) | sent_bits(b.y) | sent_bits(b.z) | sent_bits(b.w))) != 0u;
++}
++
+ // Lane r's entry of token t's row list (route rows).
+ __device__ __forceinline__ int token_row(const Params& p, int t, int lane) {
+   return lane < TOPK ? __ldg(p.token_rows + (t * TOPK + lane)) : -1;
+@@ -1741,7 +1751,7 @@
+     for (unsigned m = okm; m; m &= m - 1) {
+       const int r = __ffs(m) - 1;
+       uint4 z0 = stage[(r * 32 + lane) * 2], z1 = stage[(r * 32 + lane) * 2 + 1];
+-      for (int ns = 32; __any_sync(FULL, has_sent4(z0) | has_sent4(z1)); ns = min(ns * 2, 128)) {  // not written yet
++      for (int ns = 32; __any_sync(FULL, has_sent8(z0, z1)); ns = min(ns * 2, 128)) {  // not written yet
+         const uint4* zb = route_z(zbase, row0, r);  // (retry path only: off the common path)
+         __nanosleep(ns);
+         z0 = __ldcg(zb);

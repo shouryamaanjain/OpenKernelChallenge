@@ -1,0 +1,112 @@
+diff --git a/python/sglang/srt/models/muse_spark.py b/python/sglang/srt/models/muse_spark.py
+index 1ecb982..a32b03b 100644
+--- a/python/sglang/srt/models/muse_spark.py
++++ b/python/sglang/srt/models/muse_spark.py
+@@ -13,7 +13,6 @@ from __future__ import annotations
+ import contextlib
+ import functools
+ import logging
+-import re
+ from typing import Iterable, List, Optional, Tuple
+ 
+ import msgspec
+@@ -623,19 +622,11 @@ class MuseSpark1xMLP(nn.Module):
+         return output
+ 
+ 
+-_LAYER_INDEX = re.compile(r"\.layers\.(\d+)\.")
+-
+-
+-def _static_expert_placement(config: MuseSparkTextConfig) -> Optional[torch.Tensor]:
+-    """physical_to_logical_map [num_layers, num_experts] (CPU) of an
+-    --init-expert-location placement, or None for the trivial one.
+-
+-    Each rank loads the logical experts placed on it and the router, which
+-    still scores and selects logical experts, writes their physical ids.
+-    """
++def _check_expert_location(config: MuseSparkTextConfig) -> None:
++    """Muse Spark keeps one copy of every expert and starts from the trivial placement."""
+     metadata = get_global_expert_location_metadata()
+     if metadata is None:
+-        return None
++        return
+     if metadata.num_physical_experts != config.num_local_experts:
+         raise ValueError(
+             "Muse Spark keeps one copy of every expert: "
+@@ -645,26 +636,20 @@ def _static_expert_placement(config: MuseSparkTextConfig) -> Optional[torch.Tens
+     trivial = torch.arange(config.num_local_experts, device=placement.device).expand_as(
+         placement
+     )
+-    if not torch.equal(placement.sort(dim=1).values, trivial):
+-        raise ValueError(
+-            "--init-expert-location must give every layer a permutation of its "
+-            f"{config.num_local_experts} experts"
+-        )
+-    return None if torch.equal(placement, trivial) else placement
++    if not torch.equal(placement, trivial):
++        raise ValueError("Muse Spark does not support --init-expert-location.")
+ 
+ 
+-def _logical_to_physical_experts(
+-    *, config: MuseSparkTextConfig, layer_idx: int
+-) -> Optional[torch.Tensor]:
++def _logical_to_physical_experts(*, layer_idx: int) -> Optional[torch.Tensor]:
+     """[num_experts] int32, logical id -> physical id; None while the placement is
+     trivial and cannot change."""
+-    if _static_expert_placement(config) is None and not get_exec().moe.enable_eplb:
++    if not get_exec().moe.enable_eplb:
+         return None
+     if get_exec().moe.elastic_ep_backend is not None:
+         raise ValueError(
+             "Muse Spark binds its routing table to the expert location metadata "
+-            "created at startup, which elastic EP replaces: use neither "
+-            "--init-expert-location nor --enable-eplb with an elastic EP backend."
++            "created at startup, which elastic EP replaces: do not use --enable-eplb "
++            "with an elastic EP backend."
+         )
+     # A row of the table expert rebalancing rewrites in place.
+     return get_global_expert_location_metadata().logical_to_single_physical_map[
+@@ -710,7 +695,7 @@ class MuseSpark1xMoE(nn.Module):
+         self.num_local_experts = self.num_experts // self.ep_size
+         self.local_expert_start = self.ep_rank * self.num_local_experts
+         self.logical_to_physical_expert = _logical_to_physical_experts(
+-            config=config, layer_idx=layer_idx
++            layer_idx=layer_idx
+         )
+         self.top_k = config.num_experts_per_tok
+         self.route_scale = config.routed_scaling_factor
+@@ -1633,12 +1618,7 @@ class MuseSparkTextForCausalLM(nn.Module):
+         self.quant_config = quant_config
+         self.nvfp4_checkpoint = quant_name == "modelopt_fp4"
+         self.int4_checkpoint = int4_checkpoint
+-        self.expert_placement = _static_expert_placement(config)
+-        if self.expert_placement is not None and not self.nvfp4_checkpoint:
+-            raise ValueError(
+-                "--init-expert-location is supported for Muse Spark NVFP4 "
+-                "checkpoints only, whose expert weights are stacked per layer."
+-            )
++        _check_expert_location(config)
+         self.model = MuseSparkModel(config, quant_config, add_prefix("model", prefix))
+         self.lm_head = ParallelLMHead(
+             config.vocab_size,
+@@ -1751,20 +1731,6 @@ class MuseSparkTextForCausalLM(nn.Module):
+     def _copy_expert_stack(
+         self, param: torch.Tensor, loaded_weight: torch.Tensor, name: str
+     ) -> None:
+-        if (
+-            self.expert_placement is not None
+-            and loaded_weight.shape[0] == self.config.num_local_experts
+-        ):
+-            # This rank's physical experts, picked by the logical ids the
+-            # checkpoint stacks them under; only those rows are read.
+-            parallel = get_parallel()
+-            local = loaded_weight.shape[0] // parallel.moe_ep_size
+-            start = parallel.moe_ep_rank * local
+-            layer_idx = int(_LAYER_INDEX.search(name).group(1))
+-            logical_ids = self.expert_placement[layer_idx][start : start + local]
+-            loaded_weight = loaded_weight.index_select(
+-                0, logical_ids.to(loaded_weight.device)
+-            )
+         if param.shape == loaded_weight.shape:
+             param.data.copy_(loaded_weight)
+             return

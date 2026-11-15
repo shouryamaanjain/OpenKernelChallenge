@@ -1,0 +1,187 @@
+IMAD.IADD R64, R149, 0x1, R196                                         | LDL.64 R196, [R1]
+YIELD                                                                  | IMAD.IADD R64, R149, 0x1, R192
+SHF.R.S32.HI R65, RZ, 0x1f, R64                                        | YIELD
+BSSY B3, 0x19d20                                                       | SHF.R.S32.HI R65, RZ, 0x1f, R64
+LEA.HI R65, R65, R64, RZ, 0x2                                          | BSSY B3, 0x18ca0
+SHF.R.U32.HI R66, RZ, 0x2, R65                                         | LEA.HI R65, R65, R64, RZ, 0x2
+LOP3.LUT R65, R65, 0xfffffffc, RZ, 0xc0, !PT                           | SHF.R.U32.HI R66, RZ, 0x2, R65
+LOP3.LUT R66, R66, 0x1, RZ, 0xc0, !PT                                  | LOP3.LUT R65, R65, 0xfffffffc, RZ, 0xc0, !PT
+IMAD.IADD R65, R64, 0x1, -R65                                          | LOP3.LUT R66, R66, 0x1, RZ, 0xc0, !PT
+SHF.L.U32 R71, R66, 0x1f, RZ                                           | IMAD.IADD R65, R64, 0x1, -R65
+IMAD R146, R65.reuse, 0x8, R188                                        | SHF.L.U32 R67, R66, 0x1f, RZ
+IMAD R68, R65, 0xa400, RZ                                              | IMAD R146, R65.reuse, 0x8, R188
+SYNCS.PHASECHK.TRANS64.TRYWAIT P0, [R146+URZ+0x2d000], R71             | IMAD R68, R65, 0xa400, RZ
+IMAD R65, R3, 0x480, R68                                               | SYNCS.PHASECHK.TRANS64.TRYWAIT P0, [R146+URZ+0x2d000], R67
+IMAD R67, R0, 0x10, R65.reuse                                          | IMAD R64, R3, 0x480, R68
+IADD3 R69, R188, R147, R65                                             | IADD3 R69, R188, R147, R64.reuse
+IMAD.IADD R140, R188, 0x1, R67                                         | IMAD R65, R196, 0x10, R64
+@!P0 BRA 0x35510                                                       | IMAD.IADD R140, R188, 0x1, R65
+BSYNC B3                                                               | @!P0 BRA 0x33730
+LDS.128 R64, [R140]                                                    | BSYNC B3
+IADD3 R68, R68, 0x2400, R188                                           | LDS.128 R64, [R140]
+IMAD.MOV.U32 R151, RZ, RZ, 0x100010                                    | LDS R69, [R69]
+WARPSYNC.ALL                                                           | IADD3 R68, R68, 0x2400, R188
+LDS R72, [R69]                                                         | IMAD.MOV.U32 R151, RZ, RZ, 0x100010
+SHF.R.U32.HI R68, RZ, 0x4, R68                                         | IMAD.MOV.U32 R145, RZ, RZ, 0x10
+IMAD.MOV.U32 R145, RZ, RZ, 0x10                                        | SHF.R.U32.HI R68, RZ, 0x4, R68
+ISETP.NE.AND P0, PT, R0, RZ, PT                                        | WARPSYNC.ALL
+LDS.128 R140, [R140+0x200]                                             | LOP3.LUT R68, R68, 0x3ff8, RZ, 0xc0, !PT
+LOP3.LUT R68, R68, 0x3ff8, RZ, 0xc0, !PT                               | LDS.128 R140, [R140+0x200]
+VIADD R149, R149, 0x1                                                  | LOP3.LUT R144, R68, 0x80000, RZ, 0xfc, !PT
+R2UR UR7, R145                                                         | LDL.64 R196, [R1]
+LOP3.LUT R144, R68, 0x80000, RZ, 0xfc, !PT                             | R2UR UR11, R145
+R2UR UR6, R144                                                         | VIADD R149, R149, 0x1
+SHF.L.W.U32.HI R74, R64.reuse, 0xd, R64.reuse                          | R2UR UR10, R144
+LOP3.LUT R75, R64.reuse, 0x1b001b, RZ, 0xc0, !PT                       | SHF.L.W.U32.HI R72, R64.reuse, 0xd, R64.reuse
+LOP3.LUT R79, R65, 0x1b001b, RZ, 0xc0, !PT                             | LOP3.LUT R71, R64.reuse, 0x81c081c0, RZ, 0xc0, !PT
+LOP3.LUT R73, R64.reuse, 0x81c081c0, RZ, 0xc0, !PT                     | SHF.L.W.U32.HI R70, R64.reuse, 0xa, R64
+IMAD R75, R75, 0x1084, RZ                                              | LOP3.LUT R73, R64, 0x1b001b, RZ, 0xc0, !PT
+SHF.L.W.U32.HI R69, R64, 0xa, R64                                      | PRMT R64, R69, 0x4440, RZ
+SHF.L.W.U32.HI R78, R65.reuse, 0xd, R65.reuse                          | LOP3.LUT R77, R65, 0x1b001b, RZ, 0xc0, !PT
+LOP3.LUT R77, R65.reuse, 0x81c081c0, RZ, 0xc0, !PT                     | IMAD R73, R73, 0x1084, RZ
+SHF.L.W.U32.HI R76, R65, 0xa, R65                                      | PRMT R68, R69, 0x4441, RZ
+PRMT R64, R72.reuse, 0x4440, RZ                                        | IMAD R78, R64, R151.reuse, 0x70007000
+PRMT R68, R72, 0x4441, RZ                                              | SHF.L.W.U32.HI R76, R65, 0xd, R65.reuse
+LOP3.LUT R65, R74, 0x81c081c0, RZ, 0xc0, !PT                           | IMAD R64, R77, 0x1084, RZ
+IMAD R74, R79, 0x1084, RZ                                              | SHF.L.W.U32.HI R74, R65.reuse, 0xa, R65
+LOP3.LUT R79, R78, 0x81c081c0, RZ, 0xc0, !PT                           | IMAD R68, R68, R151, 0x70007000
+IMAD R70, R64, R151.reuse, 0x70007000                                  | LOP3.LUT R75, R65, 0x81c081c0, RZ, 0xc0, !PT
+LOP3.LUT R64, R69, 0x81c081c0, RZ, 0xc0, !PT                           | HMUL2.BF16_V2 R80, R71, R78
+IMAD R71, R68, R151, 0x70007000                                        | LOP3.LUT R65, R72, 0x81c081c0, RZ, 0xc0, !PT
+LOP3.LUT R76, R76, 0x81c081c0, RZ, 0xc0, !PT                           | LOP3.LUT R77, R76, 0x81c081c0, RZ, 0xc0, !PT
+LOP3.LUT R68, R75, 0x81c081c0, RZ, 0xc0, !PT                           | HMUL2.BF16_V2 R84, R75, R78.reuse
+HMUL2.BF16_V2 R82, R65, R70.reuse                                      | LOP3.LUT R81, R70, 0x81c081c0, RZ, 0xc0, !PT
+LOP3.LUT R74, R74, 0x81c081c0, RZ, 0xc0, !PT                           | HMUL2.BF16_V2 R82, R65, R78.reuse
+HMUL2.BF16_V2 R86, R79, R70.reuse                                      | LOP3.LUT R85, R74, 0x81c081c0, RZ, 0xc0, !PT
+IMAD.MOV.U32 R65, RZ, RZ, 0x10                                         | HMUL2.BF16_V2 R86, R77, R78
+HMUL2.BF16_V2 R80, R73, R70.reuse                                      | LOP3.LUT R73, R73, 0x81c081c0, RZ, 0xc0, !PT
+SHF.L.W.U32.HI R73, R66.reuse, 0xd, R66                                | HMUL2.BF16_V2 R81, R81, R68.reuse
+HMUL2.BF16_V2 R84, R77, R70                                            | LOP3.LUT R87, R64, 0x81c081c0, RZ, 0xc0, !PT
+LOP3.LUT R69, R66, 0x81c081c0, RZ, 0xc0, !PT                           | HMUL2.BF16_V2 R85, R85, R68
+HMUL2.BF16_V2 R81, R64, R71                                            | VIADD R64, R144, 0xa0
+VIADD R64, R144, 0xa0                                                  | HMUL2.BF16_V2 R83, R73, R68.reuse
+HMUL2.BF16_V2 R85, R76, R71.reuse                                      | IMAD.MOV.U32 R65, RZ, RZ, 0x10
+LOP3.LUT R75, R67.reuse, 0x81c081c0, RZ, 0xc0, !PT                     | HMUL2.BF16_V2 R87, R87, R68
+HMUL2.BF16_V2 R83, R68, R71.reuse                                      | SHF.L.W.U32.HI R72, R66.reuse, 0xd, R66.reuse
+SHF.L.W.U32.HI R68, R66.reuse, 0xa, R66                                | LOP3.LUT R71, R66.reuse, 0x81c081c0, RZ, 0xc0, !PT
+HMUL2.BF16_V2 R87, R74, R71                                            | WARPGROUP.ARRIVE
+LOP3.LUT R66, R66, 0x1b001b, RZ, 0xc0, !PT                             | SHF.L.W.U32.HI R70, R66, 0xa, R66
+SHF.L.W.U32.HI R74, R67.reuse, 0xd, R67.reuse                          | LOP3.LUT R77, R67, 0x81c081c0, RZ, 0xc0, !PT
+WARPGROUP.ARRIVE                                                       | SHF.L.W.U32.HI R73, R67, 0xd, R67.reuse
+SHF.L.W.U32.HI R76, R67.reuse, 0xa, R67                                | HGMMA.64x80x16.F32.BF16 R24, R80, gdesc[UR8], R24
+IMAD R66, R66, 0x1084, RZ                                              | R2UR UR10, R64
+LOP3.LUT R67, R67, 0x1b001b, RZ, 0xc0, !PT                             | VIADD R64, R144, 0x140
+LOP3.LUT R73, R73, 0x81c081c0, RZ, 0xc0, !PT                           | R2UR UR11, R65
+HGMMA.64x80x16.F32.BF16 R24, R80, gdesc[UR4], R24                      | IMAD.MOV.U32 R65, RZ, RZ, 0x10
+R2UR UR6, R64                                                          | SHF.L.W.U32.HI R74, R67.reuse, 0xa, R67
+IMAD R67, R67, 0x1084, RZ                                              | HMUL2.BF16_V2 R76, R77, R78
+R2UR UR7, R65                                                          | LOP3.LUT R66, R66, 0x1b001b, RZ, 0xc0, !PT
+IMAD.MOV.U32 R65, RZ, RZ, 0x10                                         | LOP3.LUT R67, R67, 0x1b001b, RZ, 0xc0, !PT
+LOP3.LUT R78, R76, 0x81c081c0, RZ, 0xc0, !PT                           | LOP3.LUT R79, R73, 0x81c081c0, RZ, 0xc0, !PT
+VIADD R64, R144, 0x140                                                 | IMAD R66, R66, 0x1084, RZ
+LOP3.LUT R76, R66, 0x81c081c0, RZ, 0xc0, !PT                           | LOP3.LUT R73, R70, 0x81c081c0, RZ, 0xc0, !PT
+HMUL2.BF16_V2 R66, R73, R70                                            | SHF.L.W.U32.HI R70, R141, 0xd, R141
+LOP3.LUT R148, R67, 0x81c081c0, RZ, 0xc0, !PT                          | LOP3.LUT R75, R66, 0x81c081c0, RZ, 0xc0, !PT
+PRMT R73, R72.reuse, 0x4442, RZ                                        | HMUL2.BF16_V2 R73, R73, R68.reuse
+HMUL2.BF16_V2 R67, R76, R71                                            | VIADD R66, R144, 0x280
+PRMT R72, R72, 0x4443, RZ                                              | LOP3.LUT R70, R70, 0x81c081c0, RZ, 0xc0, !PT
+LOP3.LUT R77, R141, 0x1b001b, RZ, 0xc0, !PT                            | HMUL2.BF16_V2 R75, R75, R68
+IMAD R145, R73, R151, 0x70007000                                       | HGMMA.64x80x16.F32.BF16 R24, R84, gdesc[UR8], R24, gsb0
+SHF.L.W.U32.HI R73, R140, 0xa, R140                                    | R2UR UR10, R64
+LOP3.LUT R76, R141, 0x81c081c0, RZ, 0xc0, !PT                          | IMAD R64, R67, 0x1084, RZ
+IMAD R79, R77, 0x1084, RZ                                              | R2UR UR11, R65
+LOP3.LUT R73, R73, 0x81c081c0, RZ, 0xc0, !PT                           | WARPGROUP.DEPBAR.LE gsb0, 0x1
+HMUL2.BF16_V2 R76, R76, R145                                           | LOP3.LUT R65, R72, 0x81c081c0, RZ, 0xc0, !PT
+LOP3.LUT R79, R79, 0x81c081c0, RZ, 0xc0, !PT                           | HMUL2.BF16_V2 R72, R71, R78.reuse
+HGMMA.64x80x16.F32.BF16 R24, R84, gdesc[UR4], R24, gsb0                | LOP3.LUT R67, R74, 0x81c081c0, RZ, 0xc0, !PT
+R2UR UR7, R65                                                          | LOP3.LUT R145, R64, 0x81c081c0, RZ, 0xc0, !PT
+LOP3.LUT R65, R74, 0x81c081c0, RZ, 0xc0, !PT                           | HMUL2.BF16_V2 R74, R65, R78.reuse
+WARPGROUP.DEPBAR.LE gsb0, 0x1                                          | VIADD R64, R144, 0x1e0
+LOP3.LUT R74, R68, 0x81c081c0, RZ, 0xc0, !PT                           | HMUL2.BF16_V2 R78, R79, R78
+HMUL2.BF16_V2 R68, R75, R70.reuse                                      | IMAD.MOV.U32 R65, RZ, RZ, 0x10
+R2UR UR6, R64                                                          | HMUL2.BF16_V2 R77, R67, R68.reuse
+HMUL2.BF16_V2 R64, R69, R70                                            | IMAD.MOV.U32 R67, RZ, RZ, 0x10
+IMAD.MOV.U32 R75, RZ, RZ, 0x10                                         | HMUL2.BF16_V2 R79, R145, R68
+HMUL2.BF16_V2 R70, R65, R70                                            | LOP3.LUT R68, R141, 0x81c081c0, RZ, 0xc0, !PT
+HMUL2.BF16_V2 R65, R74, R71.reuse                                      | WARPGROUP.ARRIVE
+VIADD R74, R144, 0x1e0                                                 | HGMMA.64x80x16.F32.BF16 R24, R72, gdesc[UR8], R24
+HMUL2.BF16_V2 R69, R78, R71.reuse                                      | R2UR UR10, R64
+SHF.L.W.U32.HI R78, R141, 0xd, R141                                    | R2UR UR11, R65
+HMUL2.BF16_V2 R71, R148, R71                                           | PRMT R64, R69.reuse, 0x4442, RZ
+IMAD R148, R72, R151, 0x70007000                                       | PRMT R69, R69, 0x4443, RZ
+LOP3.LUT R72, R140, 0x81c081c0, RZ, 0xc0, !PT                          | SHF.L.W.U32.HI R65, R140, 0xa, R140
+LOP3.LUT R78, R78, 0x81c081c0, RZ, 0xc0, !PT                           | IMAD R145, R64, R151.reuse, 0x70007000
+HMUL2.BF16_V2 R73, R73, R148.reuse                                     | LOP3.LUT R64, R140, 0x81c081c0, RZ, 0xc0, !PT
+HMUL2.BF16_V2 R72, R72, R145.reuse                                     | IMAD R148, R69, R151, 0x70007000
+HMUL2.BF16_V2 R78, R78, R145                                           | LOP3.LUT R69, R141, 0x1b001b, RZ, 0xc0, !PT
+HMUL2.BF16_V2 R79, R79, R148                                           | LOP3.LUT R65, R65, 0x81c081c0, RZ, 0xc0, !PT
+WARPGROUP.ARRIVE                                                       | HMUL2.BF16_V2 R64, R64, R145.reuse
+HGMMA.64x80x16.F32.BF16 R24, R64, gdesc[UR4], R24                      | IMAD R71, R69, 0x1084, RZ
+R2UR UR6, R74                                                          | HMUL2.BF16_V2 R70, R70, R145.reuse
+VIADD R74, R144, 0x280                                                 | HMUL2.BF16_V2 R65, R65, R148
+R2UR UR7, R75                                                          | LOP3.LUT R71, R71, 0x81c081c0, RZ, 0xc0, !PT
+IMAD.MOV.U32 R75, RZ, RZ, 0x10                                         | HMUL2.BF16_V2 R68, R68, R145
+HGMMA.64x80x16.F32.BF16 R24, R68, gdesc[UR4], R24, gsb0                | HMUL2.BF16_V2 R71, R71, R148
+R2UR UR6, R74                                                          | ISETP.NE.AND P0, PT, R196, RZ, PT
+SHF.L.W.U32.HI R74, R140.reuse, 0xd, R140                              | HGMMA.64x80x16.F32.BF16 R24, R76, gdesc[UR8], R24, gsb0
+LOP3.LUT R140, R140, 0x1b001b, RZ, 0xc0, !PT                           | R2UR UR10, R66
+R2UR UR7, R75                                                          | SHF.L.W.U32.HI R66, R140.reuse, 0xd, R140
+SHF.L.W.U32.HI R75, R141, 0xa, R141                                    | LOP3.LUT R140, R140, 0x1b001b, RZ, 0xc0, !PT
+IMAD R140, R140, 0x1084, RZ                                            | R2UR UR11, R67
+LOP3.LUT R74, R74, 0x81c081c0, RZ, 0xc0, !PT                           | SHF.L.W.U32.HI R67, R141, 0xa, R141
+LOP3.LUT R77, R75, 0x81c081c0, RZ, 0xc0, !PT                           | IMAD R140, R140, 0x1084, RZ
+LOP3.LUT R75, R140, 0x81c081c0, RZ, 0xc0, !PT                          | LOP3.LUT R66, R66, 0x81c081c0, RZ, 0xc0, !PT
+HMUL2.BF16_V2 R74, R74, R145                                           | LOP3.LUT R69, R67, 0x81c081c0, RZ, 0xc0, !PT
+HMUL2.BF16_V2 R77, R77, R148.reuse                                     | LOP3.LUT R67, R140, 0x81c081c0, RZ, 0xc0, !PT
+HMUL2.BF16_V2 R75, R75, R148                                           | HMUL2.BF16_V2 R66, R66, R145
+WARPGROUP.DEPBAR.LE gsb0, 0x1                                          | HMUL2.BF16_V2 R69, R69, R148.reuse
+WARPGROUP.ARRIVE                                                       | HMUL2.BF16_V2 R67, R67, R148
+VIADD R80, R144, 0x320                                                 | WARPGROUP.DEPBAR.LE gsb0, 0x1
+SHF.L.W.U32.HI R82, R142, 0xd, R142.reuse                              | WARPGROUP.ARRIVE
+IMAD.MOV.U32 R81, RZ, RZ, 0x10                                         | VIADD R80, R144, 0x320
+LOP3.LUT R84, R143, 0x81c081c0, RZ, 0xc0, !PT                          | SHF.L.W.U32.HI R82, R142, 0xd, R142.reuse
+VIADD R86, R144, 0x3c0                                                 | IMAD.MOV.U32 R81, RZ, RZ, 0x10
+HGMMA.64x80x16.F32.BF16 R24, R72, gdesc[UR4], R24                      | LOP3.LUT R84, R143, 0x81c081c0, RZ, 0xc0, !PT
+R2UR UR6, R80                                                          | VIADD R86, R144, 0x3c0
+IMAD.MOV.U32 R87, RZ, RZ, 0x10                                         | HGMMA.64x80x16.F32.BF16 R24, R64, gdesc[UR8], R24
+R2UR UR7, R81                                                          | R2UR UR10, R80
+HMUL2.BF16_V2 R84, R84, R145                                           | IMAD.MOV.U32 R87, RZ, RZ, 0x10
+LOP3.LUT R80, R142, 0x81c081c0, RZ, 0xc0, !PT                          | R2UR UR11, R81
+VIADD R144, R144, 0x460                                                | HMUL2.BF16_V2 R84, R84, R145
+SHF.L.W.U32.HI R81, R142, 0xa, R142                                    | LOP3.LUT R80, R142, 0x81c081c0, RZ, 0xc0, !PT
+SHF.L.W.U32.HI R85, R143.reuse, 0xd, R143.reuse                        | VIADD R144, R144, 0x460
+HMUL2.BF16_V2 R80, R80, R145                                           | SHF.L.W.U32.HI R81, R142, 0xa, R142
+SHF.L.W.U32.HI R83, R143.reuse, 0xa, R143                              | SHF.L.W.U32.HI R85, R143.reuse, 0xd, R143.reuse
+LOP3.LUT R142, R142, 0x1b001b, RZ, 0xc0, !PT                           | HMUL2.BF16_V2 R80, R80, R145
+LOP3.LUT R143, R143, 0x1b001b, RZ, 0xc0, !PT                           | SHF.L.W.U32.HI R83, R143.reuse, 0xa, R143
+LOP3.LUT R82, R82, 0x81c081c0, RZ, 0xc0, !PT                           | LOP3.LUT R142, R142, 0x1b001b, RZ, 0xc0, !PT
+IMAD R142, R142, 0x1084, RZ                                            | LOP3.LUT R143, R143, 0x1b001b, RZ, 0xc0, !PT
+LOP3.LUT R81, R81, 0x81c081c0, RZ, 0xc0, !PT                           | LOP3.LUT R82, R82, 0x81c081c0, RZ, 0xc0, !PT
+IMAD R143, R143, 0x1084, RZ                                            | IMAD R142, R142, 0x1084, RZ
+HMUL2.BF16_V2 R82, R82, R145.reuse                                     | LOP3.LUT R81, R81, 0x81c081c0, RZ, 0xc0, !PT
+HMUL2.BF16_V2 R81, R81, R148.reuse                                     | IMAD R143, R143, 0x1084, RZ
+HGMMA.64x80x16.F32.BF16 R24, R76, gdesc[UR4], R24, gsb0                | HMUL2.BF16_V2 R82, R82, R145.reuse
+R2UR UR6, R86                                                          | HMUL2.BF16_V2 R81, R81, R148.reuse
+LOP3.LUT R86, R85, 0x81c081c0, RZ, 0xc0, !PT                           | HGMMA.64x80x16.F32.BF16 R24, R68, gdesc[UR8], R24, gsb0
+R2UR UR7, R87                                                          | R2UR UR10, R86
+LOP3.LUT R85, R83, 0x81c081c0, RZ, 0xc0, !PT                           | LOP3.LUT R86, R85, 0x81c081c0, RZ, 0xc0, !PT
+HMUL2.BF16_V2 R86, R86, R145                                           | R2UR UR11, R87
+LOP3.LUT R83, R142, 0x81c081c0, RZ, 0xc0, !PT                          | LOP3.LUT R85, R83, 0x81c081c0, RZ, 0xc0, !PT
+IMAD.MOV.U32 R145, RZ, RZ, 0x10                                        | HMUL2.BF16_V2 R86, R86, R145
+LOP3.LUT R87, R143, 0x81c081c0, RZ, 0xc0, !PT                          | LOP3.LUT R83, R142, 0x81c081c0, RZ, 0xc0, !PT
+HMUL2.BF16_V2 R85, R85, R148                                           | IMAD.MOV.U32 R145, RZ, RZ, 0x10
+HMUL2.BF16_V2 R83, R83, R148.reuse                                     | LOP3.LUT R87, R143, 0x81c081c0, RZ, 0xc0, !PT
+HMUL2.BF16_V2 R87, R87, R148                                           | HMUL2.BF16_V2 R85, R85, R148
+WARPGROUP.DEPBAR.LE gsb0, 0x1                                          | HMUL2.BF16_V2 R83, R83, R148.reuse
+WARPGROUP.ARRIVE                                                       | HMUL2.BF16_V2 R87, R87, R148
+HGMMA.64x80x16.F32.BF16 R24, R80, gdesc[UR4], R24                      | WARPGROUP.DEPBAR.LE gsb0, 0x1
+R2UR UR6, R144                                                         | WARPGROUP.ARRIVE
+R2UR UR7, R145                                                         | HGMMA.64x80x16.F32.BF16 R24, R80, gdesc[UR8], R24
+HGMMA.64x80x16.F32.BF16 R24, R84, gdesc[UR4], R24, gsb0                | R2UR UR10, R144
+WARPGROUP.DEPBAR.LE gsb0, 0x1                                          | R2UR UR11, R145
+WARPGROUP.DEPBAR.LE gsb0, 0x0                                          | HGMMA.64x80x16.F32.BF16 R24, R84, gdesc[UR8], R24, gsb0
+@!P0 SYNCS.ARRIVE.TRANS64.A1T0 RZ, [R146+URZ+0x2d020], RZ              | WARPGROUP.DEPBAR.LE gsb0, 0x1
+ISETP.NE.AND P0, PT, R149, 0x20, PT                                    | WARPGROUP.DEPBAR.LE gsb0, 0x0
+@P0 BRA 0x19bf0                                                        | @!P0 SYNCS.ARRIVE.TRANS64.A1T0 RZ, [R146+URZ+0x2d020], RZ
+                                                                       | ISETP.NE.AND P0, PT, R149, 0x20, PT
+                                                                       | @P0 BRA 0x18b60

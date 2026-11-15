@@ -1,0 +1,28 @@
+diff --git a/python/sglang/srt/arg_groups/fields/exec_.py b/python/sglang/srt/arg_groups/fields/exec_.py
+index 014741c..7ca72a4 100644
+--- a/python/sglang/srt/arg_groups/fields/exec_.py
++++ b/python/sglang/srt/arg_groups/fields/exec_.py
+@@ -678,7 +678,7 @@ class ExecGraph(msgspec.Struct):
+     ] = False
+     enable_cudagraph_gc: A[
+         bool,
+-        "Enable garbage collection during CUDA graph capture. If disabled (default), GC is frozen and paused during capture, which speeds it up and keeps a collection from invalidating the graph.",
++        "Enable garbage collection during CUDA graph capture. If disabled (default), GC is frozen during capture to speed up the process.",
+     ] = False
+     debug_cuda_graph: A[
+         bool,
+diff --git a/python/sglang/srt/model_executor/runner/base_cuda_graph_runner.py b/python/sglang/srt/model_executor/runner/base_cuda_graph_runner.py
+index 2035e46..c50598e 100644
+--- a/python/sglang/srt/model_executor/runner/base_cuda_graph_runner.py
++++ b/python/sglang/srt/model_executor/runner/base_cuda_graph_runner.py
+@@ -47,8 +47,8 @@ logger = logging.getLogger(__name__)
+ def freeze_gc(enable_cudagraph_gc: bool):
+     """Optimize garbage collection during CUDA graph capture.
+ 
+-    Clean up first. If GC is disabled during capture, freeze the remaining
+-    objects and pause automatic collection until capture ends.
++    Clean up first, then freeze remaining objects from being included in
++    future collections if GC is disabled during capture.
+     """
+     gc.collect()
+     should_freeze = not enable_cudagraph_gc

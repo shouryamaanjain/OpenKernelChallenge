@@ -1,0 +1,36 @@
+diff --git a/python/sglang/srt/layers/layernorm_sp.py b/python/sglang/srt/layers/layernorm_sp.py
+index c496677..1b0bcf0 100644
+--- a/python/sglang/srt/layers/layernorm_sp.py
++++ b/python/sglang/srt/layers/layernorm_sp.py
+@@ -312,6 +312,19 @@ def sp_reduce_scatter_shards(partial: torch.Tensor) -> torch.Tensor:
+     return _scatter(partial, 1)
+ 
+ 
++def warm_up_collectives() -> None:
++    """Create the TP group's NCCL communicator and connect its rings at load: the
++    eager SP collectives are otherwise its first users, inside the first prefill."""
++    tp_group = get_parallel().tp_group
++    if not _sp_config.eager_collectives or tp_group.world_size == 1:
++        return
++    shard = torch.zeros(1024, dtype=torch.bfloat16, device=torch.cuda.current_device())
++    gathered = shard.new_empty(1024 * tp_group.world_size)
++    tp_group.all_gather_into_tensor(gathered, shard)
++    tp_group.reduce_scatter_tensor(shard, gathered)
++    _collective_stream(shard.device.index)
++
++
+ def maybe_exit_gather(
+     *,
+     hidden_states: torch.Tensor,
+diff --git a/python/sglang/srt/models/muse_spark.py b/python/sglang/srt/models/muse_spark.py
+index 266c4e9..52c8f4d 100644
+--- a/python/sglang/srt/models/muse_spark.py
++++ b/python/sglang/srt/models/muse_spark.py
+@@ -2009,6 +2009,7 @@ class MuseSparkTextForCausalLM(nn.Module):
+         self.post_load_weights()
+ 
+     def post_load_weights(self) -> None:
++        layernorm_sp.warm_up_collectives()
+         for layer in self.model.language_model.layers:
+             for residual in (
+                 layer.post_attention_residual_gate,

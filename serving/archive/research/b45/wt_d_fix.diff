@@ -1,0 +1,35 @@
+Batch 45 job 1: wt-d with --layernorm-sp-replicate-o-proj crashes at startup with
+"RuntimeError: start (0) + length (524288) exceeds dimension size (2048)".
+
+Cause (rig/logs/sppair-tp4-e128h64-d1e/server-b.log):
+- capture_prefill_graph runs its warm-up forward_fn() inside graph_capture(), which turns PyNccl on
+  (parallel_state.py:662, pynccl_comm.change_state(enable=True)).
+- With the rig's --layernorm-sp-min-tokens 1024 and prefill buckets up to 2048, SP runs in that warm-up. So
+  muse_spark.py:581 sp_all_to_all_matmul -> layernorm_sp.py:473 _all_to_all_matmul_into ->
+  GroupCoordinator._all_to_all_single (parallel_state.py:1207) takes the PyNccl branch.
+- PyNccl's all_to_all_single (pynccl.py:324-372) computes chunk_size = numel // world_size, then
+  narrows dim 0 by chunk_size. That is only correct for 1-D tensors. Here dim 0 is tp*rows = 2048 and
+  numel/4 = 524288.
+- The torch.distributed path (used outside capture) splits dim 0 evenly and is correct, so the bug only
+  shows when SP runs under graph_capture(). Other callers already pass flat tensors
+  (layers/attention/xpu_backend.py:99).
+- The judge's flags (SP min 4096 > largest prefill bucket 2048) would not reach it at startup, but any
+  smaller SP threshold or larger bucket would.
+
+Fix: pass flat views. incoming and outgoing are contiguous, so view(-1) is free, and chunk r of the flat
+buffer is exactly rows*width elements = rank r's block in either path.
+A generic alternative (separate change): reshape(-1) inside PyNcclCommunicator.all_to_all_single.
+
+--- a/python/sglang/srt/layers/layernorm_sp.py
++++ b/python/sglang/srt/layers/layernorm_sp.py
+@@ -468,7 +468,9 @@
+     outgoing = x.view(parts, tp_size, rows // parts, width).transpose(0, 1)
+     outgoing = outgoing.reshape(tp_size * rows, width)
+     incoming = torch.empty_like(outgoing)
+-    tp_group.all_to_all_single(incoming, outgoing)
++    # Flat views: PyNccl's all_to_all_single (used while graph capture enables it)
++    # cuts dim 0 into chunks of numel / tp elements.
++    tp_group.all_to_all_single(incoming.view(-1), outgoing.view(-1))
+     # Chunk r of incoming is rank r's inputs for this rank's rows: side by side
+     # they are the full-width input.
+     features = incoming.view(tp_size, rows, width).transpose(0, 1)

@@ -1,0 +1,191 @@
+--- a/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py
++++ b/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py
+@@ -104,13 +104,18 @@
+     # lean8s runs each request's window on 2 clusters of 16 small CTAs per KV head. It
+     # wins while they all run in the first wave (measured on H100: 5.4-10.6 us against
+     # attn8's 11.3 from 1 request up to the 4 that fill the device).
+-    if window == _LEAN_WINDOW and _max_active_clusters(_LEAN8, 16, device) >= (
+-        2 * num_kv_heads * num_requests
+-    ):
++    if window == _LEAN_WINDOW and _max_active_clusters(
++        kernel=_LEAN8, cluster_size=16, device=device
++    ) >= (2 * num_kv_heads * num_requests):
+         return _LEAN8, 1, 16
+     num_launched = num_requests * num_kv_heads // 2
+     for cluster_size in _SLIDING_CLUSTER_SIZES:
+-        if _max_active_clusters(_ATTN8, cluster_size, device) >= num_launched:
++        if (
++            _max_active_clusters(
++                kernel=_ATTN8, cluster_size=cluster_size, device=device
++            )
++            >= num_launched
++        ):
+             break
+     return _ATTN8, 1, cluster_size
+ 
+@@ -130,7 +135,10 @@
+         # attn8 and attn8w have the same footprint, so one occupancy query serves both.
+         num_clusters = min(
+             ctas_per_request // cluster_size,
+-            _max_active_clusters(_ATTN8, cluster_size, device) // num_launched,
++            _max_active_clusters(
++                kernel=_ATTN8, cluster_size=cluster_size, device=device
++            )
++            // num_launched,
+             _MAX_CLUSTERS_PER_REQUEST,
+         )
+         if num_clusters * cluster_size > best[0]:
+@@ -150,18 +158,27 @@
+     """Plan for a sliding layer (``window`` keys per query, itself included) or a full
+     layer (``window`` 0) of contexts up to ``max_context`` tokens; None when the kernels
+     do not cover it on this device."""
+-    norm_lanes = _qk_norm_lanes(num_requests, num_kv_heads)
++    norm_lanes = _qk_norm_lanes(num_requests=num_requests, num_kv_heads=num_kv_heads)
+     if norm_lanes not in (16, 32):
+         return None
+     if window:
+         kernel, num_clusters, cluster_size = _sliding_plan(
+-            num_requests, window, num_kv_heads, device
++            num_requests=num_requests,
++            window=window,
++            num_kv_heads=num_kv_heads,
++            device=device,
+         )
+     else:
+         kernel, num_clusters, cluster_size = _full_plan(
+-            num_requests, num_kv_heads, max_context, device
++            num_requests=num_requests,
++            num_kv_heads=num_kv_heads,
++            max_context=max_context,
++            device=device,
+         )
+-    if _max_active_clusters(kernel, cluster_size, device) == 0:
++    if (
++        _max_active_clusters(kernel=kernel, cluster_size=cluster_size, device=device)
++        == 0
++    ):
+         return None
+     return VerifyAttentionPlan(
+         kernel=kernel,
+--- a/python/sglang/srt/models/muse_spark.py
++++ b/python/sglang/srt/models/muse_spark.py
+@@ -478,11 +478,11 @@
+         # The page table is as wide as the longest context it can hold; rounded up so
+         # eager forwards (tables cut to the batch) share a few plans.
+         plan = verify_attention.verify_attention_plan(
+-            num_requests,
+-            self._verify_attention_window,
+-            self.num_kv_heads,
+-            1 << (page_table.shape[1] - 1).bit_length(),
+-            qkv.device,
++            num_requests=num_requests,
++            window=self._verify_attention_window,
++            num_kv_heads=self.num_kv_heads,
++            max_context=1 << (page_table.shape[1] - 1).bit_length(),
++            device=qkv.device,
+         )
+         if plan is None:
+             return None
+@@ -544,7 +544,9 @@
+         if hidden_states.shape[0] == 0:
+             return hidden_states
+         qkv, _ = self.qkv_proj(hidden_states)
+-        verify_inputs = self._verify_attention_inputs(qkv, positions, forward_batch)
++        verify_inputs = self._verify_attention_inputs(
++            qkv=qkv, positions=positions, forward_batch=forward_batch
++        )
+         if verify_inputs is not None:
+             output = verify_attention.muse_spark_verify_attention(
+                 qkv=qkv, positions=positions, **msgspec.structs.asdict(verify_inputs)
+@@ -1123,7 +1125,7 @@
+             )
+         if self.sp_gathers_expert_input:
+             return self._forward_sp_experts_gathered(
+-                expert_input, topk_scores, topk_ids
++                expert_input=expert_input, topk_scores=topk_scores, topk_ids=topk_ids
+             )
+         if self.sp_dispatcher is None:
+             raise RuntimeError(
+@@ -1490,7 +1492,7 @@
+         if input_embeds is None and self.embed_norm is not None:
+             hidden_states = self.embed_norm(hidden_states)
+         sp_active = layernorm_sp.runs_sp(
+-            forward_batch.forward_mode, hidden_states.shape[0]
++            forward_batch.forward_mode, num_tokens=hidden_states.shape[0]
+         )
+         get_forward().set("sp_active", sp_active)
+         if sp_active:
+@@ -1590,7 +1592,9 @@
+         num_tokens = (
+             input_ids.shape[0] if input_ids is not None else input_embeds.shape[0]
+         )
+-        runs_sp = layernorm_sp.runs_sp(forward_batch.forward_mode, num_tokens)
++        runs_sp = layernorm_sp.runs_sp(
++            forward_batch.forward_mode, num_tokens=num_tokens
++        )
+         if aux_hidden_states is not None and runs_sp:
+             # DFLASH consumes every prompt token in replicated token order.
+             # Gather the taps before logits pruning applies full-token indices;
+--- a/python/sglang/srt/layers/layernorm_sp.py
++++ b/python/sglang/srt/layers/layernorm_sp.py
+@@ -224,7 +224,7 @@
+     and the predicate from ``runs_sp``, so this stays correct on CUDA graph
+     replay, where the writes made inside the captured region do not re-execute.
+     """
+-    if input_ids is None or not runs_sp(forward_mode, input_ids.shape[0]):
++    if input_ids is None or not runs_sp(forward_mode, num_tokens=input_ids.shape[0]):
+         return hidden_states, hidden_states_before_norm
+     num_tokens = input_ids.shape[0]
+     hidden_states = sp_exit_gather(hidden_states, num_tokens=num_tokens)
+--- a/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
++++ b/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
+@@ -605,7 +605,9 @@
+         if self._post_expert_norm is not post_expert_norm:
+             self.set_post_expert_norm(post_expert_norm)
+         if self.use_experts_kernel:
+-            return self._forward_experts_kernel(hidden_states, topk_scores, topk_ids)
++            return self._forward_experts_kernel(
++                hidden_states=hidden_states, topk_scores=topk_scores, topk_ids=topk_ids
++            )
+         expert_outputs, local_topk_ids = self._marlin_expert_outputs(
+             hidden_states, topk_scores, topk_ids
+         )
+--- a/python/sglang/kernels/ops/communication/muse_spark_all_gather.py
++++ b/python/sglang/kernels/ops/communication/muse_spark_all_gather.py
+@@ -80,7 +80,9 @@
+     m, k = x.shape
+     n = weight.shape[0]
+     return (
+-        1 <= m <= projection_max_tokens(comm.world_size, n, x.device)
++        1
++        <= m
++        <= projection_max_tokens(world_size=comm.world_size, n=n, device=x.device)
+         and weight.shape[1] == k
+         and n % (comm.world_size * _VEC) == 0
+         and m * n * 2 <= comm.max_push_size
+--- a/python/sglang/srt/layers/communication/muse_spark_gemm_ag.py
++++ b/python/sglang/srt/layers/communication/muse_spark_gemm_ag.py
+@@ -43,7 +43,9 @@
+         and n in (4096, 8192)
+     ):
+         comm.reserve_push_capacity(
+-            projection_max_tokens(comm.world_size, n, comm.device) * n * 2
++            projection_max_tokens(world_size=comm.world_size, n=n, device=comm.device)
++            * n
++            * 2
+         )
+ 
+ 
+--- a/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
++++ b/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
+@@ -253,8 +253,8 @@
+         device=device,
+     )
+     for e in range(num_experts):
+-        packed13[e] = _pack_matrix(w13[e], w13_scale[e], rows13)
+-        packed2[e] = _pack_matrix(w2[e], w2_scale[e], rows2)
++        packed13[e] = _pack_matrix(w=w13[e], sf=w13_scale[e], rows=rows13)
++        packed2[e] = _pack_matrix(w=w2[e], sf=w2_scale[e], rows=rows2)
+     return packed13, packed2
+ 
+ 

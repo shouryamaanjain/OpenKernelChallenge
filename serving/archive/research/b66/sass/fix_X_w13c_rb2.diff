@@ -1,0 +1,35 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -1191,6 +1191,12 @@
+     atomicAdd(p.ctrl + S.cbase + (d.kind == 1 ? C_CNT1 : C_CNT2) + d.e, 1);  // ncols 0: dry pass
+ }
+ 
++// Two rb() as one packed conversion (cvt.rn.bf16x2.f32: per element the same round-to-nearest-even as rb's
++// cvt.rn.bf16.f32, at half the conversion-unit work): the W13 epilogue is bound by that unit (F2F, MUFU)
++__device__ __forceinline__ float2 rb2(float a, float b) {
++  return __bfloat1622float2(__floats2bfloat162_rn(a, b));
++}
++
+ // W epilogues as rolled loops: two accumulator quads per iteration, then the (register) array shifts down by 8 with
+ // static indices. Unrolled, each token variant's epilogue is ~9 KB of code that a CTA's first unit of the variant
+ // fetches cold behind the in-flight weights.
+@@ -1210,12 +1216,13 @@
+   for (int j = 0; j < NV / 8; j += 2) {
+ #pragma unroll
+     for (int q = 0; q < 2; q++) {
+-#pragma unroll
+-      for (int h = 0; h < 2; h++) {
+-        const float ga = rb(rb(acc[4 * q + h]) * gsc), ua = rb(rb(acc[4 * q + 2 + h]) * gsc);
+-        *reinterpret_cast<__nv_bfloat16*>(ptr + (j + q) * 256 + h * 16) =
+-            __float2bfloat16(ga / (1.f + __expf(-ga)) * ua);
+-      }
++      // h = 0, 1 together: per element exactly ga = rb(rb(acc) * gsc), ua likewise, bf16(silu(ga) * ua)
++      const float2 g0 = rb2(acc[4 * q], acc[4 * q + 1]), u0 = rb2(acc[4 * q + 2], acc[4 * q + 3]);
++      const float2 ga = rb2(g0.x * gsc, g0.y * gsc), ua = rb2(u0.x * gsc, u0.y * gsc);
++      const __nv_bfloat162 o =
++          __floats2bfloat162_rn(ga.x / (1.f + __expf(-ga.x)) * ua.x, ga.y / (1.f + __expf(-ga.y)) * ua.y);
++      *reinterpret_cast<__nv_bfloat16*>(ptr + (j + q) * 256) = o.x;
++      *reinterpret_cast<__nv_bfloat16*>(ptr + (j + q) * 256 + 16) = o.y;
+     }
+ #pragma unroll
+     for (int i = 0; i < NV / 2 - 8; i++)

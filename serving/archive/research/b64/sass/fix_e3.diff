@@ -1,0 +1,94 @@
+--- src_wtj/nvfp4_experts.cuh	2026-11-15 21:00:16.389199094 +0000
++++ src_e3/nvfp4_experts.cuh	2026-11-15 21:08:23.138259220 +0000
+@@ -1645,9 +1645,9 @@
+ 
+ // This thread's slice of the z row of a token's route r. row is lane r's row of the token (route rows, see
+ // stage_token), or the token's first row (token builds: its slots' rows are consecutive).
+-__device__ __forceinline__ const uint4* route_z(const Params& p, const Sched& S, int row, int r, int f) {
++__device__ __forceinline__ const uint4* route_z(const __nv_bfloat16* zbase, int row, int r) {
+   const int z_row = ROUTE_ROWS ? __shfl_sync(FULL, row, r) : row + r;
+-  return reinterpret_cast<const uint4*>(p.zbuf + S.coff + (size_t)z_row * HD + f);
++  return reinterpret_cast<const uint4*>(zbase + (size_t)z_row * HD);
+ }
+ 
+ // A token of the combine: the result is which of its TOPK routes are local. Route rows: row_entry is this lane's
+@@ -1656,7 +1656,7 @@
+ // Requests this thread's slice of each route's z into stage ([route][32 lanes][2]); the caller commits the
+ // cp.async group.
+ __device__ __forceinline__ unsigned stage_token(
+-    const Params& p, const Sched& S, int t, int row_entry, int f, int lane, uint4* stage, int& row, float& topw) {
++    const Params& p, const Sched& S, const __nv_bfloat16* zbase, int t, int row_entry, int lane, uint4* stage, int& row, float& topw) {
+   unsigned okm;
+   if (ROUTE_ROWS) {
+     row = row_entry;
+@@ -1668,19 +1668,21 @@
+     okm = __ballot_sync(FULL, e < NEXP);
+   }
+   // every route's z slice in flight at once (one round trip), straight into shared memory
+-#pragma unroll 1
+-  for (unsigned m = okm; m; m &= m - 1) {
+-    const int r = __ffs(m) - 1;
+-    const uint4* z = route_z(p, S, row, r, f);
+-    cp_async16(smem_u32(stage + (r * 32 + lane) * 2), z);
+-    cp_async16(smem_u32(stage + (r * 32 + lane) * 2 + 1), z + 1);
++  // unrolled over the TOPK routes: the row shuffles issue back to back instead of one serial shuffle per route
++#pragma unroll
++  for (int r = 0; r < TOPK; r++) {
++    const uint4* z = route_z(zbase, row, r);
++    if (okm >> r & 1) {
++      cp_async16(smem_u32(stage + (r * 32 + lane) * 2), z);
++      cp_async16(smem_u32(stage + (r * 32 + lane) * 2 + 1), z + 1);
++    }
+   }
+   return okm;
+ }
+ 
+ // Lane r's entry of token t's row list (route rows).
+ __device__ __forceinline__ int token_row(const Params& p, int t, int lane) {
+-  return lane < TOPK ? __ldg(p.token_rows + (size_t)t * TOPK + lane) : -1;
++  return lane < TOPK ? __ldg(p.token_rows + (t * TOPK + lane)) : -1;
+ }
+ 
+ // out[t] = sum over t's local slots of topw * z / rms(z). Token t goes to CTA t % grid; consumer warp w takes
+@@ -1696,6 +1698,7 @@
+   static_assert(NSLOT * SLOT >= 2 * STAGE_U4 * 16, "two staging buffers in the ring");
+   const int f = warp * FPW + lane * 16;
+   const float* pw = S.postw + f;
++  const __nv_bfloat16* zbase = p.zbuf + S.coff + f;  // read once: S.coff would be reloaded after every cp.async
+   uint4* stages = reinterpret_cast<uint4*>(ring) + (size_t)warp * TOPK * 64;
+   // this launch's tokens: [tok0, tok0 + ntok) of the output
+   const int tok0 = ROUTE_ROWS ? __ldg(p.launch_tokens + p.launch) : 0;
+@@ -1707,7 +1710,7 @@
+   float topw = 0.f, topw_next = 0.f;
+   if (ROUTE_ROWS && (int)blockIdx.x < ntok) {
+     const int t = tok0 + blockIdx.x;
+-    okm = stage_token(p, S, t, token_row(p, t, lane), f, lane, stages, row0, topw);
++    okm = stage_token(p, S, zbase, t, token_row(p, t, lane), lane, stages, row0, topw);
+     asm volatile("cp.async.commit_group;" ::: "memory");
+     if ((int)(blockIdx.x + gridDim.x) < ntok) token_row_next = token_row(p, t + gridDim.x, lane);
+   }
+@@ -1719,21 +1722,21 @@
+       okm_next = 0;
+       if (j + (int)gridDim.x < ntok)
+         okm_next = stage_token(
+-            p, S, t + gridDim.x, token_row_next, f, lane, stages + ((it + 1) & 1) * STAGE_U4, row0_next, topw_next);
++            p, S, zbase, t + gridDim.x, token_row_next, lane, stages + ((it + 1) & 1) * STAGE_U4, row0_next, topw_next);
+       if (j + 2 * (int)gridDim.x < ntok) token_row_next = token_row(p, t + 2 * gridDim.x, lane);
+       // all but the group just committed: this token's rows
+       asm volatile("cp.async.commit_group;\ncp.async.wait_group 1;" ::: "memory");
+     } else {
+-      okm = stage_token(p, S, t, 0, f, lane, stage, row0, topw);
++      okm = stage_token(p, S, zbase, t, 0, lane, stage, row0, topw);
+       asm volatile("cp.async.commit_group;\ncp.async.wait_all;" ::: "memory");
+     }
+     float* cred = S.cred[it & 1][warp];
+ #pragma unroll 1
+     for (unsigned m = okm; m; m &= m - 1) {
+       const int r = __ffs(m) - 1;
+-      const uint4* zb = route_z(p, S, row0, r, f);
+       uint4 z0 = stage[(r * 32 + lane) * 2], z1 = stage[(r * 32 + lane) * 2 + 1];
+       for (int ns = 32; __any_sync(FULL, has_sent4(z0) | has_sent4(z1)); ns = min(ns * 2, 128)) {  // not written yet
++        const uint4* zb = route_z(zbase, row0, r);  // (retry path only: off the common path)
+         __nanosleep(ns);
+         z0 = __ldcg(zb);
+         z1 = __ldcg(zb + 1);

@@ -1,0 +1,14 @@
+MAXM 8192 T=16384: 64 calls | mean 3708.6 us, slowest rank of a window 5232.8 us | rows mean 16384, launches mean 2.47 | ns per row 226.4
+MAXM 8192 T=8192: 64 calls | mean 1987.5 us, slowest rank of a window 2797.6 us | rows mean 8192, launches mean 1.52 | ns per row 242.6
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-V4/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py", line 315, in muse_spark_nvfp4_experts
+    _jit_module(variant, flags).forward(
+  File "python/tvm_ffi/cython/function.pxi", line 968, in tvm_ffi.core.Function.__call__
+RuntimeError: Tensor match failed for Tensor<16386, 4096>[strides=<4096, 1>, dtype=bfloat16, device=cuda:0] at /work/serving/snap-V4/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh:43
+- Root cause: Size mismatch for shape#0: expected 8194 but got 16386
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-V4/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py", line 315, in muse_spark_nvfp4_experts
+    _jit_module(variant, flags).forward(
+  File "python/tvm_ffi/cython/function.pxi", line 968, in tvm_ffi.core.Function.__call__
+RuntimeError: Tensor match failed for Tensor<16386, 4096>[strides=<4096, 1>, dtype=bfloat16, device=cuda:0] at /work/serving/snap-V4/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh:43
+- Root cause: Size mismatch for shape#0: expected 4098 but got 16386

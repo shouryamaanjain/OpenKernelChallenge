@@ -1,0 +1,46 @@
+diff --git a/python/sglang/srt/arg_groups/fields/parallel.py b/python/sglang/srt/arg_groups/fields/parallel.py
+index 9e0ddb9..ce5941f 100644
+--- a/python/sglang/srt/arg_groups/fields/parallel.py
++++ b/python/sglang/srt/arg_groups/fields/parallel.py
+@@ -247,32 +247,24 @@ class Parallel(msgspec.Struct):
+         "sequence-sharded activations with no extra communication volume. "
+         "Prefill only; supports Qwen3 dense and Muse Spark ModelOpt NVFP4 with "
+         "TP4/EP4 or TP8/EP8 on NVLink/NVSwitch, with the FlashInfer TRT-LLM MoE "
+-        "runner and FlashInfer A2A or MegaMoE, or with the Marlin runner and "
+-        "--moe-a2a-backend none: Marlin experts stay rank-local, and prefill "
+-        "forwards below --layernorm-sp-min-tokens rows keep the replicated layout.",
++        "runner and FlashInfer A2A or MegaMoE, or with the Marlin runner.",
+     ] = False
+     layernorm_sp_min_tokens: A[
+         Optional[int],
+-        "Prefill forwards with fewer rows than this stay replicated under "
+-        "--enable-layernorm-sp. Default: the model's choice (0, or 4096 for Muse Spark "
+-        "with the Marlin runner, where smaller forwards keep the custom all-reduce).",
++        "Prefill forwards with fewer rows stay replicated under --enable-layernorm-sp. "
++        "Default: 4096 for Muse Spark with the Marlin runner, else 0.",
+     ] = None
+     layernorm_sp_replicate_o_proj: A[
+         bool,
+-        "Hold the full attention output projection on every rank under "
+-        "--enable-layernorm-sp with the Marlin runner (Muse Spark). SP prefill then "
+-        "sends each rank's head outputs to the rows' owners for one GEMM there, "
+-        "1 / tp of a reduce-scatter's bytes, at hidden_size^2 x 2 bytes of weights "
+-        "per layer and rank.",
++        "Muse Spark, --enable-layernorm-sp, Marlin runner: hold the full o_proj on "
++        "every rank and send head outputs to the rows' owners in place of the "
++        "reduce-scatter.",
+     ] = False
+     layernorm_sp_lend_experts: A[
+         bool,
+-        "Per-pass expert lending under --enable-layernorm-sp with the Marlin runner "
+-        "(Muse Spark): in large eager prefill passes the ranks with the most routes "
+-        "in a layer lend packed experts to the idlest ranks for that layer, and the "
+-        "lent experts' routes are split between owner and borrower. The borrower "
+-        "reads the owner's weights through CUDA IPC. Not with EPLB or deterministic "
+-        "inference.",
++        "Muse Spark, --enable-layernorm-sp, Marlin runner: in large prefill passes the "
++        "busiest ranks lend experts to the idlest (CUDA IPC). Not with EPLB or "
++        "deterministic inference.",
+     ] = False
+     enable_megamoe_for_layernorm_sp: A[
+         bool,

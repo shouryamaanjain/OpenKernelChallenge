@@ -1,0 +1,104 @@
+=== 16K: N1 vs snap-S2 lending, chunk 16384, 60K-token KV pool 12:56:25
+ready after 111s
+b (/work/serving/snap-S2): tracebacks 0; hidden dumps 8
+pipelined-path log lines (tree b): 4
+PASS
+PASS
+SPPAIR done 13:01:07
+[2026-11-15 12:59:44 TP3 EP3] rig: expert lending {'stages': 10, 'loans': 28, 'borrowed': 10}
+[2026-11-15 12:59:44 TP2 EP2] rig: expert lending {'stages': 10, 'loans': 28, 'borrowed': 8}
+[2026-11-15 12:59:44 TP0 EP0] rig: expert lending {'stages': 10, 'loans': 28, 'borrowed': 0}
+[2026-11-15 12:59:44 TP1 EP1] rig: expert lending {'stages': 10, 'loans': 28, 'borrowed': 10}
+=== 1. dummy 8K: snap-U1 without and with --layernorm-sp-replicate-o-proj 13:01:07
+ready after 148s
+a (/work/serving/snap-U1): tracebacks 0; hidden dumps 18
+ready after 110s
+b (/work/serving/snap-U1): tracebacks 0; hidden dumps 18
+pipelined-path log lines (tree b): 4
+aux-0.pt: rows    320 width  40960 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+aux-1.pt: rows   1536 width  40960 finite True  rel L2 1.73e-01  worst row 3.04e-01  per shard 1.1e-01 1.7e-01 2.0e-01 2.2e-01
+aux-2.pt: rows   6000 width  40960 finite True  rel L2 2.95e-01  worst row 4.80e-01  per shard 2.2e-01 2.8e-01 3.3e-01 3.4e-01
+aux-3.pt: rows   8192 width  40960 finite True  rel L2 3.12e-01  worst row 4.63e-01  per shard 2.4e-01 3.1e-01 3.4e-01 3.6e-01
+aux-4.pt: rows    832 width  40960 finite True  rel L2 3.57e-01  worst row 4.90e-01  per shard 3.6e-01 3.6e-01 3.6e-01 3.5e-01
+aux-5.pt: rows   3200 width  40960 finite True  rel L2 1.76e-01  worst row 3.97e-01  per shard 2.0e-01 1.4e-01 1.8e-01 1.7e-01
+aux-6.pt: rows   8192 width  40960 finite True  rel L2 2.99e-01  worst row 4.87e-01  per shard 2.2e-01 3.0e-01 3.2e-01 3.4e-01
+aux-7.pt: rows   8192 width  40960 finite True  rel L2 3.58e-01  worst row 5.08e-01  per shard 3.6e-01 3.6e-01 3.6e-01 3.6e-01
+aux-8.pt: rows   3616 width  40960 finite True  rel L2 3.63e-01  worst row 5.06e-01  per shard 3.6e-01 3.6e-01 3.6e-01 3.6e-01
+hs-0.pt: rows    320 width   8192 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+hs-1.pt: rows   1536 width   8192 finite True  rel L2 2.31e-01  worst row 4.86e-01  per shard 1.6e-01 2.6e-01 3.1e-01 1.8e-01
+hs-2.pt: rows   6000 width   8192 finite True  rel L2 4.99e-01  worst row 8.13e-01  per shard 3.5e-01 4.7e-01 5.5e-01 5.9e-01
+hs-3.pt: rows   8192 width   8192 finite True  rel L2 5.40e-01  worst row 7.92e-01  per shard 4.1e-01 5.2e-01 5.8e-01 6.3e-01
+hs-4.pt: rows    832 width   8192 finite True  rel L2 6.15e-01  worst row 8.57e-01  per shard 6.4e-01 6.3e-01 6.3e-01 5.7e-01
+hs-5.pt: rows   3200 width   8192 finite True  rel L2 2.76e-01  worst row 6.45e-01  per shard 3.3e-01 2.1e-01 2.9e-01 2.6e-01
+hs-6.pt: rows   8192 width   8192 finite True  rel L2 5.09e-01  worst row 7.89e-01  per shard 3.5e-01 5.0e-01 5.5e-01 6.0e-01
+hs-7.pt: rows   8192 width   8192 finite True  rel L2 6.25e-01  worst row 8.65e-01  per shard 6.2e-01 6.3e-01 6.2e-01 6.3e-01
+hs-8.pt: rows   3616 width   8192 finite True  rel L2 6.37e-01  worst row 8.58e-01  per shard 6.4e-01 6.4e-01 6.4e-01 6.4e-01
+FAIL
+FAIL
+SPPAIR done 13:12:03
+[2026-11-15 13:10:59 TP0 EP0] rig: replicated o_proj exchanges 100 (rows 8192)
+[2026-11-15 13:10:59 TP3 EP3] rig: replicated o_proj exchanges 100 (rows 8192)
+[2026-11-15 13:02:02 TP0 EP0] Load weight end. elapsed=3.32 s, type=MuseSparkForConditionalGeneration, quant=modelopt_fp4, quant_algo=NVFP4, avail mem=40.85 GB, mem usage=34.37 GB.
+[2026-11-15 13:08:01 TP1 EP1] Load weight end. elapsed=4.59 s, type=MuseSparkForConditionalGeneration, quant=modelopt_fp4, quant_algo=NVFP4, avail mem=39.46 GB, mem usage=35.76 GB.
+=== 2. NEGATIVE CONTROL (wrong rank order), must FAIL 13:12:03
+hs-4.pt: rows    832 width   8192 finite True  rel L2 6.15e-01  worst row 8.57e-01  per shard 6.4e-01 6.3e-01 6.3e-01 5.7e-01
+hs-5.pt: rows   3200 width   8192 finite True  rel L2 2.76e-01  worst row 6.45e-01  per shard 3.3e-01 2.1e-01 2.9e-01 2.6e-01
+hs-6.pt: rows   8192 width   8192 finite True  rel L2 5.09e-01  worst row 7.89e-01  per shard 3.5e-01 5.0e-01 5.5e-01 6.0e-01
+hs-7.pt: rows   8192 width   8192 finite True  rel L2 6.25e-01  worst row 8.65e-01  per shard 6.2e-01 6.3e-01 6.2e-01 6.3e-01
+hs-8.pt: rows   3616 width   8192 finite True  rel L2 6.37e-01  worst row 8.58e-01  per shard 6.4e-01 6.4e-01 6.4e-01 6.4e-01
+FAIL
+FAIL
+SPPAIR done 13:18:25
+=== 3. dummy 16K: N1 vs snap-U1 with --layernorm-sp-replicate-o-proj and forced lending 13:18:25
+pipelined-path log lines (tree b): 4
+aux-0.pt: rows  16384 width  40960 finite True  rel L2 3.38e-01  worst row 5.28e-01  per shard 2.6e-01 3.5e-01 3.6e-01 3.7e-01
+aux-1.pt: rows    640 width  40960 finite True  rel L2 3.59e-01  worst row 4.72e-01  per shard 3.6e-01 3.6e-01 3.6e-01 3.6e-01
+aux-2.pt: rows  16384 width  40960 finite True  rel L2 3.29e-01  worst row 5.05e-01  per shard 2.6e-01 3.4e-01 3.6e-01 3.6e-01
+aux-3.pt: rows   3616 width  40960 finite True  rel L2 3.64e-01  worst row 4.78e-01  per shard 3.6e-01 3.6e-01 3.7e-01 3.7e-01
+hs-0.pt: rows  16384 width   8192 finite True  rel L2 5.92e-01  worst row 8.70e-01  per shard 4.4e-01 6.2e-01 6.4e-01 6.4e-01
+hs-1.pt: rows    640 width   8192 finite True  rel L2 6.11e-01  worst row 8.07e-01  per shard 6.3e-01 6.3e-01 6.3e-01 5.5e-01
+hs-2.pt: rows  16384 width   8192 finite True  rel L2 5.71e-01  worst row 8.51e-01  per shard 4.3e-01 5.8e-01 6.3e-01 6.3e-01
+hs-3.pt: rows   3616 width   8192 finite True  rel L2 6.39e-01  worst row 8.33e-01  per shard 6.3e-01 6.4e-01 6.4e-01 6.5e-01
+FAIL
+FAIL
+SPPAIR done 13:22:31
+[2026-11-15 13:21:04 TP3 EP3] rig: expert lending {'stages': 1, 'loans': 2, 'borrowed': 1}
+[2026-11-15 13:21:36 TP0 EP0] rig: expert lending {'stages': 10, 'loans': 29, 'borrowed': 0}
+[2026-11-15 13:21:36 TP2 EP2] rig: expert lending {'stages': 10, 'loans': 29, 'borrowed': 9}
+[2026-11-15 13:21:36 TP3 EP3] rig: expert lending {'stages': 10, 'loans': 29, 'borrowed': 10}
+[2026-11-15 13:21:36 TP1 EP1] rig: expert lending {'stages': 10, 'loans': 29, 'borrowed': 10}
+=== 4. soak with both flags 13:22:31
+requests ok=48 failed=0 wall=418.4s
+tracebacks: 0; errors in load: 1
+[2026-11-15 13:27:57 TP3 EP3] rig: expert lending {'stages': 100, 'loans': 325, 'borrowed': 70}
+[2026-11-15 13:27:57 TP1 EP1] rig: expert lending {'stages': 100, 'loans': 325, 'borrowed': 100}
+[2026-11-15 13:27:57 TP2 EP2] rig: expert lending {'stages': 100, 'loans': 325, 'borrowed': 83}
+[2026-11-15 13:27:57 TP0 EP0] rig: expert lending {'stages': 100, 'loans': 325, 'borrowed': 72}
+=== 5. standard validation 13:32:16
+== pair
+n= 20000  first token same: True  top-5 overlap: 5/5  max |dlogprob|: 0.00000  greedy prefix: 96/96
+PASS
+PAIR done 13:39:57
+== smoke
+turn 0: n=6 prompt_tokens mean=20299 cached mean=42 TTFT mean=2.649 p50=2.556 max=3.255 s  decode tok/s mean=164.0 p50=98.0 min=64.2
+tracebacks: 0; errors in load: 1
+== eplb
+PASS
+RESULT: PASS
+== soak
+requests ok=48 failed=0 wall=281.7s
+tracebacks: 0; errors in load: 1
+== memcheck
+8
+========= ERROR SUMMARY: 20 errors
+0
+VALIDATE U1 done 14:06:46
+=== 6. real-like weights, both flags 14:06:46
+a (/work/serving/snap-U1): tracebacks 0; hidden dumps 12
+b (/work/serving/snap-U1): tracebacks 0; hidden dumps 12
+SPPAIR done 14:14:51
+PASS
+aux-1.pt rows 8192: 6.7e-02 (worst row 3.8e-01, rows > 0.05: 265) | 3.4e-01 (worst row 9.9e-01, rows > 0.05: 8165) | 7.9e-01 (worst row 1.2e+00, rows > 0.05: 8191) | 1.1e+00 (worst row 1.4e+00, rows > 0.05: 8191) | 1.2e+00 (worst row 1.4e+00, rows > 0.05: 8191)
+aux-3.pt rows 8192: 6.7e-02 (worst row 3.9e-01, rows > 0.05: 265) | 3.5e-01 (worst row 1.0e+00, rows > 0.05: 8167) | 8.1e-01 (worst row 1.2e+00, rows > 0.05: 8191) | 1.1e+00 (worst row 1.3e+00, rows > 0.05: 8192) | 1.2e+00 (worst row 1.4e+00, rows > 0.05: 8192)
+aux-4.pt rows 8192: 6.8e-02 (worst row 3.9e-01, rows > 0.05: 276) | 3.6e-01 (worst row 1.0e+00, rows > 0.05: 8192) | 8.3e-01 (worst row 1.3e+00, rows > 0.05: 8192) | 1.1e+00 (worst row 1.3e+00, rows > 0.05: 8192) | 1.3e+00 (worst row 1.4e+00, rows > 0.05: 8192)
+OPROJ CHAIN 8 U1 done 14:15:28

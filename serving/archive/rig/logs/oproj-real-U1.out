@@ -1,0 +1,18 @@
+=== real a/b: snap-U1 without and with --layernorm-sp-replicate-o-proj 14:15:45
+a (/work/serving/snap-U1): tracebacks 0; hidden dumps 12
+b (/work/serving/snap-U1): tracebacks 0; hidden dumps 12
+SPPAIR done 14:22:51
+[2026-11-15 14:20:46 TP1 EP1] rig: replicated o_proj exchanges 10 (rows 2048)
+aux-1.pt rows 8192: identical 0, rounding-level 7927 (median 7.7e-03, max 8.4e-03), far off 265 = 3.2% (median 0.37)
+aux-3.pt rows 8192: identical 0, rounding-level 7927 (median 7.7e-03, max 8.5e-03), far off 265 = 3.2% (median 0.37)
+aux-4.pt rows 8192: identical 0, rounding-level 7916 (median 7.7e-03, max 8.4e-03), far off 276 = 3.4% (median 0.37)
+PASS (far-off share at most 3.4%, limit 10%)
+=== real c: NEGATIVE CONTROL (wrong rank order) 14:22:58
+b (/work/serving/snap-U1): tracebacks 0; hidden dumps 12
+SPPAIR done 14:27:12
+Traceback (most recent call last):
+  File "/work/serving/rig/tests/first_layer_stats.py", line 39, in <module>
+    f"{int(((per_row > 0) & (per_row <= args.tol)).sum())} (median {float(small.median()):.1e}, max {float(small.max()):.1e}), "
+                                                                                                           ^^^^^^^^^^^
+RuntimeError: max(): Expected reduction dim to be specified for input.numel() == 0. Specify the reduction dim with the 'dim' argument.
+OPROJ REAL CHECK U1 done 14:27:16

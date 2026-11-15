@@ -1,0 +1,43 @@
+ensembles: baseline 34 members, check 3 34 members
+
+== 1. out of sample: baseline costs at 16 users, default threshold (scored run: 21,352 tok/s/GPU, TTFT first 46.8 s, later 0.299 s, decode p50 72.9, e2e p50 69.1)
+baseline @16, N=4                  tok/s/GPU  21494 [21215-21904]; TTFT later p90 0.50 [0.42-0.65] s, all 2.26; first 45.3; decode p50 84.3; e2e p50 73.5
+wall 194.0 s, tok/s/GPU 21497; TTFT p90 first 45.4 s, later 0.573 s (p50 0.382), all 2.616 s; decode p50 84.4; e2e p50 73.2, e2e mean 31.0 (latency sum) / 30.8 (span)
+  first wave 112.9 s in 151 chunks; later-turn prefill: SP 0.4 s in 1.2 batches of 4635 rows (5.5 requests), replicated 38.6 s in 248.9 batches of 1103 rows (1.5 requests); decode 35.3 s in 1656 steps, mean batch 13.5, 21.3 ms per step; idle 0.2 s
+
+== 2. patch-M costs at 32 users (check 3 = N 12: 28,448 tok/s/GPU, later 1.414 s, all 1.806 s, decode 84.7)
+N=4                                tok/s/GPU  26677 [25646-27792] (-6.3%, range -10.0..-2.4); TTFT later p90 0.62 [0.48-0.78] s, all 0.78; first 83.8; decode p50 56.8; e2e p50 50.6
+wall 156.3 s, tok/s/GPU 26684; TTFT p90 first 83.8 s, later 0.690 s (p50 0.484), all 0.823 s; decode p50 57.1; e2e p50 50.7, e2e mean 19.6 (latency sum) / 19.5 (span)
+  first wave 92.3 s in 145 chunks; later-turn prefill: SP 0.7 s in 2.6 batches of 4416 rows (5.0 requests), replicated 26.3 s in 134.1 batches of 2071 rows (2.8 requests); decode 29.1 s in 858 steps, mean batch 26.8, 33.9 ms per step; idle 0.1 s
+N=8                                tok/s/GPU  27881 [27123-28424] (-2.1%, range -4.8..-0.2); TTFT later p90 1.08 [0.89-1.18] s, all 1.28; first 83.8; decode p50 72.4; e2e p50 58.6
+N=12                               tok/s/GPU  28483 [28039-28724] (+0.0%, range -1.6..+0.8); TTFT later p90 1.50 [1.41-1.52] s, all 1.73; first 83.8; decode p50 85.4; e2e p50 62.6
+wall 146.4 s, tok/s/GPU 28489; TTFT p90 first 83.8 s, later 1.510 s (p50 0.777), all 1.876 s; decode p50 85.5; e2e p50 64.8, e2e mean 21.1 (latency sum) / 21.0 (span)
+  first wave 92.3 s in 145 chunks; later-turn prefill: SP 14.2 s in 38.2 batches of 7242 rows (9.6 requests), replicated 0.8 s in 6.0 batches of 1786 rows (2.6 requests); decode 30.0 s in 950 steps, mean batch 24.1, 31.6 ms per step; idle 0.1 s
+N=16                               tok/s/GPU  28591 [27984-28757] (+0.4%, range -1.8..+1.0); TTFT later p90 1.96 [1.77-2.15] s, all 2.26; first 83.8; decode p50 95.8; e2e p50 63.3
+wall 145.8 s, tok/s/GPU 28594; TTFT p90 first 83.8 s, later 1.915 s (p50 0.950), all 2.323 s; decode p50 93.5; e2e p50 64.7, e2e mean 21.0 (latency sum) / 20.9 (span)
+  first wave 92.3 s in 145 chunks; later-turn prefill: SP 14.1 s in 27.8 batches of 10087 rows (13.4 requests), replicated 1.0 s in 7.1 batches of 1238 rows (1.6 requests); decode 31.0 s in 1030 steps, mean batch 22.1, 30.1 ms per step; idle 0.1 s
+N=20                               tok/s/GPU  28390 [27634-28793] (-0.3%, range -3.0..+1.1); TTFT later p90 2.54 [2.31-2.62] s, all 2.74; first 83.8; decode p50 107.1; e2e p50 61.3
+N=24                               tok/s/GPU  28115 [27431-28550] (-1.3%, range -3.7..+0.2); TTFT later p90 2.86 [2.43-2.92] s, all 3.10; first 83.8; decode p50 119.4; e2e p50 60.4
+wall 148.3 s, tok/s/GPU 28131; TTFT p90 first 83.8 s, later 2.894 s (p50 1.276), all 3.099 s; decode p50 117.8; e2e p50 63.6, e2e mean 21.0 (latency sum) / 21.0 (span)
+  first wave 92.3 s in 145 chunks; later-turn prefill: SP 13.2 s in 20.8 batches of 13361 rows (17.7 requests), replicated 1.2 s in 8.2 batches of 1815 rows (2.6 requests); decode 34.2 s in 1268 steps, mean batch 18.2, 27.0 ms per step; idle 0.1 s
+N=12, --layernorm-sp-min-tokens 1024 tok/s/GPU  28514 [27999-28749] (+0.1%, range -1.7..+0.9); TTFT later p90 1.50 [1.40-1.52] s, all 1.73; first 83.8; decode p50 85.6; e2e p50 62.6
+wall 146.3 s, tok/s/GPU 28516; TTFT p90 first 83.9 s, later 1.483 s (p50 0.906), all 1.690 s; decode p50 84.1; e2e p50 60.6, e2e mean 20.8 (latency sum) / 20.7 (span)
+  first wave 92.3 s in 145 chunks; later-turn prefill: SP 17.0 s in 50.6 batches of 5588 rows (7.4 requests), replicated 0.8 s in 10.4 batches of 631 rows (1.0 requests); decode 31.3 s in 1051 steps, mean batch 21.8, 29.8 ms per step; idle 0.2 s
+N=12, --layernorm-sp-min-tokens 2048 tok/s/GPU  28516 [28036-28735] (+0.1%, range -1.6..+0.9); TTFT later p90 1.50 [1.40-1.52] s, all 1.73; first 83.8; decode p50 85.5; e2e p50 62.6
+wall 146.3 s, tok/s/GPU 28518; TTFT p90 first 83.8 s, later 1.519 s (p50 0.834), all 1.773 s; decode p50 85.9; e2e p50 63.5, e2e mean 21.0 (latency sum) / 20.9 (span)
+  first wave 92.3 s in 145 chunks; later-turn prefill: SP 14.5 s in 38.1 batches of 7417 rows (9.9 requests), replicated 0.9 s in 6.2 batches of 936 rows (1.3 requests); decode 30.8 s in 991 steps, mean batch 23.1, 31.1 ms per step; idle 0.1 s
+N=8, sp-min 1024                   tok/s/GPU  28024 [27161-28482] (-1.6%, range -4.6..-0.0); TTFT later p90 1.04 [0.97-1.07] s, all 1.24; first 83.8; decode p50 74.7; e2e p50 59.8
+N=16, sp-min 1024                  tok/s/GPU  28595 [27983-28793] (+0.4%, range -1.8..+1.1); TTFT later p90 1.96 [1.81-2.15] s, all 2.26; first 83.8; decode p50 95.9; e2e p50 63.4
+
+== 3. patch-M costs at 16 users (TTFT gate ~0.70 s: 2 x stock's 0.336-0.358 s)
+16 users, N=4                      tok/s/GPU  24190 [22967-25269] (+0.0%, range -5.1..+4.5); TTFT later p90 0.42 [0.27-0.58] s, all 1.64; first 37.4; decode p50 85.9; e2e p50 76.5
+16 users, N=12                     tok/s/GPU  24190 [22967-25269] (+0.0%, range -5.1..+4.5); TTFT later p90 0.42 [0.27-0.58] s, all 1.64; first 37.4; decode p50 85.9; e2e p50 76.5
+16 users, N=16                     tok/s/GPU  24190 [22967-25269] (+0.0%, range -5.1..+4.5); TTFT later p90 0.42 [0.27-0.58] s, all 1.64; first 37.4; decode p50 85.9; e2e p50 76.5
+16 users, N=20                     tok/s/GPU  24788 [23797-25762] (+2.5%, range -1.6..+6.5); TTFT later p90 0.79 [0.60-0.92] s, all 3.04; first 37.4; decode p50 101.0; e2e p50 81.6
+16 users, N=24                     tok/s/GPU  25487 [24732-25915] (+5.4%, range +2.2..+7.1); TTFT later p90 1.48 [1.24-1.75] s, all 3.65; first 37.4; decode p50 137.2; e2e p50 87.9
+16 users, N=12, sp-min 1024        tok/s/GPU  24120 [23437-25018] (-0.3%, range -3.1..+3.4); TTFT later p90 0.40 [0.27-0.65] s, all 1.71; first 37.4; decode p50 86.5; e2e p50 77.9
+wall 172.8 s, tok/s/GPU 24133; TTFT p90 first 37.5 s, later 0.423 s (p50 0.320), all 2.195 s; decode p50 85.5; e2e p50 75.7, e2e mean 35.1 (latency sum) / 34.8 (span)
+  first wave 93.2 s in 151 chunks; later-turn prefill: SP 13.8 s in 98.5 batches of 1675 rows (2.1 requests), replicated 19.9 s in 164.9 batches of 700 rows (1.0 requests); decode 39.5 s in 1691 steps, mean batch 13.6, 23.3 ms per step; idle 0.2 s
+16 users, N=12, sp-min 2048        tok/s/GPU  24271 [23172-25194] (+0.3%, range -4.2..+4.2); TTFT later p90 0.39 [0.26-0.53] s, all 1.63; first 37.4; decode p50 86.7; e2e p50 77.1
+wall 171.9 s, tok/s/GPU 24279; TTFT p90 first 37.5 s, later 0.428 s (p50 0.319), all 2.060 s; decode p50 86.9; e2e p50 77.1, e2e mean 35.3 (latency sum) / 35.0 (span)
+  first wave 93.2 s in 151 chunks; later-turn prefill: SP 3.3 s in 18.6 batches of 2594 rows (3.1 requests), replicated 28.7 s in 252.8 batches of 917 rows (1.2 requests); decode 39.6 s in 1682 steps, mean batch 13.6, 23.6 ms per step; idle 0.2 s

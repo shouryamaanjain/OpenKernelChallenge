@@ -1,0 +1,164 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -117,9 +117,6 @@
+     NMT1 == 512 && NMT2 == 256,
+     "NMTSH shifts assume 2^9 / 2^8 m-tiles");  // m-tiles per expert: W13 (8 gate + 8 up rows each), W2
+ constexpr int CA = 8;                          // schedule cost of an A unit
+-#ifndef CA16
+-#define CA16 10  // ... of an A16 unit (9-16 tokens: two MMAs per decoded word)
+-#endif
+ // A unit order: the A16 experts' units come first (higher counts); cumulative cost of the first u of them, and its
+ // inverse (the unit at cumulative cost c)
+ __device__ __forceinline__ int acost(int u, int n16u) {
+@@ -130,9 +127,9 @@
+ }
+ constexpr unsigned FULL = 0xffffffffu;
+ 
+-// control words in global memory (zero between calls)
+-// C_DQS + 2 seg + ph: sub-queue claims
+-constexpr int C_XPREP = 2, C_DQ = 4, C_DQS = 8, C_CNT1 = 64, C_CNT2 = 96;
++// control words in global memory (zero between calls), offsets within a counter set: C_DQ + ph pool claims,
++// C_CNT1 / C_CNT2 + expert finished m-tiles
++constexpr int C_XPREP = 2, C_DQ = 4, C_CNT1 = 64, C_CNT2 = 96;
+ constexpr int XPREP_PER_CTA = 1;
+ // Route-row launches release the token-tile packing per block of packing rounds (set-relative ctrl words
+ // [C_XBLK, C_XBLK + XBLOCKS)), so a W13 unit waits only for the block holding its pass's last item.
+@@ -142,21 +139,14 @@
+   const int rounds = (total + gridDim.x * 32 - 1) / (gridDim.x * 32);
+   return (rounds + XBLOCKS - 1) / XBLOCKS;
+ }
++// ctrl: [0, 256) per-device words (C_PREVN), counter set 0, counter set 1, then the generation
+ constexpr int CSET0 = 256, CSET = 128, C_GEN = CSET0 + 2 * CSET;
+-//  // ctrl: [unused 0, 256) [set 0] [set 1] [generation]  // C_DQ + ph: pool claims  // cnt1/cnt2: finished m-tiles per
+-//  expert
+ constexpr int C_PREVN = 16;  // ctrl[C_PREVN + copy]: pairs (M * ROW_SLOTS) of the last call that used that copy
+ constexpr size_t CROWS = (size_t)(MAXPAIRS + 1) * HD;  // elements per copy of inter / zbuf
+ 
+ #ifndef CLR_DELAY_NS
+ #define CLR_DELAY_NS \
+   8000  // the helper's sentinel restore starts this long after its warp starts (off the startup burst)
+-#endif
+-#ifndef SS_NS
+-#define SS_NS 700
+-#endif
+-#ifndef DF_MAXE
+-#define DF_MAXE 4
+ #endif
+ #ifndef WC16
+ // Schedule cost of a W unit by token variant, in the units of CA. Measured on H200 (unit time medians of ~19.5 /
+@@ -292,22 +282,6 @@
+   uint8_t* prevr;  // per copy: the local expert of every (token, slot) of the last call that used it
+ };
+ 
+-// Unit pools: every A expert's NMT m-tiles = [static: NMT - lp - lg][local pool: lp][global slice: lg].
+-// Static parts of all
+-// A experts, expert-major, are split over the CTAs as before; an expert's local pool is claimed first by the CTAs whose
+-// static range touched it (no expert switch for them); the global pool = every expert's slice, expert-major, for CTAs
+-// that run out early. Pool budget D (A units) of the phase: 3/4 local, 1/4 global.
+-__host__ __device__ __forceinline__ int lpool_lp(int D, int nAe, int NMT) {
+-  if (nAe <= 0) return 0;
+-  const int lp = D * 3 / 4 / nAe;
+-  return lp < NMT / 4 ? lp : NMT / 4;
+-}
+-__host__ __device__ __forceinline__ int lpool_lg(int D, int nAe, int NMT) {
+-  if (nAe <= 0) return 0;
+-  const int lg = (D - lpool_lp(D, nAe, NMT) * nAe) / nAe;
+-  return lg < NMT / 8 ? lg : NMT / 8;
+-}
+-
+ // largest o < n with wb[o] <= i
+ __device__ __forceinline__ int wfind(const int* wb, int n, int i) {
+   int lo = 0, hi = n - 1;
+@@ -839,16 +813,12 @@
+   mbar_arrive_release(bars_s + slot * 8);  // consumers read descriptors after the full barrier
+ }
+ 
++__device__ __forceinline__ void fence_proxy_async_global() {
++  asm volatile("fence.proxy.async.global;" ::: "memory");
++}
++
+ // Loader warp (lane 0): the token tile of every W stage, one TMA from the packed tiles (xp: written by every CTA
+ // at kernel start; ip: written by the W13 epilogues), into the stage's slot after its weights, on the same barrier.
+-__device__ __forceinline__ unsigned char* smem_dyn() {
+-  extern __shared__ __align__(128) unsigned char smem_d[];
+-  return smem_d;
+-}
+-__device__ __forceinline__ void fence_proxy_async_global() {
+-  asm volatile("fence.proxy.async.global;" ::: "memory");
+-}
+-
+ __device__ void loader(const Params& p, Sched& S, const Desc* descs, uint32_t ring_s, uint32_t bars_s, int lane) {
+   bool xready = false;
+   int xready_blk = -1;  // route-row launches: packing blocks known complete
+@@ -1133,18 +1103,8 @@
+ }
+ 
+ // A unit: this warp's K slice (granules 4 warp .. 4 warp + 3) of one m-tile
+-template <bool PROBE = false>
+-__device__ __forceinline__ void stage_mma(
+-    const unsigned char* st_smem,
+-    int warp,
+-    int lane,
+-    const uint4 (&bq)[8][2],
+-    float (&acc)[4],
+-    uint32_t pb0 = 0,
+-    uint32_t pp0 = 0,
+-    uint32_t pb1 = 0,
+-    uint32_t pp1 = 0,
+-    uint32_t* pok = nullptr) {
++__device__ __forceinline__ void
++stage_mma(const unsigned char* st_smem, int warp, int lane, const uint4 (&bq)[8][2], float (&acc)[4]) {
+   const unsigned char* piece = st_smem + warp * GPW * GRAN;
+   float acc2[4] = {0.f, 0.f, 0.f, 0.f};
+   const uint32_t k16 = 16u + ((uint32_t)warp >> 8);  // (opaque 16)
+@@ -1280,12 +1240,6 @@
+ // 8 wg + 4 + wi (rows 16 wi of each of its warpgroup's two m64 tiles); every token of the pass at once with wgmma
+ // (decoded weights from registers, the token tile from the stage's slot). A stage waits for all its wgmma groups
+ // before it releases its slot.
+-#ifndef STAG_A_NS
+-#define STAG_A_NS 450
+-#endif
+-#ifndef STAG_W_NS
+-#define STAG_W_NS 350
+-#endif
+ template <int NV>
+ __device__ __forceinline__ void run_w(
+     const Params& p,
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh
+@@ -62,22 +62,6 @@
+       "r"(parity),
+       "n"(1000000)
+       : "memory");
+-}
+-__device__ __forceinline__ bool mbar_try(uint32_t bar, uint32_t parity) {
+-  uint32_t ok;
+-  asm volatile(
+-      "{\n"
+-      ".reg .pred p;\n"
+-      "mbarrier.test_wait.parity.shared::cta.b64 p, [%1], %2;\n"
+-      "selp.u32 %0, 1, 0, p;\n"
+-      "}\n"
+-      : "=r"(ok)
+-      : "r"(bar), "r"(parity)
+-      : "memory");
+-  return ok != 0;
+-}
+-__device__ __forceinline__ void prefetch_l1(const void* p) {
+-  asm volatile("prefetch.global.L1 [%0];" ::"l"(p));
+ }
+ __device__ __forceinline__ int ld_relaxed(const int* p) {
+   int v;
+@@ -148,12 +132,6 @@
+ }
+ __device__ __forceinline__ void cp_async4(uint32_t dst, const void* src) {
+   asm volatile("cp.async.ca.shared.global [%0], [%1], 4;" ::"r"(dst), "l"(src) : "memory");
+-}
+-__device__ __forceinline__ void cp_async_arrive(uint32_t bar) {
+-  asm volatile("cp.async.mbarrier.arrive.noinc.shared::cta.b64 [%0];" ::"r"(bar) : "memory");
+-}
+-__device__ __forceinline__ void fence_proxy_async() {
+-  asm volatile("fence.proxy.async.shared::cta;" ::: "memory");
+ }
+ __device__ __forceinline__ uint32_t hmul2(uint32_t a, uint32_t b) {
+   uint32_t d;

@@ -1,0 +1,36 @@
+Part 1: predicted / measured slowdown at 8, 16, 24, 32 held SMs
+  qkv    16384 tile 192x192 (1032 tiles,  7.82 per CTA): measured 1.21 1.29 1.29 1.37 | dynamic 1.12 1.12 1.25 1.38 (max err 0.17) | static 1.75 1.88 1.88 2.00 (max err 0.63)
+  qkv    16384 tile 256x128 (1152 tiles,  8.73 per CTA): measured 1.21 1.29 1.29 1.37 | dynamic 1.11 1.11 1.22 1.33 (max err 0.18) | static 1.78 1.78 1.89 1.89 (max err 0.60)
+    -> best of both tiles and both schedulers for qkv 16384: max error 0.17
+  qkv     8192 tile 192x192 ( 516 tiles,  3.91 per CTA): measured 1.45 1.44 1.43 1.61 | dynamic 1.25 1.25 1.25 1.50 (max err 0.20) | static 1.75 2.00 2.00 2.00 (max err 0.57)
+  qkv     8192 tile 256x128 ( 576 tiles,  4.36 per CTA): measured 1.45 1.44 1.43 1.61 | dynamic 1.00 1.00 1.20 1.20 (max err 0.45) | static 1.60 1.60 1.60 1.60 (max err 0.17)
+    -> best of both tiles and both schedulers for qkv 8192: max error 0.17
+  qkv     4096 tile 192x192 ( 264 tiles,  2.00 per CTA): measured 1.85 1.85 1.86 1.84 | dynamic 1.50 1.50 1.50 1.50 (max err 0.36) | static 2.00 2.00 2.00 2.00 (max err 0.16)
+  qkv     4096 tile 256x128 ( 288 tiles,  2.18 per CTA): measured 1.85 1.85 1.86 1.84 | dynamic 1.00 1.00 1.00 1.00 (max err 0.86) | static 1.33 1.33 1.33 1.33 (max err 0.53)
+    -> best of both tiles and both schedulers for qkv 4096: max error 0.16
+  qkv     2048 tile 192x192 ( 132 tiles,  1.00 per CTA): measured 1.85 1.85 1.85 1.85 | dynamic 2.00 2.00 2.00 2.00 (max err 0.15) | static 2.00 2.00 2.00 2.00 (max err 0.15)
+  qkv     2048 tile 256x128 ( 144 tiles,  1.09 per CTA): measured 1.85 1.85 1.85 1.85 | dynamic 1.00 1.00 1.00 1.00 (max err 0.85) | static 1.00 1.00 1.00 1.00 (max err 0.85)
+    -> best of both tiles and both schedulers for qkv 2048: max error 0.15
+  o_proj 16384 tile 192x192 (3698 tiles, 28.02 per CTA): measured 1.13 1.22 1.22 1.36 | dynamic 1.03 1.10 1.21 1.28 (max err 0.12) | static 1.93 1.93 1.93 1.93 (max err 0.80)
+  o_proj 16384 tile 256x128 (4096 tiles, 31.03 per CTA): measured 1.13 1.22 1.22 1.36 | dynamic 1.06 1.12 1.19 1.28 (max err 0.09) | static 1.94 1.94 1.94 1.94 (max err 0.81)
+    -> best of both tiles and both schedulers for o_proj 16384: max error 0.09
+  o_proj  8192 tile 192x192 (1849 tiles, 14.01 per CTA): measured 1.24 1.37 1.33 1.44 | dynamic 1.00 1.07 1.20 1.27 (max err 0.30) | static 1.87 1.87 1.87 1.87 (max err 0.63)
+  o_proj  8192 tile 256x128 (2048 tiles, 15.52 per CTA): measured 1.24 1.37 1.33 1.44 | dynamic 1.06 1.12 1.19 1.31 (max err 0.25) | static 1.88 1.88 1.88 1.88 (max err 0.64)
+    -> best of both tiles and both schedulers for o_proj 8192: max error 0.25
+  o_proj  4096 tile 192x192 ( 946 tiles,  7.17 per CTA): measured 1.36 1.43 1.43 1.50 | dynamic 1.00 1.12 1.12 1.25 (max err 0.36) | static 1.75 1.75 1.75 1.75 (max err 0.39)
+  o_proj  4096 tile 256x128 (1024 tiles,  7.76 per CTA): measured 1.36 1.43 1.43 1.50 | dynamic 1.12 1.12 1.25 1.38 (max err 0.30) | static 1.75 1.75 1.88 1.88 (max err 0.45)
+    -> best of both tiles and both schedulers for o_proj 4096: max error 0.30
+  o_proj  2048 tile 192x192 ( 473 tiles,  3.58 per CTA): measured 1.57 1.54 1.56 1.67 | dynamic 1.00 1.25 1.25 1.25 (max err 0.57) | static 1.50 1.50 1.50 1.75 (max err 0.08)
+  o_proj  2048 tile 256x128 ( 512 tiles,  3.88 per CTA): measured 1.57 1.54 1.56 1.67 | dynamic 1.25 1.25 1.25 1.50 (max err 0.32) | static 1.50 1.75 2.00 2.00 (max err 0.44)
+    -> best of both tiles and both schedulers for o_proj 2048: max error 0.08
+  even choosing the best tile and scheduler per row separately, one row misses by 0.30; no single scheduler fits all rows, and neither reproduces the near-independence from the held count: the model does NOT reproduce the measurements
+Part 2 (measured factors only): qkv-side time for 16,384 rows (unsplit = gather + GEMM)
+  unsplit: 1.459 ms
+  4 equal    [4096, 4096, 4096, 4096]: 1.294 ms
+  2 equal    [8192, 8192]: 1.258 ms
+  best uneven [1024, 2048, 5120, 8192]: 1.202 ms
+  best uneven [2048, 1024, 5120, 8192]: 1.202 ms
+  best uneven [2048, 5120, 9216]: 1.205 ms
+  best uneven [3072, 1024, 7168, 5120]: 1.207 ms
+  best uneven [3072, 7168, 6144]: 1.209 ms
+  best uneven [2048, 1024, 4096, 9216]: 1.209 ms

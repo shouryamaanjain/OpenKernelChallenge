@@ -1,0 +1,43 @@
+=== scales a/b: snap-S2 without and with lending 16:01:56
+a (/work/serving/snap-S2): tracebacks 0; hidden dumps 6
+b (/work/serving/snap-S2): tracebacks 0; hidden dumps 6
+SPPAIR done 16:11:14
+[2026-11-15 16:10:28 TP2 EP2] rig: expert lending {'stages': 1, 'loans': 3, 'borrowed': 1}
+[2026-11-15 16:10:28 TP1 EP1] rig: expert lending {'stages': 1, 'loans': 3, 'borrowed': 1}
+aux-1.pt rows 8192: identical 6383, rounding-level 1809 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+PASS (expected rounding; 1 forwards)
+=== scales c: NEGATIVE CONTROL (another expert's scale) 16:11:18
+b (/work/serving/snap-S2): tracebacks 0; hidden dumps 6
+SPPAIR done 16:14:52
+aux-1.pt rows 8192: identical 6328, rounding-level 1864 (max 4.9e-03), above 0.02: 0 (max 4.9e-03)
+FAIL (expected wrong; 1 forwards)
+LENDING SCALES CHECK S2 done 16:14:56
+=== 1. N1 vs R1 at 16K 16:14:56
+a (/work/serving/snap-N1): tracebacks 0; hidden dumps 10
+b (/work/serving/snap-R1): tracebacks 0; hidden dumps 10
+SPPAIR done 16:24:21
+aux-0.pt rows 12000: identical 3000, rounding-level 8734 (median 7.7e-03, max 8.7e-03), far off 266 = 2.2% (median 0.37)
+aux-1.pt rows 16384: identical 4095, rounding-level 11902 (median 7.7e-03, max 8.6e-03), far off 387 = 2.4% (median 0.37)
+aux-3.pt rows 16384: identical 4088, rounding-level 11892 (median 7.7e-03, max 8.5e-03), far off 404 = 2.5% (median 0.37)
+PASS (far-off share at most 2.5%, limit 10%)
+=== 2. S2 + forced lending at 16K vs R1 16:24:32
+b (/work/serving/snap-S2): tracebacks 0; hidden dumps 10
+SPPAIR done 16:30:53
+[2026-11-15 16:28:51 TP3 EP3] rig: expert lending {'stages': 10, 'loans': 29, 'borrowed': 10}
+[2026-11-15 16:28:51 TP1 EP1] rig: expert lending {'stages': 10, 'loans': 29, 'borrowed': 10}
+aux-0.pt rows 12000: identical 9516, rounding-level 2484 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+aux-1.pt rows 16384: identical 13212, rounding-level 3172 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+aux-3.pt rows 16384: identical 13038, rounding-level 3346 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+PASS (expected rounding; 3 forwards)
+=== 3. U1 + lending + replicated o_proj at 16K vs R1 16:31:04
+b (/work/serving/snap-U1): tracebacks 0; hidden dumps 10
+SPPAIR done 16:35:52
+aux-0.pt rows 12000: identical 0, rounding-level 11610 (median 7.8e-03, max 8.4e-03), far off 390 = 3.2% (median 0.37)
+aux-1.pt rows 16384: identical 0, rounding-level 15865 (median 7.8e-03, max 8.5e-03), far off 519 = 3.2% (median 0.37)
+aux-3.pt rows 16384: identical 0, rounding-level 15869 (median 7.8e-03, max 8.5e-03), far off 515 = 3.1% (median 0.37)
+PASS (far-off share at most 3.2%, limit 10%)
+=== 4. V2 + forced lending (v2) at 16K vs R1 16:36:03
+launch b failed
+FAIL (expected rounding; 0 forwards)
+REAL 16K CHECK done 16:37:52
+=== real a/b: snap-V2 without and with lending 16:37:52

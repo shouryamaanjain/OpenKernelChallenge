@@ -1,0 +1,1030 @@
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+index fde24cc..efd7ae2 100644
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -51,9 +51,9 @@ constexpr int TOPK = 8;  // routes per token (the router's top-k)
+ #endif
+ constexpr int ROW_SLOTS = ROW_SLOTS_N;  // routing slots per input row: TOPK, or 1 in the route-row build
+ static_assert(ROW_SLOTS == 1 || ROW_SLOTS == TOPK, "routing slots per row");
+-// One slot per row is the route-row build: every input row is one local route of a token, in (token, slot)
+-// order, a token's rows consecutive. Launch l takes rows [l MAXM, (l + 1) MAXM), which hold exactly the routes of
+-// tokens [launch_tokens[l], launch_tokens[l + 1]).
++// One slot per row is the route-row build: each input row is one local route. Launch l's rows [l MAXM, (l + 1) MAXM)
++// hold exactly the routes of tokens [launch_tokens[l], launch_tokens[l + 1]), grouped by local expert, in token
++// order within an expert (laid out by nvfp4_experts_routes.cuh).
+ constexpr bool ROUTE_ROWS = ROW_SLOTS == 1;
+ constexpr int MAX_CTAS = 135;  // persistent grid size the schedule's per-CTA arrays hold
+ #ifdef MPASS
+@@ -109,6 +109,13 @@ constexpr int SLOT = HAS_W_PATH ? wst(WMAXN) + WMAXN * 256 : STAGE;
+ #endif
+ constexpr int MAXM = MAXM_N;
+ constexpr int MAXPAIRS = MAXM * ROW_SLOTS;
++// Rows per copy of the inter / zbuf scratch and of prev_routes: the same in every build, because calls of
++// different builds share the scratch and restore each other's rows.
++#ifndef SCRATCH_PAIRS_N
++#error "SCRATCH_PAIRS_N: the row scratch's rows per copy, one value for every build of a process"
++#endif
++constexpr int SCRATCH_PAIRS = SCRATCH_PAIRS_N;
++static_assert(SCRATCH_PAIRS >= MAXPAIRS, "scratch rows");
+ // Padding rows of a launch's packed W-pass tiles: at most 16 P - 1 per expert of P passes (nv rounds ceil(ne / P)
+ // up to 16), and a launch has at most (MAXPAIRS + NEXP (WMAXN - 1)) / WMAXN passes. Mirrored in the Python op.
+ constexpr int TILE_PAD_ROWS = 16 * ((MAXPAIRS + NEXP * (WMAXN - 1)) / WMAXN) - NEXP;
+@@ -142,7 +149,7 @@ __device__ __forceinline__ int pack_rounds_per_block(int total) {
+ // ctrl: [0, 256) per-device words (C_PREVN), counter set 0, counter set 1, then the generation
+ constexpr int CSET0 = 256, CSET = 128, C_GEN = CSET0 + 2 * CSET;
+ constexpr int C_PREVN = 16;  // ctrl[C_PREVN + copy]: pairs (M * ROW_SLOTS) of the last call that used that copy
+-constexpr size_t CROWS = (size_t)(MAXPAIRS + 1) * HD;  // elements per copy of inter / zbuf
++constexpr size_t CROWS = (size_t)(SCRATCH_PAIRS + 1) * HD;  // elements per copy of inter / zbuf
+ 
+ #ifndef CLR_DELAY_NS
+ #define CLR_DELAY_NS \
+@@ -169,6 +176,10 @@ __device__ __forceinline__ int pair_token(const int* row_token, int pair) {
+   return ROUTE_ROWS ? __ldg(row_token + pair) : pair / ROW_SLOTS;
+ }
+ 
++// Forward declared: Sched follows.
++struct Sched;
++__device__ __forceinline__ int list_pair(const Sched& S, int i);
++
+ __device__ __forceinline__ int wcost(int nv) {  // schedule cost of a W unit (its m-tiles x full K) by token variant
+   return nv <= 16    ? WC16
+          : nv <= 32  ? WC32
+@@ -234,10 +245,16 @@ struct Sched {
+   alignas(16) float postw[HD];  // 1 + post_norm_w
+   int ready1[NEXP];             // cnt1 / cnt2 of the expert reached its total (set by the first warp that saw it)
+   int ready2[NEXP];
+-  unsigned short pairs[MAXPAIRS];
+-  unsigned char eid[MAXPAIRS];  // local expert of every (token, slot), NEXP if not local
++  // Token builds only: route rows arrive grouped by expert, so their lists are the row order itself.
++  unsigned short pairs[ROUTE_ROWS ? 1 : MAXPAIRS];
++  unsigned char eid[ROUTE_ROWS ? 1 : MAXPAIRS];  // local expert of every (token, slot), NEXP if not local
+ };
+ 
++// The (token, slot) pair, or the row, at position i of the per-expert lists (expert e's start at S.off[e]).
++__device__ __forceinline__ int list_pair(const Sched& S, int i) {
++  return ROUTE_ROWS ? i : (int)S.pairs[i];
++}
++
+ constexpr int RING_OFF = 0;
+ constexpr int PART_OFF = RING_OFF + NSLOT * SLOT;  // partial sums [NPART][NCW][32 lanes] float4
+ constexpr int BAR_OFF = PART_OFF + NPART * NCW * 32 * 16;
+@@ -253,19 +270,16 @@ static_assert(
+     !HAS_W_PATH || (NPART * NCW * 32 * 16 >= 64 * 256 && NPART * NCW * 32 * 16 >= WMAXN * 128), "W13 staging tile");
+ static_assert(NSLOT >= 2, "the first two A units are requested into slots 0 and 1 at kernel start");
+ 
+-// token_rows entries: a token's first row in the low bits, its route count (<= TOPK) above.
+-constexpr int TOKEN_ROWS_SHIFT = 24;
+-constexpr int TOKEN_ROWS_FIRST_MASK = (1 << TOKEN_ROWS_SHIFT) - 1;
+-
+ struct Params {
+   const __nv_bfloat16* x;
+   uint8_t* xp;  // packed token tiles of the W passes (W13 B operand), written at kernel start
+   uint8_t* ip;  // packed inter tiles of the W passes (W2 B operand), written by W13 epilogues
+   const int* ids;
+   const float* topw;
+-  const int* row_token;      // route-row build: the token of each row of this launch
+-  const int* token_rows;     // route-row build: every token of the call, first row | route count << TOKEN_ROWS_SHIFT
++  const int* row_token;   // route-row build: the token of each row of this launch
++  const int* token_rows;  // route-row build: [tokens][TOPK] the rows of a token's local routes in its launch, then -1
+   const int* launch_tokens;  // route-row build: first token of each launch, num_tokens past the last token
++  const int* launch_counts;  // route-row build: [launches][NEXP] rows of each local expert
+   int launch;                // route-row build: this launch's index
+   int M, local_start;
+   int rr;      // round-robin A units when a phase has no W units
+@@ -275,7 +289,7 @@ struct Params {
+   const float* gs1;
+   const float* gs2;
+   const float* postw;
+-  __nv_bfloat16* inter;  // two copies (by call parity) of [MAXPAIRS + 1][HD]
++  __nv_bfloat16* inter;  // two copies (by call parity) of [SCRATCH_PAIRS + 1][HD]
+   __nv_bfloat16* zbuf;   // two copies, as inter
+   __nv_bfloat16* out;
+   int* ctrl;
+@@ -296,10 +310,10 @@ __device__ __forceinline__ int wfind(const int* wb, int n, int i) {
+ }
+ 
+ #define SNAKE_FLIP(r, ph) (((r) & 1) != 0)
+-// This CTA's work in phase ph: W units i = r G + (r even ? b : G - 1 - b) (snake over CTAs, counted in
+-// build_order), then a contiguous range of A units sized so that every CTA's cost is about the same. The W cost of
+-// every CTA comes from a difference array: in each snake row, each W expert's units cover one range of CTAs.
+-// Run by the reducer warp at kernel start (off the critical path); published through S.rready[ph].
++// This CTA's work in phase ph: W units i = r G + (r even ? b : G - 1 - b) (snake over CTAs, counted in build_order),
++// then a contiguous range of A units that evens out the CTAs' costs. Each CTA's W cost comes from a difference
++// array (per snake row, a W expert's units cover one range of CTAs). Run by the reducer warp at kernel start (off
++// the critical path); published through S.rready[ph].
+ __device__ __forceinline__ void cta_range_body(Sched& S, int ph, int lane) {
+   // compact code (no unrolled loops, two divisions): it runs cold at kernel start, ahead of the first weights
+   const int G = gridDim.x, b = blockIdx.x;
+@@ -602,8 +616,8 @@ __device__ void build_order(Sched& S, int lane, const Params& p, uint32_t ring_s
+ }
+ 
+ // consumer warps: per-expert pair lists in token order (deterministic, identical in every CTA)
+-// Consumer warps 1-7 build them while warp 0 builds the schedule, which keeps ~1.3 us of cold code off the
+-// consumers' start-up path; offsets come straight from the counts.
++// Warps 1-7 build them while warp 0 builds the schedule (~1.3 us of cold code off the consumers' start-up path);
++// offsets come straight from the counts.
+ __device__ void build_pairs7(Sched& S, const Params& p, int warp, int lane) {
+   const int npairs = p.M * ROW_SLOTS, wi = warp - 1;
+   const int seg = ((npairs + NCW - 2) / (NCW - 1) + 31) / 32 * 32;
+@@ -847,7 +861,7 @@ __device__ void loader(const Params& p, Sched& S, const Desc* descs, uint32_t ri
+         if (d.ncols <= LT_MAXR && (d.kind == 1 || *reinterpret_cast<volatile int*>(&S.ready1[d.e]))) {
+           for (int i = lane; i < d.ncols * (HD * 2 / 32); i += 32) {
+             const int r = i / (HD * 2 / 32), sct = i % (HD * 2 / 32);
+-            const int pair = S.pairs[S.off[d.e] + d.col0 + r];
++            const int pair = list_pair(S, S.off[d.e] + d.col0 + r);
+             const char* row = reinterpret_cast<const char*>(
+                 d.kind == 1 ? p.x + (size_t)pair_token(p.row_token, pair) * HD : p.inter + S.coff + (size_t)pair * HD);
+             cp_async16_ca(smem_u32(S.tscr + lane), row + sct * 32);
+@@ -913,7 +927,7 @@ __device__ __forceinline__ void pack_item(const Params& p, const Sched& S, int i
+     // the pass holding route t: passes end at (ps + 1) cnt / P, rounded down
+     const int ps = ((t + 1) * P + cnt - 1) / cnt - 1;
+     const int nn = t - ps * cnt / P;
+-    const int pair = S.pairs[S.off[e] + t];
++    const int pair = list_pair(S, S.off[e] + t);
+     const uint4* src = reinterpret_cast<const uint4*>(p.x + (size_t)pair_token(p.row_token, pair) * HD + j * 64);
+     uint4 L[8];
+ #pragma unroll
+@@ -980,14 +994,16 @@ __device__ void helper(const Params& p, Sched& S, int lane) {
+   const bool active = S.cnt[lane] > 0;
+   const int t1 = NMT1 * S.nche[lane];
+   bool done1 = !active;
+-  // Sentinel restore, off the critical path: this call's routing is recorded for the next call (its copy), and the
+-  // rows the previous call wrote in the other copy (which the next call uses) go back to 0xFFFF here, mid-call,
+-  // by every CTA's helper warp (pairs b, b + G, ...), instead of in the combine at the very end.
+-  const int npairs = p.M * ROW_SLOTS, c = S.cpar, c2 = c ^ 1;
++  // Sentinel restore, mid-call and off the critical path (not in the combine): this call's routing is recorded for
++  // the next call (its copy); the rows the previous call wrote in the other copy (the next call's) go back to
++  // 0xFFFF, by every CTA's helper warp (pairs b, b + G, ...).
++  // (a route-row launch's rows are the first S.off[NEXP] of its MAXM)
++  const int npairs = ROUTE_ROWS ? S.off[NEXP] : p.M * ROW_SLOTS, c = S.cpar, c2 = c ^ 1;
+   // record: local expert, + 64 for a W expert (its W13 output goes to packed tiles: only its z rows are written)
+   for (int i = blockIdx.x * 32 + lane; i < npairs; i += gridDim.x * 32) {
+-    const int e = S.eid[i];
+-    p.prevr[c * MAXPAIRS + i] = (uint8_t)(e < NEXP && S.cnt[e] >= WMIN ? e + 64 : e);
++    int e = ROUTE_ROWS ? __ldg(p.ids + i) - p.local_start : (int)S.eid[i];
++    if ((unsigned)e > (unsigned)NEXP) e = NEXP;
++    p.prevr[c * SCRATCH_PAIRS + i] = (uint8_t)(e < NEXP && S.cnt[e] >= WMIN ? e + 64 : e);
+   }
+   if (blockIdx.x == 0 && lane == 0) p.ctrl[C_PREVN + c] = npairs;
+   const int np2 = ld_relaxed(p.ctrl + C_PREVN + c2);
+@@ -1007,7 +1023,7 @@ __device__ void helper(const Params& p, Sched& S, int lane) {
+   auto touch = [&](int e) {
+     const int nc = min(S.cnt[e], 3), base = S.off[e];  // (L1 holds about 3 rows next to the weight ring)
+     for (int t = 0; t < nc; t++) {
+-      const char* row = reinterpret_cast<const char*>(p.inter + S.coff + (size_t)S.pairs[base + t] * HD);
++      const char* row = reinterpret_cast<const char*>(p.inter + S.coff + (size_t)list_pair(S, base + t) * HD);
+ #pragma unroll 4
+       for (int k = lane; k < HD * 2 / 32; k += 32)
+         cp_async16_ca(smem_u32(S.tscr + lane), row + k * 32);
+@@ -1018,7 +1034,7 @@ __device__ void helper(const Params& p, Sched& S, int lane) {
+     if (!clr_done && gtime() >= t_clear) {
+       if (todo == 0) {  // next batch: one candidate per lane
+         const int q = pc + lane * (int)gridDim.x;
+-        const int v = q < np2 ? p.prevr[c2 * MAXPAIRS + q] : NEXP;
++        const int v = q < np2 ? p.prevr[c2 * SCRATCH_PAIRS + q] : NEXP;
+         todo = __ballot_sync(FULL, (v & 63) < NEXP);
+         wmask = __ballot_sync(FULL, v >= 64);
+         if (todo == 0) {
+@@ -1067,7 +1083,7 @@ load_b(const Params& p, Sched& S, const Desc& d, int warp, int lane, uint4 (&bq)
+   const int g = lane >> 2, c = lane & 3;
+   const int kbase = warp * KPW + 16 * c;
+   const bool valid = g < d.ncols;
+-  const int pair = valid ? (int)S.pairs[S.off[d.e] + d.col0 + g] : 0;
++  const int pair = valid ? list_pair(S, S.off[d.e] + d.col0 + g) : 0;
+   if (d.kind == 1) {
+     const __nv_bfloat16* src = p.x + (size_t)pair_token(p.row_token, pair) * HD + kbase;
+ #pragma unroll
+@@ -1148,8 +1164,8 @@ epilogue(const Params& p, const Sched& S, const Desc& d, int lane, const float (
+   const int base = S.off[d.e] + d.col0;
+   const int ca = 2 * c, cb = ca + 1;
+   // branch-free (this code runs cold from DRAM the first time): columns past the unit's tokens write a scratch row
+-  const int pa = ca < d.ncols ? (int)S.pairs[base + min(ca, d.ncols - 1)] : MAXPAIRS;
+-  const int pb = cb < d.ncols ? (int)S.pairs[base + min(cb, d.ncols - 1)] : MAXPAIRS;
++  const int pa = ca < d.ncols ? list_pair(S, base + min(ca, d.ncols - 1)) : SCRATCH_PAIRS;
++  const int pb = cb < d.ncols ? list_pair(S, base + min(cb, d.ncols - 1)) : SCRATCH_PAIRS;
+   if (d.kind == 1) {
+     const float gsc = S.gs1[d.e];
+     const int f = 8 * d.mt + g;
+@@ -1175,9 +1191,9 @@ epilogue(const Params& p, const Sched& S, const Desc& d, int lane, const float (
+     atomicAdd(p.ctrl + S.cbase + (d.kind == 1 ? C_CNT1 : C_CNT2) + d.e, 1);  // ncols 0: dry pass
+ }
+ 
+-// W epilogues as rolled loops: two accumulator quads per iteration, then the (register) array shifts down by 8 with
+-// static indices. Unrolled, each token variant's epilogue is ~9 KB of code that a CTA's first unit of the variant
+-// fetches cold behind the in-flight weights.
++// W epilogues as rolled loops (two accumulator quads per iteration, then the register array shifts down by 8 with
++// static indices): unrolled, each token variant's ~9 KB epilogue is fetched cold by a CTA's first unit of it,
++// behind the in-flight weights.
+ // W13: a W unit's 16 m-tiles are 128 inter features, exactly one W2 token-tile stage (NV x 256 B); each lane writes
+ // its values into a shared-memory copy of that tile (same layout), copied out afterwards with coalesced 16-byte stores.
+ template <int NV>
+@@ -1223,7 +1239,7 @@ epilogue_wc(const Params& p, const Sched& S, const Desc& d, float (&acc)[NV / 2]
+       for (int h = 0; h < 2; h++) {
+         // branch-free: padding columns write a scratch row (the last of zbuf, never read)
+         const int col = 8 * (j + q) + 2 * c + h;
+-        const size_t row = (size_t)(col < d.ncols ? (int)S.pairs[base + min(col, d.ncols - 1)] : MAXPAIRS) * HD;
++        const size_t row = (size_t)(col < d.ncols ? list_pair(S, base + min(col, d.ncols - 1)) : SCRATCH_PAIRS) * HD;
+         zb[row] = to_bf16(rb(acc[4 * q + h]) * w0);
+         zb[row + 8] = to_bf16(rb(acc[4 * q + 2 + h]) * w1);
+       }
+@@ -1496,7 +1512,7 @@ __device__ void consumer(
+           // W13 B fragments are the x rows of the unit's tokens: an expert with the same token columns (every expert
+           // at bs 1) reuses them as they are; W2 rows (inter) belong to the (token, expert) pair and always reload
+           const int tok = d.kind == 1 && (lane >> 2) < d.ncols
+-                              ? pair_token(p.row_token, (int)S.pairs[S.off[d.e] + d.col0 + (lane >> 2)])
++                              ? pair_token(p.row_token, list_pair(S, S.off[d.e] + d.col0 + (lane >> 2)))
+                               : -1;
+           if (!(d.kind == 1 && key_prev >> 24 == 1 && __all_sync(FULL, tok == tok_prev)))
+             load_b(p, S, d, warp, lane, bq);
+@@ -1517,9 +1533,8 @@ __device__ void consumer(
+     }
+     // a W unit (32 stages)
+ #ifndef A_PATH_ONLY
+-    // Builds for small batches compile only the token variants they can meet; every other
+-    // variant's code stays out of the binary (cold instruction fetch after the L2 flush: a smaller kernel starts
+-    // faster)
++    // Builds for small batches compile only the token variants they can meet; every other variant's code stays out
++    // of the binary (cold instruction fetch after the L2 flush: a smaller kernel starts faster)
+     switch (d.nv) {
+       case 16:
+         run_w<16>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+@@ -1569,10 +1584,9 @@ __device__ void reducer(const Params& p, Sched& S, float4* part, uint32_t bars_s
+ #ifndef A_PATH_ONLY
+   if (S.nW[1] > 0) cta_range(S, 1, lane);  // phase 0's: warp 0 at kernel start
+ #endif
+-  // n = -2, -1: dry passes through this same loop body (an A unit of each kind with no columns: scratch-row stores,
+-  // no count, no barriers) while the warp waits for the first unit anyway. Its code is cold, and fetched later
+-  // under the weight stream the first epilogue took ~4.6 us, which left this warp units behind the consumers and
+-  // delayed every expert's W13 completion (the W2 handoff).
++  // n = -2, -1: dry passes through this loop body (an A unit of each kind with no columns: scratch-row stores, no
++  // count, no barriers) while the warp waits anyway: fetched cold under the weight stream, the first epilogue took
++  // ~4.6 us, leaving this warp units behind and delaying every expert's W13 completion (the W2 handoff).
+   for (int n = -2;; n++) {
+     const int b = (n + NPART) % NPART;
+     const uint32_t pfull = bars_s + (4 * NSLOT + b) * 8, pempty = bars_s + (4 * NSLOT + NPART + b) * 8;
+@@ -1627,47 +1641,51 @@ __device__ void reducer(const Params& p, Sched& S, float4* part, uint32_t bars_s
+   }
+ }
+ 
+-// A token of the combine: row0 is its first z row of this launch, the result which of the TOPK rows after it
+-// are its local routes. Requests this thread's slice of each of them into stage ([route][32 lanes][2]); the caller
+-// commits the cp.async group. Route rows: the routing weight of this lane's route is requested along with z.
++// This thread's slice of the z row of a token's route r. row is lane r's row of the token (route rows, see
++// stage_token), or the token's first row (token builds: its slots' rows are consecutive).
++__device__ __forceinline__ const uint4* route_z(const Params& p, const Sched& S, int row, int r, int f) {
++  const int z_row = ROUTE_ROWS ? __shfl_sync(FULL, row, r) : row + r;
++  return reinterpret_cast<const uint4*>(p.zbuf + S.coff + (size_t)z_row * HD + f);
++}
++
++// A token of the combine: returns which of its TOPK routes are local, and requests this thread's slice of each
++// one's z into stage ([route][32 lanes][2]; the caller commits the cp.async group). Route rows: row_entry, kept in
++// row, is lane r's entry of the token's row list (route r's row, -1 past the local routes), and the lane's routing
++// weight is requested with z. Token builds: row is the token's first row.
+ __device__ __forceinline__ unsigned stage_token(
+-    const Params& p,
+-    const Sched& S,
+-    int t,
+-    int token_rows_entry,
+-    int f,
+-    int lane,
+-    uint4* stage,
+-    int& row0,
+-    float& topw) {
++    const Params& p, const Sched& S, int t, int row_entry, int f, int lane, uint4* stage, int& row, float& topw) {
+   unsigned okm;
+   if (ROUTE_ROWS) {
+-    row0 = (token_rows_entry & TOKEN_ROWS_FIRST_MASK) - p.launch * MAXM;
+-    okm = (1u << (token_rows_entry >> TOKEN_ROWS_SHIFT)) - 1u;
+-    topw = (okm >> lane & 1) != 0 ? __ldg(p.topw + row0 + lane) : 0.f;
++    row = row_entry;
++    okm = __ballot_sync(FULL, row >= 0);
++    topw = row >= 0 ? __ldg(p.topw + row) : 0.f;
+   } else {
+-    row0 = t * ROW_SLOTS;
+-    const int e = lane < ROW_SLOTS ? (int)S.eid[row0 + lane] : NEXP;
++    row = t * ROW_SLOTS;
++    const int e = lane < ROW_SLOTS ? (int)S.eid[row + lane] : NEXP;
+     okm = __ballot_sync(FULL, e < NEXP);
+   }
+-  const uint4* zb = reinterpret_cast<const uint4*>(p.zbuf + S.coff + (size_t)row0 * HD + f);
+   // every route's z slice in flight at once (one round trip), straight into shared memory
+ #pragma unroll 1
+   for (unsigned m = okm; m; m &= m - 1) {
+     const int r = __ffs(m) - 1;
+-    cp_async16(smem_u32(stage + (r * 32 + lane) * 2), zb + (size_t)r * (HD / 8));
+-    cp_async16(smem_u32(stage + (r * 32 + lane) * 2 + 1), zb + (size_t)r * (HD / 8) + 1);
++    const uint4* z = route_z(p, S, row, r, f);
++    cp_async16(smem_u32(stage + (r * 32 + lane) * 2), z);
++    cp_async16(smem_u32(stage + (r * 32 + lane) * 2 + 1), z + 1);
+   }
+   return okm;
+ }
+ 
+-// out[t] = sum over t's local slots of topw * z / rms(z). Token t goes to CTA t % grid; consumer warp w takes
+-// features [512 w, 512 w + 512), 16 per lane. Compact on purpose: this code runs once per launch at its very end,
+-// when its instructions may have left L2: rolled slot loops, z staged in the (now idle) weight ring. The 8-slot
+-// builds preload the first 8 tokens' routing weights at kernel start. A route-row launch gives a CTA tens of
+-// tokens, each a chain of memory round trips: there the next token's z and routing weights are requested (into a
+-// second staging buffer) before this token's are waited for, and the token_rows entry of the token after that
+-// one round trip earlier still.
++// Lane r's entry of token t's row list (route rows).
++__device__ __forceinline__ int token_row(const Params& p, int t, int lane) {
++  return lane < TOPK ? __ldg(p.token_rows + (size_t)t * TOPK + lane) : -1;
++}
++
++// out[t] = sum over t's local slots of topw * z / rms(z); token t on CTA t % grid, consumer warp w on features
++// [512 w, 512 w + 512), 16 per lane. Compact (it runs once per launch, at the end, its code may have left L2): rolled
++// slot loops, z staged in the idle weight ring; 8-slot builds preload the first 8 tokens' routing weights at kernel
++// start. Route rows (tens of tokens per CTA, each a chain of round trips): the next token's z and routing weights
++// go into a second staging buffer before this token's are waited for, and the row list of the token after that one
++// round trip earlier still.
+ __device__ void combine(const Params& p, Sched& S, unsigned char* ring, int warp, int lane) {
+   constexpr int FPW = HD / NCW;              // features per warp
+   constexpr int STAGE_U4 = NCW * TOPK * 64;  // uint4 of one staging buffer: [warp][route][32 lanes][2]
+@@ -1680,14 +1698,14 @@ __device__ void combine(const Params& p, Sched& S, unsigned char* ring, int warp
+   const int ntok = ROUTE_ROWS ? __ldg(p.launch_tokens + p.launch + 1) - tok0 : p.M;
+   // the ring is shared: no warp stages z into it before every consumer warp of the CTA is done with its last unit
+   if ((int)blockIdx.x < ntok) asm volatile("bar.sync 1, %0;" ::"n"(NCW * 32) : "memory");
+-  int row0 = 0, row0_next = 0, token_rows_next = 0;
++  int row0 = 0, row0_next = 0, token_row_next = -1;
+   unsigned okm = 0, okm_next = 0;
+   float topw = 0.f, topw_next = 0.f;
+   if (ROUTE_ROWS && (int)blockIdx.x < ntok) {
+     const int t = tok0 + blockIdx.x;
+-    okm = stage_token(p, S, t, __ldg(p.token_rows + t), f, lane, stages, row0, topw);
++    okm = stage_token(p, S, t, token_row(p, t, lane), f, lane, stages, row0, topw);
+     asm volatile("cp.async.commit_group;" ::: "memory");
+-    if ((int)(blockIdx.x + gridDim.x) < ntok) token_rows_next = __ldg(p.token_rows + t + gridDim.x);
++    if ((int)(blockIdx.x + gridDim.x) < ntok) token_row_next = token_row(p, t + gridDim.x, lane);
+   }
+   int it = 0;
+   for (int j = blockIdx.x; j < ntok; j += gridDim.x, it++) {
+@@ -1697,24 +1715,24 @@ __device__ void combine(const Params& p, Sched& S, unsigned char* ring, int warp
+       okm_next = 0;
+       if (j + (int)gridDim.x < ntok)
+         okm_next = stage_token(
+-            p, S, t + gridDim.x, token_rows_next, f, lane, stages + ((it + 1) & 1) * STAGE_U4, row0_next, topw_next);
+-      if (j + 2 * (int)gridDim.x < ntok) token_rows_next = __ldg(p.token_rows + t + 2 * gridDim.x);
++            p, S, t + gridDim.x, token_row_next, f, lane, stages + ((it + 1) & 1) * STAGE_U4, row0_next, topw_next);
++      if (j + 2 * (int)gridDim.x < ntok) token_row_next = token_row(p, t + 2 * gridDim.x, lane);
+       // all but the group just committed: this token's rows
+       asm volatile("cp.async.commit_group;\ncp.async.wait_group 1;" ::: "memory");
+     } else {
+       okm = stage_token(p, S, t, 0, f, lane, stage, row0, topw);
+       asm volatile("cp.async.commit_group;\ncp.async.wait_all;" ::: "memory");
+     }
+-    const uint4* zb = reinterpret_cast<const uint4*>(p.zbuf + S.coff + (size_t)row0 * HD + f);
+     float* cred = S.cred[it & 1][warp];
+ #pragma unroll 1
+     for (unsigned m = okm; m; m &= m - 1) {
+       const int r = __ffs(m) - 1;
++      const uint4* zb = route_z(p, S, row0, r, f);
+       uint4 z0 = stage[(r * 32 + lane) * 2], z1 = stage[(r * 32 + lane) * 2 + 1];
+       for (int ns = 32; __any_sync(FULL, has_sent4(z0) | has_sent4(z1)); ns = min(ns * 2, 128)) {  // not written yet
+         __nanosleep(ns);
+-        z0 = __ldcg(zb + (size_t)r * (HD / 8));
+-        z1 = __ldcg(zb + (size_t)r * (HD / 8) + 1);
++        z0 = __ldcg(zb);
++        z1 = __ldcg(zb + 1);
+         stage[(r * 32 + lane) * 2] = z0;
+         stage[(r * 32 + lane) * 2 + 1] = z1;
+       }
+@@ -1844,6 +1862,8 @@ __global__ void __launch_bounds__(NTHREADS, 1) moe_kernel(
+   if (ROUTE_ROWS && __ldg(p.launch_tokens + p.launch) == __ldg(p.launch_tokens + p.launch + 1)) return;
+   // routing ids first: their DRAM round trip overlaps the barrier set-up
+   const int npairs = p.M * ROW_SLOTS;
++  // Route rows come counted and grouped by expert: no ids to read, no lists to build.
++  const int nlist = ROUTE_ROWS ? 0 : npairs;
+   // control counters: two sets alternating by call (generation = exits so far / CTAs); the previous call (stream
+   // order: complete) used the other set, which this call clears for the next one -- no fence or last-CTA clean-up
+   const unsigned gen = tid == 0 ? (unsigned)ld_relaxed(p.ctrl + C_GEN) : 0u;
+@@ -1852,7 +1872,7 @@ __global__ void __launch_bounds__(NTHREADS, 1) moe_kernel(
+ #pragma unroll
+   for (int u = 0; u < NIDV; u++) {
+     const int i = tid + u * NTHREADS;
+-    idv[u] = i < npairs ? __ldg(p.ids + i) : 0;
++    idv[u] = i < nlist ? __ldg(p.ids + i) : 0;
+   }
+ #if defined(A_PATH_ONLY) && !defined(MPASS)
+   const int fid2 = (warp == 0 && 32 + lane < npairs) ? __ldg(p.ids + 32 + lane) : 0;  // routing ids 32..63
+@@ -1870,7 +1890,7 @@ __global__ void __launch_bounds__(NTHREADS, 1) moe_kernel(
+     }
+     asm volatile("fence.mbarrier_init.release.cluster;" ::: "memory");
+   }
+-  if (tid < NEXP) S.cnt[tid] = 0;
++  if (tid < NEXP) S.cnt[tid] = ROUTE_ROWS ? __ldg(p.launch_counts + p.launch * NEXP + tid) : 0;
+   if (tid == 0) {
+     S.rr = p.rr;
+     S.early = 0;
+@@ -1931,24 +1951,24 @@ __global__ void __launch_bounds__(NTHREADS, 1) moe_kernel(
+   for (int u = 0; u < NIDV; u++) {
+     const int i = tid + u * NTHREADS;
+     const int le = idv[u] - p.local_start;
+-    if (i < npairs) S.eid[i] = (unsigned)le < (unsigned)NEXP ? (unsigned char)le : (unsigned char)NEXP;
++    if (i < nlist) S.eid[i] = (unsigned)le < (unsigned)NEXP ? (unsigned char)le : (unsigned char)NEXP;
+   }
+ #ifndef A_PATH_ONLY  // the A-only builds take at most 256 routing ids: the loads above cover them
+   // the rest in groups of 8 loads in flight (one load per iteration is a serial L2 round trip each)
+   constexpr int NIDG = 8;
+ #pragma unroll 1
+-  for (int i0 = tid + NIDV * NTHREADS; i0 < npairs; i0 += NIDG * NTHREADS) {
++  for (int i0 = tid + NIDV * NTHREADS; i0 < nlist; i0 += NIDG * NTHREADS) {
+     int idg[NIDG];
+ #pragma unroll
+     for (int u = 0; u < NIDG; u++) {
+       const int i = i0 + u * NTHREADS;
+-      idg[u] = i < npairs ? __ldg(p.ids + i) : 0;
++      idg[u] = i < nlist ? __ldg(p.ids + i) : 0;
+     }
+ #pragma unroll
+     for (int u = 0; u < NIDG; u++) {
+       const int i = i0 + u * NTHREADS;
+       const int le = idg[u] - p.local_start;
+-      if (i < npairs) S.eid[i] = (unsigned)le < (unsigned)NEXP ? (unsigned char)le : (unsigned char)NEXP;
++      if (i < nlist) S.eid[i] = (unsigned)le < (unsigned)NEXP ? (unsigned char)le : (unsigned char)NEXP;
+     }
+   }
+ #else
+@@ -1962,9 +1982,9 @@ __global__ void __launch_bounds__(NTHREADS, 1) moe_kernel(
+   __syncthreads();
+   if (blockIdx.x == gridDim.x - 1 && tid < CSET) p.ctrl[CSET0 + CSET - (S.cbase - CSET0) + tid] = 0;
+ #pragma unroll 1
+-  for (int b = warp * 32; b < npairs; b += NTHREADS) {
++  for (int b = warp * 32; b < nlist; b += NTHREADS) {
+     const int i = b + lane;
+-    const int e = i < npairs ? S.eid[i] : NEXP;
++    const int e = i < nlist ? S.eid[i] : NEXP;
+     const unsigned m = __match_any_sync(FULL, e);
+     if (e < NEXP && lane == __ffs(m) - 1) atomicAdd(&S.cnt[e], __popc(m));
+   }
+@@ -2005,7 +2025,7 @@ __global__ void __launch_bounds__(NTHREADS, 1) moe_kernel(
+       mbar_arrive(bars_s + 8);
+ #endif
+     }
+-    if (warp < NCW) {
++    if (!ROUTE_ROWS && warp < NCW) {
+       build_pairs7(S, p, warp, lane);
+     }
+   }
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh
+index bb77f98..0166afe 100644
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh
+@@ -17,11 +17,11 @@ struct ExpertOperands {
+   tvm::ffi::TensorView w13_scale;         // [32] fp32, 128 x the BF16 global scale of the gate/up weights
+   tvm::ffi::TensorView w2_scale;          // [32] fp32, 128 x the BF16 global scale of the down weights
+   tvm::ffi::TensorView post_norm_weight;  // [4096] fp32, applied before the post-expert norm
+-  tvm::ffi::TensorView inter;             // [2 * (MAXPAIRS + 1), 4096] bf16 scratch, 0xFFFF between calls
++  tvm::ffi::TensorView inter;             // [2 * (SCRATCH_PAIRS + 1), 4096] bf16 scratch, 0xFFFF between calls
+   tvm::ffi::TensorView zbuf;              // as inter
+   tvm::ffi::TensorView token_tiles;       // uint8 scratch for the packed operand tiles
+   tvm::ffi::TensorView inter_tiles;       // as token_tiles
+-  tvm::ffi::TensorView prev_routes;       // [2 * MAXPAIRS] uint8 scratch
++  tvm::ffi::TensorView prev_routes;       // [2 * SCRATCH_PAIRS] uint8 scratch
+   tvm::ffi::TensorView ctrl;              // [1024] int32 scratch, zero at first use
+ };
+ 
+@@ -40,9 +40,13 @@ inline Params shared_params(
+   TensorMatcher({NEXP, NMT2, 32, GRAN}).with_dtype<uint8_t>().with_device(device).verify(ops.w2);
+   TensorMatcher({NEXP}).with_dtype<fp32_t>().with_device(device).verify(ops.w13_scale).verify(ops.w2_scale);
+   TensorMatcher({HD}).with_dtype<fp32_t>().with_device(device).verify(ops.post_norm_weight);
+-  TensorMatcher({2 * (MAXPAIRS + 1), HD}).with_dtype<bf16_t>().with_device(device).verify(ops.inter).verify(ops.zbuf);
++  TensorMatcher({2 * (SCRATCH_PAIRS + 1), HD})  //
++      .with_dtype<bf16_t>()
++      .with_device(device)
++      .verify(ops.inter)
++      .verify(ops.zbuf);
+   TensorMatcher({tile_bytes}).with_dtype<uint8_t>().with_device(device).verify(ops.token_tiles).verify(ops.inter_tiles);
+-  TensorMatcher({2 * MAXPAIRS}).with_dtype<uint8_t>().with_device(device).verify(ops.prev_routes);
++  TensorMatcher({2 * SCRATCH_PAIRS}).with_dtype<uint8_t>().with_device(device).verify(ops.prev_routes);
+   TensorMatcher({1024}).with_dtype<int32_t>().with_device(device).verify(ops.ctrl);
+   CHECK_HOST(tile_bytes.unwrap() >= static_cast<int64_t>(MAXPAIRS + TILE_PAD_ROWS) * 2 * HD)
+       << "tile scratch too small: " << tile_bytes.unwrap();
+@@ -149,8 +153,6 @@ inline void muse_spark_nvfp4_experts_route_rows_forward(
+   CHECK_HOST(table_ints.unwrap() == RouteTable::ints(total_tokens))
+       << "route_table has " << table_ints.unwrap() << " elements, need " << RouteTable::ints(total_tokens);
+   const RouteTable table(static_cast<int*>(route_table.data_ptr()), total_tokens);
+-  // First rows must fit TOKEN_ROWS_FIRST_MASK.
+-  CHECK_HOST(table.num_launches * MAXM <= (int64_t{1} << TOKEN_ROWS_SHIFT)) << "too many tokens: " << total_tokens;
+ 
+   CUtensorMap maps[4];
+   Params p = shared_params(
+@@ -160,21 +162,22 @@ inline void muse_spark_nvfp4_experts_route_rows_forward(
+       num_blocks,
+       maps);
+   const auto* ids = static_cast<const int*>(topk_ids.data_ptr());
++  const auto* weights = static_cast<const float*>(topk_weights.data_ptr());
+   const int layout_tokens = static_cast<int>(total_tokens), layout_start = static_cast<int>(local_start);
+-  // Grid-stride and memory-bound: 256 threads per block is arbitrary; at most the persistent grid's blocks.
+-  constexpr int layout_block = 256;
+-  const auto layout_blocks = static_cast<uint32_t>(std::min<int64_t>(num_blocks, div_ceil(total_tokens, layout_block)));
+-  LaunchKernel(layout_blocks, layout_block, device.unwrap())(
+-      route_counts_kernel, ids, layout_tokens, layout_start, table);
+-  LaunchKernel(1, LAYOUT_THREADS, device.unwrap())(route_starts_kernel, layout_tokens, table);
+-  LaunchKernel(layout_blocks, layout_block, device.unwrap())(
+-      route_rows_kernel, ids, static_cast<const float*>(topk_weights.data_ptr()), layout_tokens, layout_start, table);
++  const auto chunks = static_cast<uint32_t>(table.num_chunks);
++  LaunchKernel(chunks, CHUNK_TOKENS, device.unwrap())(route_counts_kernel, ids, layout_tokens, layout_start, table);
++  LaunchKernel(1, NEXP, device.unwrap())(route_chunks_kernel, layout_tokens, table);
++  LaunchKernel(chunks, CHUNK_TOKENS, device.unwrap())(route_starts_kernel, ids, layout_tokens, layout_start, table);
++  LaunchKernel(1, NEXP, device.unwrap())(route_experts_kernel, table);
++  LaunchKernel(chunks, CHUNK_TOKENS, device.unwrap())(
++      route_rows_kernel, ids, weights, layout_tokens, layout_start, table);
+   p.M = MAXM;
+   p.dqgrab = 2;  // as the 8-slot builds above one token
+   p.x = static_cast<const __nv_bfloat16*>(hidden_states.data_ptr());
+   p.out = static_cast<__nv_bfloat16*>(out.data_ptr());
+   p.token_rows = table.token_rows;
+   p.launch_tokens = table.launch_tokens;
++  p.launch_counts = table.launch_counts;
+   for (int64_t launch = 0; launch < table.num_launches; launch++) {
+     p.launch = static_cast<int>(launch);
+     p.ids = table.row_ids + launch * MAXM;
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh
+index 2b0a68b..b5328af 100644
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh
+@@ -1,4 +1,4 @@
+-// The route-row layout kernels: one local route per row, launches of whole tokens.
++// The route-row layout kernels: one local route per row, launches of whole tokens, a launch's rows grouped by expert.
+ #pragma once
+ 
+ #include "nvfp4_experts.cuh"
+@@ -7,119 +7,231 @@ namespace sglang {
+ 
+ namespace {
+ 
+-// A token's routes stay in one launch: the next token opens a new launch once this many rows are laid out, so a
+-// launch holds at most LAUNCH_FILL_ROWS - 1 + TOPK = MAXM rows.
++// A token's routes stay in one launch: the next token opens a new one once this many rows are laid out (<= MAXM rows).
+ constexpr int LAUNCH_FILL_ROWS = MAXM - (TOPK - 1);
+-constexpr int LAYOUT_THREADS = 1024;  // one block scans all counts: the most threads a block can have
++// Tokens per block (one per thread) of the per-token layout kernels. Arbitrary: a call spreads over the device,
++// the per-chunk prefix stays short.
++constexpr int CHUNK_TOKENS = 256;
+ 
+ // The route-row layout of one call, in one int32 scratch buffer.
+ struct RouteTable {
+   int* row_ids;        // [launches * MAXM] global expert id of each row, -1 on unused rows
+   float* row_weights;  // [launches * MAXM]
+   int* row_token;      // [launches * MAXM]
+-  int* token_rows;     // [tokens] first row | route count << TOKEN_ROWS_SHIFT
++  int* token_rows;     // [tokens * TOPK] the rows of a token's local routes within its launch, slot order, then -1
++  int* token_launch;   // [tokens]
+   int* launch_tokens;  // [launches + 1] first token of each launch; num_tokens past the last token
+-  int* launch_base;    // [launches] packed (gap-free) index of each launch's first row
+-  int64_t num_launches;
++  int* launch_counts;  // [launches * NEXP] rows of each local expert
++  int* expert_first;   // [launches * NEXP] the launch's first row of the expert, less its routes in earlier launches
++  int* chunk_expert;   // [chunks * NEXP] routes of each expert in the chunk, then in the chunks before it
++  int* chunk_start;    // [chunks] local routes in the chunks before it
++  int num_launches, num_chunks;
+ 
+   static int64_t launches(int64_t num_tokens) {
+     return (num_tokens * TOPK + LAUNCH_FILL_ROWS - 1) / LAUNCH_FILL_ROWS;  // enough for every slot being local
+   }
++  static int64_t chunks(int64_t num_tokens) {
++    return (num_tokens + CHUNK_TOKENS - 1) / CHUNK_TOKENS;
++  }
+   static int64_t ints(int64_t num_tokens) {
+     const int64_t n = launches(num_tokens);
+-    return 3 * n * MAXM + num_tokens + (n + 1) + n;
++    return 3 * n * MAXM + num_tokens * (TOPK + 1) + (n + 1) + 2 * n * NEXP + chunks(num_tokens) * (NEXP + 1);
+   }
+-  RouteTable(int* base, int64_t num_tokens) : num_launches(launches(num_tokens)) {
++  RouteTable(int* base, int64_t num_tokens)
++      : num_launches(static_cast<int>(launches(num_tokens))), num_chunks(static_cast<int>(chunks(num_tokens))) {
++    const int64_t rows = static_cast<int64_t>(num_launches) * MAXM;
+     row_ids = base;
+-    row_weights = reinterpret_cast<float*>(row_ids + num_launches * MAXM);
+-    row_token = row_ids + 2 * num_launches * MAXM;
+-    token_rows = row_token + num_launches * MAXM;
+-    launch_tokens = token_rows + num_tokens;
+-    launch_base = launch_tokens + num_launches + 1;
++    row_weights = reinterpret_cast<float*>(row_ids + rows);
++    row_token = row_ids + 2 * rows;
++    token_rows = row_token + rows;
++    token_launch = token_rows + num_tokens * TOPK;
++    launch_tokens = token_launch + num_tokens;
++    launch_counts = launch_tokens + num_launches + 1;
++    expert_first = launch_counts + num_launches * NEXP;
++    chunk_expert = expert_first + num_launches * NEXP;
++    chunk_start = chunk_expert + num_chunks * NEXP;
+   }
+ };
+ 
+-__device__ __forceinline__ int local_routes(const int* ids, int local_start) {
+-  int n = 0;
++// Five kernels lay out a call's local routes, one row each. Packed in (token, slot) order, token t starts at start[t]
++// (the local routes of the tokens before it), in launch start[t] / LAUNCH_FILL_ROWS; there a route's row is its
++// expert's first row plus that expert's routes in the launch's earlier tokens (a stable sort by expert). A token's
++// expert ids are distinct.
++
++// Runs first (block per chunk, thread per token): within the chunk, each token's start (left in token_launch) and
++// each local route's earlier routes to its expert (left in token_rows); the chunk's routes per expert; all rows unused.
++__global__ void __launch_bounds__(CHUNK_TOKENS)
++    route_counts_kernel(const int* __restrict__ ids, int num_tokens, int local_start, RouteTable table) {
++  __shared__ unsigned routed[CHUNK_TOKENS / 32][NEXP];  // per warp and expert: the lanes whose token routes to it
++  __shared__ int warp_routes[CHUNK_TOKENS / 32];
++  const int tid = threadIdx.x, warp = tid >> 5, lane = tid & 31;
++  const int t = blockIdx.x * CHUNK_TOKENS + tid;
++  const int num_rows = table.num_launches * MAXM;
++  for (int r = t; r < num_rows; r += gridDim.x * CHUNK_TOKENS)
++    table.row_ids[r] = -1;
++  int local[TOPK];  // all of a token's ids in flight together
++#pragma unroll
++  for (int k = 0; k < TOPK; k++)
++    local[k] = t < num_tokens ? ids[(size_t)t * TOPK + k] - local_start : -1;
++  unsigned mine = 0;
+ #pragma unroll
+   for (int k = 0; k < TOPK; k++)
+-    n += (unsigned)(ids[k] - local_start) < (unsigned)NEXP;
+-  return n;
++    if ((unsigned)local[k] < (unsigned)NEXP) mine |= 1u << local[k];
++  for (int e = 0; e < NEXP; e++) {
++    const unsigned lanes = __ballot_sync(0xffffffffu, (mine >> e & 1u) != 0);
++    if (lane == e) routed[warp][e] = lanes;
++  }
++  const int routes = __popc(mine);
++  int start = routes;
++#pragma unroll
++  for (int d = 1; d < 32; d <<= 1) {
++    const int v = __shfl_up_sync(0xffffffffu, start, d);
++    if (lane >= d) start += v;
++  }
++  if (lane == 31) warp_routes[warp] = start;
++  start -= routes;
++  __syncthreads();
++  for (int w = 0; w < warp; w++)
++    start += warp_routes[w];
++  if (warp == 0) {
++    int total = 0;
++    for (int w = 0; w < CHUNK_TOKENS / 32; w++)
++      total += __popc(routed[w][lane]);
++    table.chunk_expert[blockIdx.x * NEXP + lane] = total;
++  }
++  if (t >= num_tokens) return;
++  table.token_launch[t] = start;
++  int slot = 0;
++#pragma unroll
++  for (int k = 0; k < TOPK; k++) {
++    if ((unsigned)local[k] < (unsigned)NEXP) {
++      int earlier = __popc(routed[warp][local[k]] & ((1u << lane) - 1u));
++      for (int w = 0; w < warp; w++)
++        earlier += __popc(routed[w][local[k]]);
++      table.token_rows[(size_t)t * TOPK + slot++] = earlier;
++    }
++  }
++  for (; slot < TOPK; slot++)
++    table.token_rows[(size_t)t * TOPK + slot] = -1;
+ }
+ 
+-// The layout of a call's local routes as one row each in (token, slot) order, by three kernels. With the routes
+-// packed without gaps, token t starts at index start[t] (the routes of the tokens before it); it belongs to launch
+-// start[t] / LAUNCH_FILL_ROWS, and inside the launch its rows keep their packed offset from the launch's first token.
+-
+-// Runs first (any grid): the local routes of every token, left in token_rows; every row marked unused.
+-__global__ void route_counts_kernel(const int* __restrict__ ids, int num_tokens, int local_start, RouteTable table) {
+-  const int first = blockIdx.x * blockDim.x + threadIdx.x, stride = gridDim.x * blockDim.x;
+-  for (int t = first; t < num_tokens; t += stride)
+-    table.token_rows[t] = local_routes(ids + (size_t)t * TOPK, local_start);
+-  const int num_rows = static_cast<int>(table.num_launches) * MAXM;
+-  for (int r = first; r < num_rows; r += stride)
+-    table.row_ids[r] = -1;
++// Runs second (one warp, lane e): chunk_expert and chunk_start go from a chunk's own routes to those of the
++// chunks before it; no launch has a first token or a row yet.
++__global__ void route_chunks_kernel(int num_tokens, RouteTable table) {
++  const int e = threadIdx.x;
++  constexpr int GROUP = 8;  // chunks whose loads are in flight together
++  int before = 0, start = 0;
++  for (int c0 = 0; c0 < table.num_chunks; c0 += GROUP) {
++    int own[GROUP];
++#pragma unroll
++    for (int u = 0; u < GROUP; u++)
++      own[u] = c0 + u < table.num_chunks ? table.chunk_expert[(c0 + u) * NEXP + e] : 0;
++#pragma unroll
++    for (int u = 0; u < GROUP; u++) {
++      if (c0 + u < table.num_chunks) {
++        table.chunk_expert[(c0 + u) * NEXP + e] = before;
++        if (e == 0) table.chunk_start[c0 + u] = start;
++        int routes = own[u];
++#pragma unroll
++        for (int d = 16; d > 0; d >>= 1)
++          routes += __shfl_xor_sync(0xffffffffu, routes, d);
++        start += routes;
++        before += own[u];
++      }
++    }
++  }
++  for (int l = 0; l <= table.num_launches; l++) {
++    if (e == 0) table.launch_tokens[l] = num_tokens;
++    if (l < table.num_launches) table.launch_counts[l * NEXP + e] = 0;
++  }
+ }
+ 
+-// Runs second (one block, thread i takes a contiguous run of tokens): the launches' first tokens and every
+-// token's first row; token_rows goes from the route count to its packed entry.
+-__global__ void __launch_bounds__(LAYOUT_THREADS, 1) route_starts_kernel(int num_tokens, RouteTable table) {
+-  __shared__ int warp_routes[LAYOUT_THREADS / 32];
++// Runs third (block per chunk, thread per token): every token's launch and the launches' first tokens; token_rows
++// counts earlier routes in the whole call; the chunk's routes per expert go to its launches' counts, once per launch
++// (two at most, asserted below).
++static_assert(CHUNK_TOKENS * TOPK < LAUNCH_FILL_ROWS, "a chunk spans at most two launches");
++__global__ void __launch_bounds__(CHUNK_TOKENS)
++    route_starts_kernel(const int* __restrict__ ids, int num_tokens, int local_start, RouteTable table) {
++  __shared__ unsigned routed[CHUNK_TOKENS / 32][NEXP];  // as in route_counts_kernel
++  __shared__ unsigned early[CHUNK_TOKENS / 32];  // per warp: the lanes whose token is in the chunk's first launch
+   const int tid = threadIdx.x, warp = tid >> 5, lane = tid & 31;
+-  const int run = (num_tokens + LAYOUT_THREADS - 1) / LAYOUT_THREADS;
+-  const int t0 = min(tid * run, num_tokens), t1 = min(t0 + run, num_tokens);
+-  for (int l = tid; l <= table.num_launches; l += LAYOUT_THREADS)
+-    table.launch_tokens[l] = num_tokens;
+-  int routes = 0;
+-  for (int t = t0; t < t1; t++)
+-    routes += table.token_rows[t];
+-  // start of this thread's run: the routes of the threads before it
+-  int before = routes;
++  const int chunk = blockIdx.x, t = chunk * CHUNK_TOKENS + tid;
++  int local[TOPK];
+ #pragma unroll
+-  for (int d = 1; d < 32; d <<= 1) {
+-    const int v = __shfl_up_sync(0xffffffffu, before, d);
+-    if (lane >= d) before += v;
++  for (int k = 0; k < TOPK; k++)
++    local[k] = t < num_tokens ? ids[(size_t)t * TOPK + k] - local_start : -1;
++  unsigned mine = 0;
++#pragma unroll
++  for (int k = 0; k < TOPK; k++)
++    if ((unsigned)local[k] < (unsigned)NEXP) mine |= 1u << local[k];
++  for (int e = 0; e < NEXP; e++) {
++    const unsigned lanes = __ballot_sync(0xffffffffu, (mine >> e & 1u) != 0);
++    if (lane == e) routed[warp][e] = lanes;
++  }
++  const int chunk_start = table.chunk_start[chunk];
++  const int first_launch = chunk_start / LAUNCH_FILL_ROWS;
++  int launch = first_launch;
++  if (t < num_tokens) {
++    const int start = chunk_start + table.token_launch[t];
++    launch = start / LAUNCH_FILL_ROWS;
++    table.token_launch[t] = launch;
++    // The token before a launch's first one starts below the launch and has at most TOPK routes.
++    if (start - launch * LAUNCH_FILL_ROWS < TOPK) atomicMin(table.launch_tokens + launch, t);
++    int slot = 0;
++#pragma unroll
++    for (int k = 0; k < TOPK; k++)
++      if ((unsigned)local[k] < (unsigned)NEXP)
++        table.token_rows[(size_t)t * TOPK + slot++] += table.chunk_expert[chunk * NEXP + local[k]];
+   }
+-  if (lane == 31) warp_routes[warp] = before;
++  const unsigned lanes = __ballot_sync(0xffffffffu, launch == first_launch);
++  if (lane == 0) early[warp] = lanes;
+   __syncthreads();
+-  before -= routes;
+-  for (int w = 0; w < warp; w++)
+-    before += warp_routes[w];
+-  // the token that opens a launch: its launch differs from the previous token's
+-  int launch_prev = t0 > 0 && t0 < t1 ? (before - table.token_rows[t0 - 1]) / LAUNCH_FILL_ROWS : -1;
+-  int start = before;
+-  for (int t = t0; t < t1; t++) {
+-    const int launch = start / LAUNCH_FILL_ROWS;
+-    if (launch != launch_prev) {
+-      table.launch_tokens[launch] = t;
+-      table.launch_base[launch] = start;
++  if (warp == 0) {
++    int in_first = 0, in_chunk = 0;
++    for (int w = 0; w < CHUNK_TOKENS / 32; w++) {
++      in_first += __popc(routed[w][lane] & early[w]);
++      in_chunk += __popc(routed[w][lane]);
+     }
+-    launch_prev = launch;
+-    start += table.token_rows[t];
++    if (in_first > 0) atomicAdd(table.launch_counts + first_launch * NEXP + lane, in_first);
++    if (in_chunk > in_first) atomicAdd(table.launch_counts + (first_launch + 1) * NEXP + lane, in_chunk - in_first);
+   }
+-  __syncthreads();
+-  start = before;
+-  for (int t = t0; t < t1; t++) {
+-    const int launch = start / LAUNCH_FILL_ROWS, n = table.token_rows[t];
+-    table.token_rows[t] = (launch * MAXM + (start - table.launch_base[launch])) | n << TOKEN_ROWS_SHIFT;
+-    start += n;
++}
++
++// Runs fourth (one warp, lane e): each expert's first row in every launch.
++__global__ void route_experts_kernel(RouteTable table) {
++  const int e = threadIdx.x;
++  int before = 0;  // the expert's routes in earlier launches
++  for (int l = 0; l < table.num_launches; l++) {
++    const int count = table.launch_counts[l * NEXP + e];
++    int first = count;
++#pragma unroll
++    for (int d = 1; d < 32; d <<= 1) {
++      const int v = __shfl_up_sync(0xffffffffu, first, d);
++      if (e >= d) first += v;
++    }
++    table.expert_first[l * NEXP + e] = first - count - before;
++    before += count;
+   }
+ }
+ 
+-// Runs last (any grid): the rows.
++// Runs last (any grid): the rows, and every token's row list.
+ __global__ void route_rows_kernel(
+     const int* __restrict__ ids, const float* __restrict__ weights, int num_tokens, int local_start, RouteTable table) {
+   const int stride = gridDim.x * blockDim.x;
+   for (int t = blockIdx.x * blockDim.x + threadIdx.x; t < num_tokens; t += stride) {
+-    int row = table.token_rows[t] & TOKEN_ROWS_FIRST_MASK;
++    const int launch = table.token_launch[t];
++    int slot = 0;
+ #pragma unroll
+     for (int k = 0; k < TOPK; k++) {
+       const int id = ids[(size_t)t * TOPK + k];
+       if ((unsigned)(id - local_start) < (unsigned)NEXP) {
+-        table.row_ids[row] = id;
+-        table.row_weights[row] = weights[(size_t)t * TOPK + k];
+-        table.row_token[row] = t;
+-        row++;
++        int* entry = table.token_rows + (size_t)t * TOPK + slot++;
++        const int row = table.expert_first[launch * NEXP + id - local_start] + *entry;
++        *entry = row;
++        const size_t at = (size_t)launch * MAXM + row;
++        table.row_ids[at] = id;
++        table.row_weights[at] = weights[(size_t)t * TOPK + k];
++        table.row_token[at] = t;
+       }
+     }
+   }
+diff --git a/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py b/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
+index e2748f8..6292851 100644
+--- a/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
++++ b/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
+@@ -31,25 +31,29 @@ POST_NORM_EPS = 1e-8
+ # Tokens per launch (kernel MAXM): the route lists must fit in shared memory.
+ _MAX_TOKENS_PER_LAUNCH = 1024
+ _MAX_PAIRS = _MAX_TOKENS_PER_LAUNCH * TOP_K
+-# The route-row build takes one local route per row, so a launch holds as many rows as
+-# the token builds hold (token, slot) pairs.
+-_MAX_ROWS_PER_LAUNCH = _MAX_PAIRS
++# Rows of a route-row launch (one local route per row; MAXM of that build). Every launch
++# streams a pass of each expert it touches once more, so one launch should hold a whole
++# call: 16,384 tokens put 16,384 routes on the mean rank of 8; 25% above that is arbitrary.
++_MAX_ROWS_PER_LAUNCH = 20480
++# Kernel SCRATCH_PAIRS: rows per copy of the row scratch, the same for every build.
++_SCRATCH_ROWS = max(_MAX_PAIRS, _MAX_ROWS_PER_LAUNCH)
+ # Kernel LAUNCH_FILL_ROWS: a token's rows stay in one launch, so the next token opens a
+ # new launch once this many rows are laid out.
+ _LAUNCH_FILL_ROWS = _MAX_ROWS_PER_LAUNCH - (TOP_K - 1)
++_LAYOUT_CHUNK_TOKENS = 256  # kernel CHUNK_TOKENS (route-row layout)
+ # Kernel WMAXN: routes of the widest expert pass.
+ _MAX_ROUTES_PER_PASS = 128
+ # Kernel TILE_PAD_ROWS: padding rows of a launch's packed operand tiles (the kernel checks the size).
+ _TILE_PAD_ROWS = (
+     16
+     * (
+-        (_MAX_PAIRS + NUM_LOCAL_EXPERTS * (_MAX_ROUTES_PER_PASS - 1))
++        (_SCRATCH_ROWS + NUM_LOCAL_EXPERTS * (_MAX_ROUTES_PER_PASS - 1))
+         // _MAX_ROUTES_PER_PASS
+     )
+     - NUM_LOCAL_EXPERTS
+ )
+ # Packed operand tiles: every route plus the padding of the expert passes.
+-_TILE_SCRATCH_BYTES = (_MAX_PAIRS + _TILE_PAD_ROWS) * 2 * HIDDEN_SIZE
++_TILE_SCRATCH_BYTES = (_SCRATCH_ROWS + _TILE_PAD_ROWS) * 2 * HIDDEN_SIZE
+ _SENTINEL = -1  # 0xFFFF in the BF16 scratch rows: not written yet
+ _CTRL_INTS = 1024  # the kernel's control counters
+ # Kernel WMIN: an expert needs this many tokens to take the wide-tile path.
+@@ -62,7 +66,7 @@ _GRANULE_BYTES = 1152  # 16 rows x 128 columns: 1024 B of codes + 128 B of scale
+ 
+ 
+ class MuseSparkNvfp4ExpertsScratch(msgspec.Struct, frozen=True):
+-    """Per-device scratch shared by every layer (0.43 GB); calls on a device must be
++    """Per-device scratch shared by every layer (1.06 GB); calls on a device must be
+     serialized. Allocate it while the weights load: the first use may be inside a
+     CUDA graph capture, and the KV pool is sized from what is free after loading."""
+ 
+@@ -79,7 +83,7 @@ class MuseSparkNvfp4ExpertsScratch(msgspec.Struct, frozen=True):
+ def muse_spark_nvfp4_experts_scratch(
+     device: torch.device,
+ ) -> MuseSparkNvfp4ExpertsScratch:
+-    rows = 2 * (_MAX_PAIRS + 1)
++    rows = 2 * (_SCRATCH_ROWS + 1)
+ 
+     def sentinel_rows() -> torch.Tensor:
+         filled = torch.full(
+@@ -93,7 +97,7 @@ def muse_spark_nvfp4_experts_scratch(
+         token_tiles=torch.zeros(_TILE_SCRATCH_BYTES, dtype=torch.uint8, device=device),
+         inter_tiles=torch.zeros(_TILE_SCRATCH_BYTES, dtype=torch.uint8, device=device),
+         prev_routes=torch.full(
+-            (2 * _MAX_PAIRS,), NUM_LOCAL_EXPERTS, dtype=torch.uint8, device=device
++            (2 * _SCRATCH_ROWS,), NUM_LOCAL_EXPERTS, dtype=torch.uint8, device=device
+         ),
+         ctrl=torch.zeros(_CTRL_INTS, dtype=torch.int32, device=device),
+         num_blocks=min(
+@@ -125,6 +129,7 @@ def _jit_module(variant: str, flags: tuple[str, ...]) -> Module:
+         extra_cuda_cflags=[
+             *get_activation_cuda_cflags(),
+             f"-DMAXM_N={_MAX_ROWS_PER_LAUNCH if route_rows else _MAX_TOKENS_PER_LAUNCH}",
++            f"-DSCRATCH_PAIRS_N={_SCRATCH_ROWS}",
+             *flags,
+         ],
+         cuda_wrappers=[
+@@ -261,7 +266,14 @@ def pack_muse_spark_nvfp4_experts(
+ def _route_table_ints(num_tokens: int) -> int:
+     """int32 elements of the route-row build's layout scratch (kernel RouteTable::ints)."""
+     num_launches = -(-num_tokens * TOP_K // _LAUNCH_FILL_ROWS)
+-    return 3 * num_launches * _MAX_ROWS_PER_LAUNCH + num_tokens + 2 * num_launches + 1
++    num_chunks = -(-num_tokens // _LAYOUT_CHUNK_TOKENS)
++    return (
++        3 * num_launches * _MAX_ROWS_PER_LAUNCH
++        + num_tokens * (TOP_K + 1)
++        + (num_launches + 1)
++        + 2 * num_launches * NUM_LOCAL_EXPERTS
++        + num_chunks * (NUM_LOCAL_EXPERTS + 1)
++    )
+ 
+ 
+ @debug_kernel_api
+diff --git a/python/sglang/srt/environ.py b/python/sglang/srt/environ.py
+index 492e8d1..10eee80 100644
+--- a/python/sglang/srt/environ.py
++++ b/python/sglang/srt/environ.py
+@@ -1006,9 +1006,6 @@ class Envs:
+     # not compatible with runtime weight updates or EPLB expert rearrangement,
+     # both of which assume the checkpoint's halves layout.
+     SGLANG_OPT_FUSE_SWIGLU_INTERLEAVED = EnvBool(False)
+-    # Muse Spark NVFP4 experts on Hopper: one persistent kernel per EP rank of 32 experts in
+-    # place of the Marlin chain; other shapes, or False, run the Marlin chain.
+-    SGLANG_OPT_MUSE_SPARK_NVFP4_EXPERTS_KERNEL = EnvBool(True)
+     # Opt in to Beam's SM103 BF16 TP4/EP1 single-token MoE GEMV.
+     # Requires SGLANG_OPT_FUSE_SWIGLU_INTERLEAVED.
+     SGLANG_OPT_BEAM_DECODE_GEMV = EnvBool(False)
+@@ -1568,14 +1565,8 @@ class Envs:
+     SGLANG_OPT_FLASHINFER_DRAFT_HOST_INDPTR = EnvBool(False)
+     SGLANG_OPT_FLASHINFER_VERIFY_HOST_PLAN = EnvBool(False)
+     SGLANG_OPT_FUSED_KDA_VERIFY = EnvBool(False)
+-    # Muse Spark on Hopper: one kernel for an 8-token target-verify attention block (QK-norm,
+-    # FP8 KV write, attention, output gate); other layouts, or False, run the FA3 chain.
+-    SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION = EnvBool(True)
+     # A/B: keep the DFLASH draft greedy head eager (not folded in-graph).
+     SGLANG_DFLASH_EAGER_DRAFT_SAMPLER = EnvBool(False)
+-    # Split the unquantized DFLASH draft fc over the draft TP ranks (ColumnParallelLinear) and
+-    # multicast all-gather the slices (MultimemAllGatherer, NCCL fallback).
+-    SGLANG_OPT_DFLASH_SPLIT_FC = EnvBool(True)
+     SGLANG_ENABLE_LILICORR_SAMPLING = EnvBool(False)
+     SGLANG_LILICORR_REQUIRE_SAMPLING = EnvBool(False)
+     SGLANG_RAGGED_VERIFY_MODE = EnvStr("static")
+diff --git a/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py b/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
+index 27d843c..d0eeb38 100644
+--- a/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
++++ b/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
+@@ -30,7 +30,6 @@ from sglang.kernels.ops.moe import muse_spark_nvfp4_experts as experts_kernel
+ from sglang.kernels.ops.moe.muse_spark_post_expert_finalize_triton import (
+     fused_post_expert_norm_weighted_sum,
+ )
+-from sglang.srt.environ import envs
+ from sglang.srt.layers.moe import MoeRunnerBackend, get_moe_runner_backend
+ from sglang.srt.layers.moe.moe_runner.base import MoeRunnerConfig
+ from sglang.srt.layers.muse_spark.muse_spark_nvfp4_moe import (
+@@ -159,7 +158,6 @@ class MuseSpark1xFp4Experts(nn.Module):
+         # applies: one EP rank of 32 experts, 4096 wide, top-8, BF16, on Hopper.
+         self.use_experts_kernel = (
+             self.use_marlin
+-            and envs.SGLANG_OPT_MUSE_SPARK_NVFP4_EXPERTS_KERNEL.get()
+             and capability == (9, 0)
+             and self.params_dtype == torch.bfloat16
+             and quant_config.group_size == 16
+diff --git a/python/sglang/srt/models/dflash.py b/python/sglang/srt/models/dflash.py
+index 116f122..7a27f05 100644
+--- a/python/sglang/srt/models/dflash.py
++++ b/python/sglang/srt/models/dflash.py
+@@ -21,7 +21,6 @@ from sglang.srt.distributed.device_communicators.triton_symm_mem_ag import (
+     MultimemAllGatherer,
+     recommended_max_tokens,
+ )
+-from sglang.srt.environ import envs
+ from sglang.srt.layers.activation import SiluAndMul
+ from sglang.srt.layers.layernorm import GemmaRMSNorm, RMSNorm
+ from sglang.srt.layers.linear import (
+@@ -775,8 +774,7 @@ class DFlashDraftModel(nn.Module):
+                 prefix=fc_prefix,
+             )
+         elif (
+-            envs.SGLANG_OPT_DFLASH_SPLIT_FC.get()
+-            and get_parallel().tp_group.world_size > 1
++            get_parallel().tp_group.world_size > 1
+             and type(self).project_target_hidden
+             is DFlashDraftModel.project_target_hidden
+         ):
+diff --git a/python/sglang/srt/models/muse_spark.py b/python/sglang/srt/models/muse_spark.py
+index 32c3ad5..a76a3be 100644
+--- a/python/sglang/srt/models/muse_spark.py
++++ b/python/sglang/srt/models/muse_spark.py
+@@ -413,8 +413,7 @@ class MuseSpark1xAttention(nn.Module):
+         # projection where its head layout applies: Hopper, heads of 64, 8 query heads
+         # per KV head, KV heads in pairs, RoPE on exactly the sliding layers.
+         self.use_verify_attention_kernel = (
+-            envs.SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION.get()
+-            and torch.cuda.is_available()
++            torch.cuda.is_available()
+             and torch.cuda.get_device_capability() == (9, 0)
+             and self.use_qk_norm
+             and self.use_o_norm

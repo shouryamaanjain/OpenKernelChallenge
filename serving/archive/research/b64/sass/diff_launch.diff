@@ -1,0 +1,72 @@
+--- src_v4/nvfp4_experts_launch.cuh	2026-11-15 21:00:16.391507880 +0000
++++ src_wtj/nvfp4_experts_launch.cuh	2026-11-15 21:00:16.389297339 +0000
+@@ -17,11 +17,11 @@
+   tvm::ffi::TensorView w13_scale;         // [32] fp32, 128 x the BF16 global scale of the gate/up weights
+   tvm::ffi::TensorView w2_scale;          // [32] fp32, 128 x the BF16 global scale of the down weights
+   tvm::ffi::TensorView post_norm_weight;  // [4096] fp32, applied before the post-expert norm
+-  tvm::ffi::TensorView inter;             // [2 * (MAXPAIRS + 1), 4096] bf16 scratch, 0xFFFF between calls
++  tvm::ffi::TensorView inter;             // [2 * (SCRATCH_PAIRS + 1), 4096] bf16 scratch, 0xFFFF between calls
+   tvm::ffi::TensorView zbuf;              // as inter
+   tvm::ffi::TensorView token_tiles;       // uint8 scratch for the packed operand tiles
+   tvm::ffi::TensorView inter_tiles;       // as token_tiles
+-  tvm::ffi::TensorView prev_routes;       // [2 * MAXPAIRS] uint8 scratch
++  tvm::ffi::TensorView prev_routes;       // [2 * SCRATCH_PAIRS] uint8 scratch
+   tvm::ffi::TensorView ctrl;              // [1024] int32 scratch, zero at first use
+ };
+ 
+@@ -40,9 +40,13 @@
+   TensorMatcher({NEXP, NMT2, 32, GRAN}).with_dtype<uint8_t>().with_device(device).verify(ops.w2);
+   TensorMatcher({NEXP}).with_dtype<fp32_t>().with_device(device).verify(ops.w13_scale).verify(ops.w2_scale);
+   TensorMatcher({HD}).with_dtype<fp32_t>().with_device(device).verify(ops.post_norm_weight);
+-  TensorMatcher({2 * (MAXPAIRS + 1), HD}).with_dtype<bf16_t>().with_device(device).verify(ops.inter).verify(ops.zbuf);
++  TensorMatcher({2 * (SCRATCH_PAIRS + 1), HD})  //
++      .with_dtype<bf16_t>()
++      .with_device(device)
++      .verify(ops.inter)
++      .verify(ops.zbuf);
+   TensorMatcher({tile_bytes}).with_dtype<uint8_t>().with_device(device).verify(ops.token_tiles).verify(ops.inter_tiles);
+-  TensorMatcher({2 * MAXPAIRS}).with_dtype<uint8_t>().with_device(device).verify(ops.prev_routes);
++  TensorMatcher({2 * SCRATCH_PAIRS}).with_dtype<uint8_t>().with_device(device).verify(ops.prev_routes);
+   TensorMatcher({1024}).with_dtype<int32_t>().with_device(device).verify(ops.ctrl);
+   CHECK_HOST(tile_bytes.unwrap() >= static_cast<int64_t>(MAXPAIRS + TILE_PAD_ROWS) * 2 * HD)
+       << "tile scratch too small: " << tile_bytes.unwrap();
+@@ -149,8 +153,6 @@
+   CHECK_HOST(table_ints.unwrap() == RouteTable::ints(total_tokens))
+       << "route_table has " << table_ints.unwrap() << " elements, need " << RouteTable::ints(total_tokens);
+   const RouteTable table(static_cast<int*>(route_table.data_ptr()), total_tokens);
+-  // First rows must fit TOKEN_ROWS_FIRST_MASK.
+-  CHECK_HOST(table.num_launches * MAXM <= (int64_t{1} << TOKEN_ROWS_SHIFT)) << "too many tokens: " << total_tokens;
+ 
+   CUtensorMap maps[4];
+   Params p = shared_params(
+@@ -160,21 +162,22 @@
+       num_blocks,
+       maps);
+   const auto* ids = static_cast<const int*>(topk_ids.data_ptr());
++  const auto* weights = static_cast<const float*>(topk_weights.data_ptr());
+   const int layout_tokens = static_cast<int>(total_tokens), layout_start = static_cast<int>(local_start);
+-  // Grid-stride and memory-bound: 256 threads per block is arbitrary; at most the persistent grid's blocks.
+-  constexpr int layout_block = 256;
+-  const auto layout_blocks = static_cast<uint32_t>(std::min<int64_t>(num_blocks, div_ceil(total_tokens, layout_block)));
+-  LaunchKernel(layout_blocks, layout_block, device.unwrap())(
+-      route_counts_kernel, ids, layout_tokens, layout_start, table);
+-  LaunchKernel(1, LAYOUT_THREADS, device.unwrap())(route_starts_kernel, layout_tokens, table);
+-  LaunchKernel(layout_blocks, layout_block, device.unwrap())(
+-      route_rows_kernel, ids, static_cast<const float*>(topk_weights.data_ptr()), layout_tokens, layout_start, table);
++  const auto chunks = static_cast<uint32_t>(table.num_chunks);
++  LaunchKernel(chunks, CHUNK_TOKENS, device.unwrap())(route_counts_kernel, ids, layout_tokens, layout_start, table);
++  LaunchKernel(1, NEXP, device.unwrap())(route_chunks_kernel, layout_tokens, table);
++  LaunchKernel(chunks, CHUNK_TOKENS, device.unwrap())(route_starts_kernel, ids, layout_tokens, layout_start, table);
++  LaunchKernel(1, NEXP, device.unwrap())(route_experts_kernel, table);
++  LaunchKernel(chunks, CHUNK_TOKENS, device.unwrap())(
++      route_rows_kernel, ids, weights, layout_tokens, layout_start, table);
+   p.M = MAXM;
+   p.dqgrab = 2;  // as the 8-slot builds above one token
+   p.x = static_cast<const __nv_bfloat16*>(hidden_states.data_ptr());
+   p.out = static_cast<__nv_bfloat16*>(out.data_ptr());
+   p.token_rows = table.token_rows;
+   p.launch_tokens = table.launch_tokens;
++  p.launch_counts = table.launch_counts;
+   for (int64_t launch = 0; launch < table.num_launches; launch++) {
+     p.launch = static_cast<int>(launch);
+     p.ids = table.row_ids + launch * MAXM;

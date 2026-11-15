@@ -1,0 +1,87 @@
+--- a/docs/docs/advanced_features/server_arguments.mdx
++++ b/docs/docs/advanced_features/server_arguments.mdx
+@@ -1914,7 +1914,7 @@
+     </tr>
+         <tr>
+       <td style={{padding: "9px 12px", fontWeight: 500, backgroundColor: "rgba(255,255,255,0.02)"}}>`--eplb-algorithm`</td>
+-      <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.05)"}}>Chosen EPLB algorithm</td>
++      <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.05)"}}>EPLB algorithm: auto, deepseek, deepseek_hierarchical, deepseek_vec, deepseek_vec_hierarchical, elasticity_aware, elasticity_aware_hierarchical, or swap. swap moves single experts from the placement in force, places no redundant experts, does not support DP attention, and records only prefill passes of <code>--expert-distribution-recorder-min-tokens</code> rows or more.</td>
+       <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.02)"}}>`auto`</td>
+       <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.05)"}}>Type: str</td>
+     </tr>
+@@ -1949,6 +1949,12 @@
+       <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.05)"}}>Type: int</td>
+     </tr>
+         <tr>
++      <td style={{padding: "9px 12px", fontWeight: 500, backgroundColor: "rgba(255,255,255,0.02)"}}>`--expert-distribution-recorder-min-tokens`</td>
++      <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.05)"}}>Record only prefill passes of at least this many tokens, and count only those towards <code>--eplb-rebalance-num-iterations</code>. Default: the EPLB algorithm's choice (4096 for swap, which balances large prefill passes; every pass otherwise).</td>
++      <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.02)"}}><code>None</code></td>
++      <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.05)"}}>Type: int</td>
++    </tr>
++        <tr>
+       <td style={{padding: "9px 12px", fontWeight: 500, backgroundColor: "rgba(255,255,255,0.02)"}}>`--expert-balancedness-report-mode`</td>
+       <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.05)"}}>Where to report expert balancedness.</td>
+       <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.02)"}}><code>off</code></td>
+@@ -2572,7 +2578,7 @@
+     </tr>
+     <tr>
+       <td style={{padding: "9px 12px", fontWeight: 500, backgroundColor: "rgba(255,255,255,0.02)"}}>`--enable-cudagraph-gc`</td>
+-      <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.05)"}}>Enable garbage collection during CUDA graph capture. If disabled (default), GC is frozen during capture to speed up the process.</td>
++      <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.05)"}}>Enable garbage collection during CUDA graph capture. If disabled (default), GC is frozen and paused during capture, which speeds it up and keeps a collection from invalidating the graph.</td>
+       <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.02)"}}>`False`</td>
+       <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.05)"}}>bool flag (set to enable)</td>
+     </tr>
+@@ -2891,9 +2897,15 @@
+     </tr>
+     <tr>
+       <td style={{padding: "9px 12px", fontWeight: 500, backgroundColor: "rgba(255,255,255,0.02)"}}>`--enable-layernorm-sp`</td>
+-      <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.05)"}}>Enable sequence parallelism for prefill LayerNorm and residual regions under pure tensor parallelism. Supports Qwen3 dense and Muse Spark. Muse Spark requires TP4/EP4 or TP8/EP8, NVLink/NVSwitch, and <code>--moe-runner-backend flashinfer_trtllm</code>. Use ModelOpt NVFP4 with <code>--moe-a2a-backend flashinfer</code>, or enable MegaMoE for NVFP4 or BF16. Attention DP and pipeline parallelism are unsupported; speculative decoding is supported only for Muse Spark DFLASH.</td>
+-      <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.02)"}}>`False`</td>
+-      <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.05)"}}>bool flag (set to enable)</td>
++      <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.05)"}}>Enable sequence parallelism for prefill LayerNorm and residual regions under pure tensor parallelism. Supports Qwen3 dense and Muse Spark. Muse Spark requires TP4/EP4 or TP8/EP8 and NVLink/NVSwitch, with <code>--moe-runner-backend flashinfer_trtllm</code> and either ModelOpt NVFP4 with <code>--moe-a2a-backend flashinfer</code> or MegaMoE for NVFP4 or BF16; or with ModelOpt NVFP4, <code>--moe-runner-backend marlin</code> and <code>--moe-a2a-backend none</code>, where experts stay rank-local, prefill forwards below <code>--layernorm-sp-min-tokens</code> rows keep the replicated layout, and the prefill CUDA graph backend must be breakable. Attention DP and pipeline parallelism are unsupported; speculative decoding is supported only for Muse Spark DFLASH.</td>
++      <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.02)"}}>`False`</td>
++      <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.05)"}}>bool flag (set to enable)</td>
++    </tr>
++    <tr>
++      <td style={{padding: "9px 12px", fontWeight: 500, backgroundColor: "rgba(255,255,255,0.02)"}}>`--layernorm-sp-min-tokens`</td>
++      <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.05)"}}>Prefill forwards with fewer rows than this stay replicated under <code>--enable-layernorm-sp</code>. Default: the model's choice (0, or 4096 for Muse Spark with the Marlin runner, where smaller forwards keep the custom all-reduce).</td>
++      <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.02)"}}><code>None</code></td>
++      <td style={{padding: "9px 12px", backgroundColor: "rgba(255,255,255,0.05)"}}>Type: int</td>
+     </tr>
+     <tr>
+       <td style={{padding: "9px 12px", fontWeight: 500, backgroundColor: "rgba(255,255,255,0.02)"}}>`--enable-megamoe-for-layernorm-sp`</td>
+--- a/docs/src/snippets/configs/meta-models/muse-spark.jsx
++++ b/docs/src/snippets/configs/meta-models/muse-spark.jsx
+@@ -2,8 +2,8 @@
+ // Deployment selects hardware, quantization, and strategy; further tuning lives
+ // in Playground. NVIDIA uses FA4, MI355X uses Triton for DFlash draft attention.
+ // Xeon keeps its CPU-engine INT4 recipe. H200 runs NVFP4 on one node with
+-// Marlin W4A16 experts and BF16 at TP16 across two nodes; it has no
+-// SP/MegaMoE (SM100-only kernels).
++// Marlin W4A16 experts and BF16 at TP16 across two nodes; it runs prefill SP
++// only with the Marlin experts and has no MegaMoE (SM100-only kernels).
+ export const config = {
+   modelName: "Muse Spark Open",
+   supportedHardware: ["b300", "gb300", "b200", "h200", "mi355x", "xeon"],
+@@ -200,8 +200,8 @@
+         options: [
+           {
+             id: "on", label: "On", flags: ["--enable-layernorm-sp"],
+-            disable: { hw: ["h200"] },
+-            disableReason: "Layernorm SP needs SM100 collective GEMM kernels; unavailable on H200.",
++            disable: { hw: ["h200"], quant: ["bf16"] },
++            disableReason: "On H200, layernorm SP runs only with the NVFP4 Marlin experts; BF16 needs MegaMoE (SM100 kernels).",
+           },
+           { id: "off", label: "Off" },
+         ],
+--- a/docs/cookbook/autoregressive/Meta/MuseSparkOpen.mdx
++++ b/docs/cookbook/autoregressive/Meta/MuseSparkOpen.mdx
+@@ -862,7 +862,7 @@
+ 
+ Sequence parallelism (SP) splits activations along the token dimension across TP ranks. Each rank processes its own token shard for normalization, pooling, and unpooling, reducing duplicated computation and activation storage during long-prompt prefill. NVFP4 MegaMoE connects these shards to expert parallelism through integrated all-to-all dispatch and combine: tokens reach their selected experts, and weighted expert outputs return to the original token ranks.
+ 
+-For a Blackwell NVFP4 configuration (B300, B200, or GB300), use the [Playground](#playground) to enable **Prefill Sequence Parallel** and **Prefill MegaMoE** together. This adds `--enable-layernorm-sp --enable-megamoe-for-layernorm-sp` to the launch command. Keep **Attention TP** and **MoE EP** equal; MegaMoE requires SP to remain on. These prefill options are unavailable on H200 and are omitted for a PD decode worker.
++For a Blackwell NVFP4 configuration (B300, B200, or GB300), use the [Playground](#playground) to enable **Prefill Sequence Parallel** and **Prefill MegaMoE** together. This adds `--enable-layernorm-sp --enable-megamoe-for-layernorm-sp` to the launch command. Keep **Attention TP** and **MoE EP** equal; MegaMoE requires SP to remain on. On H200 NVFP4, **Prefill Sequence Parallel** runs with the Marlin experts and **Prefill MegaMoE** is unavailable. Both are omitted for a PD decode worker.
+ 
+ ### 3.5 Speculative Decoding with DFlash v2 and Block Verification
+ 

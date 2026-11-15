@@ -1,0 +1,16 @@
+# verify_attention attn8 / attn8w producer, per tile (4 warps x 4 k x {K,V})
+LDGSTS.128 gather, current lane map (warp0,k0)               width= 16 wavefronts=8 worst_phase_degree=2 ideal=4
+LDGSTS.128 gather, remapped (warp0,k0)                       width= 16 wavefronts=4 worst_phase_degree=1 ideal=4
+   per tile per (K or V): current 128 wavefronts, remapped 64, ideal 64; same byte set: True
+   global (token, 16B chunk) set per warp-instruction unchanged: True
+LDSM.16.MT88.4 V landing (warp0 ui0)                         width= 16 wavefronts=4 worst_phase_degree=1 ideal=4
+STSM.16.M88.4 V^T (warp0 ui0)                                width= 16 wavefronts=4 worst_phase_degree=1 ideal=4
+   LDSM.T / STSM: all 8 (warp, ui) conflict-free
+attn8 idx LDS.32 (k=0)                                       width=  4 wavefronts=1 worst_phase_degree=1 ideal=1
+attn8w idx LDS.128                                           width= 16 wavefronts=4 worst_phase_degree=1 ideal=4
+lean8s MRG STS.128 (lane stride 144 B)                       width= 16 wavefronts=4 worst_phase_degree=1 ideal=4
+lean8s RXd LDS.64 owner merge (per sidx)                     width=  8 wavefronts=4 worst_phase_degree=2 ideal=2
+lean8s K16 STS.128 (2gc)                                     width= 16 wavefronts=4 worst_phase_degree=1 ideal=4
+lean8s/prep sct cs4 LDS.128 (lane u stride 32 B)             width= 16 wavefronts=8 worst_phase_degree=2 ideal=4
+router_gemm x_s LDS.32 (2 addresses/warp)                    width=  4 wavefronts=1 worst_phase_degree=1 ideal=1
+router_gemm red STS.128                                      width= 16 wavefronts=4 worst_phase_degree=1 ideal=4

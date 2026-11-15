@@ -1,0 +1,11 @@
+Batch 67, build_patch.sh deletion fix, verified 2026-11-15 ~22:37 UTC on a scratch tree (removed afterwards: 92 MB).
+Scratch tree: git init + alternates to sglang/.git/objects, sparse checkout of 297e54fd (/.isort.cfg, /pyproject.toml,
+/.pre-commit-config.yaml, /python/pyproject.toml, /python/sglang/); W2's files (research/b65/diet/work/src/wt-i, == patch-W2)
+staged with git add -A (index diff 396132 B, sha 20fd2fe27a4a2118); then snap-W3's state put in the working tree (files
+W3 reverts restored to base, swap.py deleted). git status: 8 A, 1 AD (swap.py), 4 AM, 17 M, 3 MM.
+steps.sh TREE OUT 0 (build_patch.sh's steps, uvx replaced by the pinned ruff 0.15.1 / isort 7.0.0 binaries):
+  error: Failed to format python/sglang/srt/eplb/eplb_algorithms/swap.py: No such file or directory (os error 2)
+  exit 2, no patch written
+steps.sh TREE OUT 1 (with the two-line fix), on a copy of the same state:
+  ruff format: 24 files left unchanged; isort: no changes; ruff check: Found 24 errors (upstream F722 noise, || true)
+  exit 0; out-fixed.diff 379828 B, sha256 41803974655f642f == patch-W3.diff byte for byte

@@ -1,0 +1,144 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -1653,7 +1653,7 @@
+ // A token of the combine: the result is which of its TOPK routes are local. Route rows: row_entry is this lane's
+ // entry of the token's row list (lane r: the row of its route r, -1 past its local routes), kept in row, and the
+ // routing weight of this lane's route is requested along with z. Token builds: row is the token's first row.
+-// Requests this thread's slice of each route's z into stage ([route][32 lanes][2]); the caller commits the
++// Requests this thread's slice of each route's z into stage ([route][2][32 lanes]); the caller commits the
+ // cp.async group.
+ __device__ __forceinline__ unsigned stage_token(
+     const Params& p,
+@@ -1680,12 +1680,22 @@
+   for (unsigned m = okm; m; m &= m - 1) {
+     const int r = __ffs(m) - 1;
+     const uint4* z = route_z(zbase, row, r);
+-    cp_async16(smem_u32(stage + (r * 32 + lane) * 2), z);
+-    cp_async16(smem_u32(stage + (r * 32 + lane) * 2 + 1), z + 1);
++    cp_async16(smem_u32(stage + r * 64 + lane), z);
++    cp_async16(smem_u32(stage + r * 64 + 32 + lane), z + 1);
+   }
+   return okm;
+ }
+ 
++// Any 0xFFFF halfword in a lane's 32 B of z (has_sent4 of both halves, as one OR of per-word flags): a halfword h is
++// 0xFFFF iff ~h is 0, and (x - 0x00010001) & ~x & 0x80008000 is nonzero iff some halfword of x is 0 (x = ~w).
++__device__ __forceinline__ uint32_t sent_bits(uint32_t w) {
++  return (~w - 0x00010001u) & w & 0x80008000u;
++}
++__device__ __forceinline__ bool has_sent8(const uint4& a, const uint4& b) {
++  return ((sent_bits(a.x) | sent_bits(a.y) | sent_bits(a.z) | sent_bits(a.w)) |
++          (sent_bits(b.x) | sent_bits(b.y) | sent_bits(b.z) | sent_bits(b.w))) != 0u;
++}
++
+ // Lane r's entry of token t's row list (route rows).
+ __device__ __forceinline__ int token_row(const Params& p, int t, int lane) {
+   return lane < TOPK ? __ldg(p.token_rows + (t * TOPK + lane)) : -1;
+@@ -1700,10 +1710,20 @@
+ // trip earlier still.
+ __device__ void combine(const Params& p, Sched& S, unsigned char* ring, int warp, int lane) {
+   constexpr int FPW = HD / NCW;              // features per warp
+-  constexpr int STAGE_U4 = NCW * TOPK * 64;  // uint4 of one staging buffer: [warp][route][32 lanes][2]
++  constexpr int STAGE_U4 = NCW * TOPK * 64;  // uint4 of one staging buffer: [warp][route][2][32 lanes]
+   static_assert(NSLOT * SLOT >= 2 * STAGE_U4 * 16, "two staging buffers in the ring");
+   const int f = warp * FPW + lane * 16;
+-  const float* pw = S.postw + f;
++  // this lane's 16 post-norm weights, in registers for the whole combine: read from shared memory per route and
++  // per pass they were 4 LDS.128 each, 16-way bank conflicted (lane stride 64 B)
++  float pw[16];
++#pragma unroll
++  for (int q = 0; q < 16; q += 4) {
++    const float4 v = *reinterpret_cast<const float4*>(S.postw + f + q);
++    pw[q] = v.x;
++    pw[q + 1] = v.y;
++    pw[q + 2] = v.z;
++    pw[q + 3] = v.w;
++  }
+   const __nv_bfloat16* zbase = p.zbuf + S.coff + f;  // read once: S.coff would be reloaded after every cp.async
+   uint4* stages = reinterpret_cast<uint4*>(ring) + (size_t)warp * TOPK * 64;
+   // this launch's tokens: [tok0, tok0 + ntok) of the output
+@@ -1737,37 +1757,53 @@
+       asm volatile("cp.async.commit_group;\ncp.async.wait_all;" ::: "memory");
+     }
+     float* cred = S.cred[it & 1][warp];
+-#pragma unroll 1
+-    for (unsigned m = okm; m; m &= m - 1) {
+-      const int r = __ffs(m) - 1;
+-      uint4 z0 = stage[(r * 32 + lane) * 2], z1 = stage[(r * 32 + lane) * 2 + 1];
+-      for (int ns = 32; __any_sync(FULL, has_sent4(z0) | has_sent4(z1)); ns = min(ns * 2, 128)) {  // not written yet
++    // one route's sum of squares (products z * postw into pr, as the weighted sum forms them)
++    auto sumsq = [&](int r, float(&pr)[16]) {
++      uint4 z0 = stage[r * 64 + lane], z1 = stage[r * 64 + 32 + lane];
++      for (int ns = 32; __any_sync(FULL, has_sent8(z0, z1)); ns = min(ns * 2, 128)) {  // not written yet
+         const uint4* zb = route_z(zbase, row0, r);  // (retry path only: off the common path)
+         __nanosleep(ns);
+         z0 = __ldcg(zb);
+         z1 = __ldcg(zb + 1);
+-        stage[(r * 32 + lane) * 2] = z0;
+-        stage[(r * 32 + lane) * 2 + 1] = z1;
++        stage[r * 64 + lane] = z0;
++        stage[r * 64 + 32 + lane] = z1;
+       }
+       const __nv_bfloat162* zz = reinterpret_cast<const __nv_bfloat162*>(&z0);
+       float s = 0.f;
+ #pragma unroll
+       for (int q = 0; q < 4; q++) {
+         const float2 a = __bfloat1622float2(zz[q]);
+-        const float ax = a.x * pw[2 * q], ay = a.y * pw[2 * q + 1];
++        pr[2 * q] = a.x * pw[2 * q];
++        pr[2 * q + 1] = a.y * pw[2 * q + 1];
++        const float ax = pr[2 * q], ay = pr[2 * q + 1];
+         s += ax * ax + ay * ay;
+       }
+       zz = reinterpret_cast<const __nv_bfloat162*>(&z1);
+ #pragma unroll
+       for (int q = 0; q < 4; q++) {
+         const float2 a = __bfloat1622float2(zz[q]);
+-        const float ax = a.x * pw[8 + 2 * q], ay = a.y * pw[9 + 2 * q];
++        pr[8 + 2 * q] = a.x * pw[8 + 2 * q];
++        pr[9 + 2 * q] = a.y * pw[9 + 2 * q];
++        const float ax = pr[8 + 2 * q], ay = pr[9 + 2 * q];
+         s += ax * ax + ay * ay;
+       }
+ #pragma unroll
+       for (int o = 16; o > 0; o >>= 1)
+         s += __shfl_xor_sync(FULL, s, o);
+       if (lane == 0) cred[r] = s;
++    };
++    float p0[16];  // the first route's products, kept for the weighted sum
++    {
++      unsigned m = okm;
++      if (m) {
++        sumsq(__ffs(m) - 1, p0);
++        m &= m - 1;
++      }
++#pragma unroll 1
++      for (; m; m &= m - 1) {
++        float pr[16];
++        sumsq(__ffs(m) - 1, pr);
++      }
+     }
+     asm volatile("bar.sync 1, %0;" ::"n"(NCW * 32) : "memory");
+     float coef = 0.f;
+@@ -1783,11 +1819,19 @@
+ #pragma unroll
+     for (int q = 0; q < 16; q++)
+       o[q] = 0.f;
++    unsigned m2 = okm;
++    if (m2) {  // the first route: its products kept from the sums-of-squares pass (same FFMA: o = cf * p + o)
++      const float cf = __shfl_sync(FULL, coef, __ffs(m2) - 1);
++#pragma unroll
++      for (int q = 0; q < 16; q++)
++        o[q] += cf * p0[q];
++      m2 &= m2 - 1;
++    }
+ #pragma unroll 1
+-    for (unsigned m = okm; m; m &= m - 1) {
++    for (unsigned m = m2; m; m &= m - 1) {
+       const int r = __ffs(m) - 1;
+       const float cf = __shfl_sync(FULL, coef, r);
+-      const uint4 z[2] = {stage[(r * 32 + lane) * 2], stage[(r * 32 + lane) * 2 + 1]};
++      const uint4 z[2] = {stage[r * 64 + lane], stage[r * 64 + 32 + lane]};
+       const __nv_bfloat162* zz = reinterpret_cast<const __nv_bfloat162*>(z);
+ #pragma unroll
+       for (int q = 0; q < 8; q++) {

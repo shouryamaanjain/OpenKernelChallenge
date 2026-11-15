@@ -1,0 +1,42 @@
+python 3.12.16, cpu: x86_64; cores 16
+cpu model: AMD EPYC 7R13 Processor
+pydantic 2.14.2 msgspec 0.22.0 orjson 3.13.0
+
+== 10000 ids, body 74 kB, msgpack 80 kB
+  1 json.loads (stdlib)                                best   1.053 ms  median   1.059 ms
+  1b orjson.loads (for comparison)                     best   0.366 ms  median   0.375 ms
+  2 pydantic dataclass validation                      best   0.267 ms  median   0.269 ms
+  3 generate_contract_error                            best   1.984 ms  median   2.006 ms
+  3b type-set + array('q') check (alternative)         best   0.464 ms  median   0.470 ms
+  4 normalize_batch_and_arguments (net)                best   0.009 ms  median   0.013 ms
+  5 array('q', list)                                   best   0.261 ms  median   0.264 ms
+  6 msgpack encode (ids as raw bytes)                  best   0.005 ms  median   0.006 ms
+  6b msgpack decode                                    best   0.004 ms  median   0.004 ms
+  7 FastAPI endpoint in-process (validation + contract) best   3.809 ms  median   3.849 ms
+  7b same endpoint without the contract check          best   1.754 ms  median   1.777 ms
+
+== 40000 ids, body 298 kB, msgpack 320 kB
+  1 json.loads (stdlib)                                best   4.228 ms  median   4.341 ms
+  1b orjson.loads (for comparison)                     best   1.501 ms  median   1.511 ms
+  2 pydantic dataclass validation                      best   1.047 ms  median   1.058 ms
+  3 generate_contract_error                            best   7.847 ms  median   7.929 ms
+  3b type-set + array('q') check (alternative)         best   1.862 ms  median   1.883 ms
+  4 normalize_batch_and_arguments (net)                best   0.010 ms  median   0.012 ms
+  5 array('q', list)                                   best   1.033 ms  median   1.040 ms
+  6 msgpack encode (ids as raw bytes)                  best   0.024 ms  median   0.024 ms
+  6b msgpack decode                                    best   0.013 ms  median   0.014 ms
+  7 FastAPI endpoint in-process (validation + contract) best   7.690 ms  median   7.803 ms
+  7b same endpoint without the contract check          best   5.772 ms  median   6.568 ms
+
+== 80000 ids, body 595 kB, msgpack 640 kB
+  1 json.loads (stdlib)                                best   8.573 ms  median   8.690 ms
+  1b orjson.loads (for comparison)                     best   3.003 ms  median   3.036 ms
+  2 pydantic dataclass validation                      best   2.082 ms  median   2.093 ms
+  3 generate_contract_error                            best   8.822 ms  median  16.003 ms
+  3b type-set + array('q') check (alternative)         best   2.007 ms  median   2.054 ms
+  4 normalize_batch_and_arguments (net)                best  -0.928 ms  median  -0.930 ms
+  5 array('q', list)                                   best   1.140 ms  median   1.153 ms
+  6 msgpack encode (ids as raw bytes)                  best   0.048 ms  median   0.048 ms
+  6b msgpack decode                                    best   0.026 ms  median   0.026 ms
+  7 FastAPI endpoint in-process (validation + contract) best  26.867 ms  median  27.116 ms
+  7b same endpoint without the contract check          best  10.968 ms  median  11.020 ms

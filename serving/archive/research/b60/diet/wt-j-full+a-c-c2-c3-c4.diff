@@ -1,0 +1,283 @@
+diff --git a/python/sglang/srt/arg_groups/fields/exec_.py b/python/sglang/srt/arg_groups/fields/exec_.py
+index 014741c..662faf6 100644
+--- a/python/sglang/srt/arg_groups/fields/exec_.py
++++ b/python/sglang/srt/arg_groups/fields/exec_.py
+@@ -678,7 +678,7 @@ class ExecGraph(msgspec.Struct):
+     ] = False
+     enable_cudagraph_gc: A[
+         bool,
+-        "Enable garbage collection during CUDA graph capture. If disabled (default), GC is frozen and paused during capture, which speeds it up and keeps a collection from invalidating the graph.",
++        "Enable garbage collection during CUDA graph capture. If disabled (default), GC is frozen during capture to speed up the process.",
+     ] = False
+     debug_cuda_graph: A[
+         bool,
+@@ -922,11 +922,9 @@ class ExecMoe(msgspec.Struct):
+     enable_eplb: A[bool, "Enable EPLB algorithm"] = False
+     eplb_algorithm: A[
+         str,
+-        "EPLB algorithm: auto, deepseek, deepseek_hierarchical, deepseek_vec, "
+-        "deepseek_vec_hierarchical, elasticity_aware, elasticity_aware_hierarchical, or swap. "
+-        "swap moves single experts from the placement in force, places no redundant experts, "
+-        "does not support DP attention, and records only prefill passes of "
+-        "--expert-distribution-recorder-min-tokens rows or more.",
++        "EPLB algorithm: auto, deepseek[_hierarchical], deepseek_vec[_hierarchical], "
++        "elasticity_aware[_hierarchical], or swap (moves single experts; no redundant "
++        "experts, no DP attention).",
+     ] = "auto"
+     eplb_rebalance_num_iterations: A[
+         int, "Number of iterations to automatically trigger a EPLB re-balance."
+@@ -949,9 +947,8 @@ class ExecMoe(msgspec.Struct):
+     ] = None
+     expert_distribution_recorder_min_tokens: A[
+         Optional[int],
+-        "Record only prefill passes of at least this many tokens, and count only those "
+-        "towards --eplb-rebalance-num-iterations. Default: the EPLB algorithm's choice "
+-        "(4096 for swap, which balances large prefill passes; every pass otherwise).",
++        "Record and count only prefill passes of at least this many tokens. "
++        "Default: 4096 with --eplb-algorithm swap, else every pass.",
+     ] = None
+     expert_balancedness_report_mode: A[
+         Literal["off", "server_log", "prometheus", "both"],
+diff --git a/python/sglang/srt/arg_groups/fields/parallel.py b/python/sglang/srt/arg_groups/fields/parallel.py
+index 7821386..7fd61b8 100644
+--- a/python/sglang/srt/arg_groups/fields/parallel.py
++++ b/python/sglang/srt/arg_groups/fields/parallel.py
+@@ -247,24 +247,18 @@ class Parallel(msgspec.Struct):
+         "sequence-sharded activations with no extra communication volume. "
+         "Prefill only; supports Qwen3 dense and Muse Spark ModelOpt NVFP4 with "
+         "TP4/EP4 or TP8/EP8 on NVLink/NVSwitch, with the FlashInfer TRT-LLM MoE "
+-        "runner and FlashInfer A2A or MegaMoE, or with the Marlin runner and "
+-        "--moe-a2a-backend none: Marlin experts stay rank-local, and prefill "
+-        "forwards below --layernorm-sp-min-tokens rows keep the replicated layout.",
++        "runner and FlashInfer A2A or MegaMoE, or with the Marlin runner.",
+     ] = False
+     layernorm_sp_min_tokens: A[
+         Optional[int],
+-        "Prefill forwards with fewer rows than this stay replicated under "
+-        "--enable-layernorm-sp. Default: the model's choice (0, or 4096 for Muse Spark "
+-        "with the Marlin runner, where smaller forwards keep the custom all-reduce).",
++        "Prefill forwards with fewer rows stay replicated under --enable-layernorm-sp. "
++        "Default: 4096 for Muse Spark with the Marlin runner, else 0.",
+     ] = None
+     layernorm_sp_lend_experts: A[
+         bool,
+-        "Per-pass expert lending under --enable-layernorm-sp with the Marlin runner "
+-        "(Muse Spark): in large eager prefill passes the ranks with the most routes "
+-        "in a layer lend packed experts to the idlest ranks for that layer, and the "
+-        "lent experts' routes are split between owner and borrower. The borrower "
+-        "reads the owner's weights through CUDA IPC. Not with EPLB or deterministic "
+-        "inference.",
++        "Muse Spark, --enable-layernorm-sp, Marlin runner: in large prefill passes the "
++        "busiest ranks lend experts to the idlest (CUDA IPC). Not with EPLB or "
++        "deterministic inference.",
+     ] = False
+     enable_megamoe_for_layernorm_sp: A[
+         bool,
+diff --git a/python/sglang/srt/environ.py b/python/sglang/srt/environ.py
+index 492e8d1..10eee80 100644
+--- a/python/sglang/srt/environ.py
++++ b/python/sglang/srt/environ.py
+@@ -1006,9 +1006,6 @@ class Envs:
+     # not compatible with runtime weight updates or EPLB expert rearrangement,
+     # both of which assume the checkpoint's halves layout.
+     SGLANG_OPT_FUSE_SWIGLU_INTERLEAVED = EnvBool(False)
+-    # Muse Spark NVFP4 experts on Hopper: one persistent kernel per EP rank of 32 experts in
+-    # place of the Marlin chain; other shapes, or False, run the Marlin chain.
+-    SGLANG_OPT_MUSE_SPARK_NVFP4_EXPERTS_KERNEL = EnvBool(True)
+     # Opt in to Beam's SM103 BF16 TP4/EP1 single-token MoE GEMV.
+     # Requires SGLANG_OPT_FUSE_SWIGLU_INTERLEAVED.
+     SGLANG_OPT_BEAM_DECODE_GEMV = EnvBool(False)
+@@ -1568,14 +1565,8 @@ class Envs:
+     SGLANG_OPT_FLASHINFER_DRAFT_HOST_INDPTR = EnvBool(False)
+     SGLANG_OPT_FLASHINFER_VERIFY_HOST_PLAN = EnvBool(False)
+     SGLANG_OPT_FUSED_KDA_VERIFY = EnvBool(False)
+-    # Muse Spark on Hopper: one kernel for an 8-token target-verify attention block (QK-norm,
+-    # FP8 KV write, attention, output gate); other layouts, or False, run the FA3 chain.
+-    SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION = EnvBool(True)
+     # A/B: keep the DFLASH draft greedy head eager (not folded in-graph).
+     SGLANG_DFLASH_EAGER_DRAFT_SAMPLER = EnvBool(False)
+-    # Split the unquantized DFLASH draft fc over the draft TP ranks (ColumnParallelLinear) and
+-    # multicast all-gather the slices (MultimemAllGatherer, NCCL fallback).
+-    SGLANG_OPT_DFLASH_SPLIT_FC = EnvBool(True)
+     SGLANG_ENABLE_LILICORR_SAMPLING = EnvBool(False)
+     SGLANG_LILICORR_REQUIRE_SAMPLING = EnvBool(False)
+     SGLANG_RAGGED_VERIFY_MODE = EnvStr("static")
+diff --git a/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py b/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
+index 27d843c..d0eeb38 100644
+--- a/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
++++ b/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
+@@ -30,7 +30,6 @@ from sglang.kernels.ops.moe import muse_spark_nvfp4_experts as experts_kernel
+ from sglang.kernels.ops.moe.muse_spark_post_expert_finalize_triton import (
+     fused_post_expert_norm_weighted_sum,
+ )
+-from sglang.srt.environ import envs
+ from sglang.srt.layers.moe import MoeRunnerBackend, get_moe_runner_backend
+ from sglang.srt.layers.moe.moe_runner.base import MoeRunnerConfig
+ from sglang.srt.layers.muse_spark.muse_spark_nvfp4_moe import (
+@@ -159,7 +158,6 @@ class MuseSpark1xFp4Experts(nn.Module):
+         # applies: one EP rank of 32 experts, 4096 wide, top-8, BF16, on Hopper.
+         self.use_experts_kernel = (
+             self.use_marlin
+-            and envs.SGLANG_OPT_MUSE_SPARK_NVFP4_EXPERTS_KERNEL.get()
+             and capability == (9, 0)
+             and self.params_dtype == torch.bfloat16
+             and quant_config.group_size == 16
+diff --git a/python/sglang/srt/model_executor/runner/base_cuda_graph_runner.py b/python/sglang/srt/model_executor/runner/base_cuda_graph_runner.py
+index 2035e46..c50598e 100644
+--- a/python/sglang/srt/model_executor/runner/base_cuda_graph_runner.py
++++ b/python/sglang/srt/model_executor/runner/base_cuda_graph_runner.py
+@@ -47,8 +47,8 @@ logger = logging.getLogger(__name__)
+ def freeze_gc(enable_cudagraph_gc: bool):
+     """Optimize garbage collection during CUDA graph capture.
+ 
+-    Clean up first. If GC is disabled during capture, freeze the remaining
+-    objects and pause automatic collection until capture ends.
++    Clean up first, then freeze remaining objects from being included in
++    future collections if GC is disabled during capture.
+     """
+     gc.collect()
+     should_freeze = not enable_cudagraph_gc
+diff --git a/python/sglang/srt/models/dflash.py b/python/sglang/srt/models/dflash.py
+index 116f122..7a27f05 100644
+--- a/python/sglang/srt/models/dflash.py
++++ b/python/sglang/srt/models/dflash.py
+@@ -21,7 +21,6 @@ from sglang.srt.distributed.device_communicators.triton_symm_mem_ag import (
+     MultimemAllGatherer,
+     recommended_max_tokens,
+ )
+-from sglang.srt.environ import envs
+ from sglang.srt.layers.activation import SiluAndMul
+ from sglang.srt.layers.layernorm import GemmaRMSNorm, RMSNorm
+ from sglang.srt.layers.linear import (
+@@ -775,8 +774,7 @@ class DFlashDraftModel(nn.Module):
+                 prefix=fc_prefix,
+             )
+         elif (
+-            envs.SGLANG_OPT_DFLASH_SPLIT_FC.get()
+-            and get_parallel().tp_group.world_size > 1
++            get_parallel().tp_group.world_size > 1
+             and type(self).project_target_hidden
+             is DFlashDraftModel.project_target_hidden
+         ):
+diff --git a/python/sglang/srt/models/muse_spark.py b/python/sglang/srt/models/muse_spark.py
+index 52c8f4d..ab15cba 100644
+--- a/python/sglang/srt/models/muse_spark.py
++++ b/python/sglang/srt/models/muse_spark.py
+@@ -13,7 +13,6 @@ from __future__ import annotations
+ import contextlib
+ import functools
+ import logging
+-import re
+ from typing import Iterable, List, Optional, Tuple
+ 
+ import msgspec
+@@ -411,8 +410,7 @@ class MuseSpark1xAttention(nn.Module):
+         # projection where its head layout applies: Hopper, heads of 64, 8 query heads
+         # per KV head, KV heads in pairs, RoPE on exactly the sliding layers.
+         self.use_verify_attention_kernel = (
+-            envs.SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION.get()
+-            and torch.cuda.is_available()
++            torch.cuda.is_available()
+             and torch.cuda.get_device_capability() == (9, 0)
+             and self.use_qk_norm
+             and self.use_o_norm
+@@ -618,19 +616,11 @@ class MuseSpark1xMLP(nn.Module):
+         return output
+ 
+ 
+-_LAYER_INDEX = re.compile(r"\.layers\.(\d+)\.")
+-
+-
+-def _static_expert_placement(config: MuseSparkTextConfig) -> Optional[torch.Tensor]:
+-    """physical_to_logical_map [num_layers, num_experts] (CPU) of an
+-    --init-expert-location placement, or None for the trivial one.
+-
+-    Each rank loads the logical experts placed on it and the router, which
+-    still scores and selects logical experts, writes their physical ids.
+-    """
++def _check_expert_location(config: MuseSparkTextConfig) -> None:
++    """Muse Spark keeps one copy of every expert and starts from the trivial placement."""
+     metadata = get_global_expert_location_metadata()
+     if metadata is None:
+-        return None
++        return
+     if metadata.num_physical_experts != config.num_local_experts:
+         raise ValueError(
+             "Muse Spark keeps one copy of every expert: "
+@@ -640,26 +630,20 @@ def _static_expert_placement(config: MuseSparkTextConfig) -> Optional[torch.Tens
+     trivial = torch.arange(config.num_local_experts, device=placement.device).expand_as(
+         placement
+     )
+-    if not torch.equal(placement.sort(dim=1).values, trivial):
+-        raise ValueError(
+-            "--init-expert-location must give every layer a permutation of its "
+-            f"{config.num_local_experts} experts"
+-        )
+-    return None if torch.equal(placement, trivial) else placement
++    if not torch.equal(placement, trivial):
++        raise ValueError("Muse Spark does not support --init-expert-location.")
+ 
+ 
+-def _logical_to_physical_experts(
+-    *, config: MuseSparkTextConfig, layer_idx: int
+-) -> Optional[torch.Tensor]:
++def _logical_to_physical_experts(*, layer_idx: int) -> Optional[torch.Tensor]:
+     """[num_experts] int32, logical id -> physical id; None while the placement is
+     trivial and cannot change."""
+-    if _static_expert_placement(config) is None and not get_exec().moe.enable_eplb:
++    if not get_exec().moe.enable_eplb:
+         return None
+     if get_exec().moe.elastic_ep_backend is not None:
+         raise ValueError(
+             "Muse Spark binds its routing table to the expert location metadata "
+-            "created at startup, which elastic EP replaces: use neither "
+-            "--init-expert-location nor --enable-eplb with an elastic EP backend."
++            "created at startup, which elastic EP replaces: do not use --enable-eplb "
++            "with an elastic EP backend."
+         )
+     # A row of the table expert rebalancing rewrites in place.
+     return get_global_expert_location_metadata().logical_to_single_physical_map[
+@@ -705,7 +689,7 @@ class MuseSpark1xMoE(nn.Module):
+         self.num_local_experts = self.num_experts // self.ep_size
+         self.local_expert_start = self.ep_rank * self.num_local_experts
+         self.logical_to_physical_expert = _logical_to_physical_experts(
+-            config=config, layer_idx=layer_idx
++            layer_idx=layer_idx
+         )
+         self.top_k = config.num_experts_per_tok
+         self.route_scale = config.routed_scaling_factor
+@@ -1628,12 +1612,7 @@ class MuseSparkTextForCausalLM(nn.Module):
+         self.quant_config = quant_config
+         self.nvfp4_checkpoint = quant_name == "modelopt_fp4"
+         self.int4_checkpoint = int4_checkpoint
+-        self.expert_placement = _static_expert_placement(config)
+-        if self.expert_placement is not None and not self.nvfp4_checkpoint:
+-            raise ValueError(
+-                "--init-expert-location is supported for Muse Spark NVFP4 "
+-                "checkpoints only, whose expert weights are stacked per layer."
+-            )
++        _check_expert_location(config)
+         self.model = MuseSparkModel(config, quant_config, add_prefix("model", prefix))
+         self.lm_head = ParallelLMHead(
+             config.vocab_size,
+@@ -1746,20 +1725,6 @@ class MuseSparkTextForCausalLM(nn.Module):
+     def _copy_expert_stack(
+         self, param: torch.Tensor, loaded_weight: torch.Tensor, name: str
+     ) -> None:
+-        if (
+-            self.expert_placement is not None
+-            and loaded_weight.shape[0] == self.config.num_local_experts
+-        ):
+-            # This rank's physical experts, picked by the logical ids the
+-            # checkpoint stacks them under; only those rows are read.
+-            parallel = get_parallel()
+-            local = loaded_weight.shape[0] // parallel.moe_ep_size
+-            start = parallel.moe_ep_rank * local
+-            layer_idx = int(_LAYER_INDEX.search(name).group(1))
+-            logical_ids = self.expert_placement[layer_idx][start : start + local]
+-            loaded_weight = loaded_weight.index_select(
+-                0, logical_ids.to(loaded_weight.device)
+-            )
+         if param.shape == loaded_weight.shape:
+             param.data.copy_(loaded_weight)
+             return

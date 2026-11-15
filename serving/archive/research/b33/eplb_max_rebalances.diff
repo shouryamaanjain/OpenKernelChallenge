@@ -1,0 +1,61 @@
+--- a/python/sglang/srt/arg_groups/fields/exec_.py
++++ b/python/sglang/srt/arg_groups/fields/exec_.py
+@@ -932,6 +932,11 @@
+         float,
+         "Minimum threshold for GPU average utilization to trigger EPLB rebalancing. Must be in the range [0.0, 1.0].",
+     ] = 1.0
++    eplb_max_rebalances: A[
++        Optional[int],
++        "Stop rebalancing (and recording) after this many rebalances that moved experts; the placement then stays. "
++        "Default: no limit.",
++    ] = None
+     expert_distribution_recorder_mode: A[
+         Optional[Literal["stat", "stat_approx", "per_pass", "per_token"]],
+         "Mode of expert distribution recorder.",
+--- a/python/sglang/srt/arg_groups/field_order.py
++++ b/python/sglang/srt/arg_groups/field_order.py
+@@ -321,6 +321,7 @@
+     "eplb_rebalance_num_iterations",
+     "eplb_rebalance_layers_per_chunk",
+     "eplb_min_rebalancing_utilization_threshold",
++    "eplb_max_rebalances",
+     "expert_distribution_recorder_mode",
+     "expert_distribution_recorder_buffer_size",
+     "expert_distribution_recorder_min_tokens",
+--- a/python/sglang/srt/eplb/eplb_manager.py
++++ b/python/sglang/srt/eplb/eplb_manager.py
+@@ -49,6 +49,8 @@
+             get_exec().moe.eplb_rebalance_layers_per_chunk
+         )
+         self._rebalance_num_iterations = get_exec().moe.eplb_rebalance_num_iterations
++        self._max_rebalances = get_exec().moe.eplb_max_rebalances
++        self._rebalances_done = 0
+         self._rebalance_disabled_reason = None
+         self._rebalance_disabled_logged = False
+ 
+@@ -87,11 +89,15 @@
+ 
+     # can be more complex if needed
+     def _entrypoint(self):
+-        while True:
++        while self._max_rebalances is None or self._rebalances_done < self._max_rebalances:
+             for _ in range(self._rebalance_num_iterations):
+                 yield
+ 
+             yield from self.rebalance()
++        # Placement frozen: no more recording or dumps on the large passes.
++        get_global_expert_distribution_recorder().stop_record()
++        while True:
++            yield
+ 
+     def rebalance(self):
+         if self._rebalance_disabled_reason is not None:
+@@ -177,6 +183,8 @@
+                 # moves must also install this chunk before NIXL resumes.
+                 dist.barrier()
+ 
++        if all_update_layer_ids:
++            self._rebalances_done += 1
+         self._log_rebalance_layout_after_update(update_layer_ids=all_update_layer_ids)
+ 
+         msg = f"[EPLBManager] rebalance end"

@@ -1,0 +1,178 @@
+chain V5: tree /work/serving/snap-V5, started 22:31:39
+
+##### K0 static checks (CPU only) 22:31:39
+>>> K0-tree          PASS    V5 markers: one-launch layout (_MAX_ROWS_PER_LAUNCH = 20480), lending, no replicated o_proj, rebalancer kept, item a
+8 edits in 3 modules, missing anchors: 0
+>>> K0-shim          PASS    rig shim anchors all present (8 edits in 3 modules, missing anchors: 0)
+flags: swa-full-tokens-ratio hicache-size enable-layernorm-sp cuda-graph-max-bs-prefill mem-fraction-static min-free-slots-delay layernorm-sp-lend-experts
+>>> K0-flags-memfrac INFO    mem-fraction-static 0.73: the layout adds 0.63 GB per GPU before KV sizing (research/b63/checks.md: +0.005)
+>>> K0-flags         PASS    no rebalancer flag, nothing lending refuses; present: enable-layernorm-sp, layernorm-sp-lend-experts
+
+##### K1 expert op vs snap-V4's dump (tests/experts_tree_compare.py check, rig/hid/rr2) 22:31:45
+27 8 tokens last: local routes 7 | identical rows 8 of 8 | largest row error 0.0e+00 | rows over 1e-4: 0 | rows with an expert that changes path 0, differing rows outside them 0 | ok
+28 9000 recorded rank 6: local routes 6612 | identical rows 9000 of 9000 | largest row error 0.0e+00 | rows over 1e-4: 0 | rows with an expert that changes path 0, differing rows outside them 0 | ok
+RESULT: 29 cases, 0 failed, largest row error 1.3e-03
+>>> K1               PASS    29 / 29 cases ok; differing rows outside path-changed experts: 0 in every case
+
+##### K2 route-row layout vs numpy, scratch restored (tests/route_table_check.py) 22:31:59
+scratch rows not restored after two decode-size calls without a local route: 0
+... and after an odd number of launches: 0
+RESULT: PASS
+>>> K2               PASS    every table field equals numpy; scratch rows all sentinel after both clean-up sequences
+
+##### K3 lending route kernels vs torch (tests/lending_ops_check.py) 22:32:12
+RESULT: 2192 comparisons, 0 failures
+>>> K3               PASS    RESULT: 2192 comparisons, 0 failures (2,192 / 0 on V3 / V4 / wt-j)
+
+##### K4 lending values: 4 ranks, 8,192 tokens, every loan allowed 22:32:20
+RESULT: worst per-row error 2.9e-03 (rounding only); passes with loans: 6
+>>> K4               PASS    RESULT: worst per-row error 2.9e-03 (rounding only), 6 passes with loans (2.9e-3 on wt-j)
+
+##### K5 lending values: 4 ranks, 16,384 tokens (several route-row launches per call) 22:32:32
+RESULT: worst per-row error 3.0e-03 (rounding only); passes with loans: 6
+>>> K5               PASS    RESULT: worst per-row error 3.0e-03 (rounding only), 6 passes with loans (2.9e-3 on wt-j)
+
+##### K6 lending values: 8 ranks, recorded routing, the tree's plan constants 22:32:44
+RESULT: worst per-row error 2.7e-03 (rounding only); passes with loans: 6
+>>> K6               PASS    RESULT: worst per-row error 2.7e-03 (rounding only), 6 passes with loans (2.9e-3 on wt-j)
+
+##### K7 lending values, NEGATIVE CONTROL --break-scale (borrowers read the scale one expert off): must be WRONG 22:32:55
+RESULT: worst per-row error 4.4e-01 (WRONG VALUES)
+>>> K7               PASS    control fails as it must: RESULT: worst per-row error 4.4e-01 (WRONG VALUES) (0.44 on wt-j)
+
+##### K8 memcheck, expert kernel on every pass geometry (tests/experts_sanitize_cases.py, validate_tree.sh's step) 22:33:07
+invalid / out-of-bounds lines 0, API errors 20 (cuGetProcAddress 20), ERROR SUMMARY 20; finite True 9, finite False 0
+>>> K8               PASS    RESULT: OK; invalid / out-of-bounds lines 0, API errors 20 (cuGetProcAddress 20), ERROR SUMMARY 20
+
+##### K9 memcheck, route-row layout incl. 16,384 / 20,000-token calls (tests/route_table_check.py) 22:33:30
+invalid / out-of-bounds lines 0, API errors 20 (cuGetProcAddress 20), ERROR SUMMARY 20
+>>> K9               PASS    RESULT: PASS under memcheck; invalid / out-of-bounds lines 0, API errors 20 (cuGetProcAddress 20), ERROR SUMMARY 20
+
+##### K10 memcheck, lending route kernels (tests/lending_ops_check.py; research/b53/lending_v2_spec.md: missing so far) 22:34:06
+invalid / out-of-bounds lines 0, API errors 0 (cuGetProcAddress 0), ERROR SUMMARY 0; RESULT: 2192 comparisons, 0 failures
+>>> K10              PASS    RESULT: 2192 comparisons, 0 failures under memcheck; invalid / out-of-bounds lines 0, API errors 0 (cuGetProcAddress 0), ERROR SUMMARY 0
+
+##### S1 real-like 8K: snap-V5 without / with --layernorm-sp-lend-experts, same tree, forced lending 22:34:42
+>>> S1-mem           INFO    free at ready 11.67 GiB (README target >= 4.6)
+>>> S1-loans         PASS    loans made (63 by the last logged stage count; logged at stages 1, 10, 100, ...)
+aux-1.pt rows 8192: identical 5810, rounding-level 2382 (max 4.3e-03), above 0.02: 0 (max 4.3e-03)
+aux-3.pt rows 8192: identical 5844, rounding-level 2348 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+aux-4.pt rows 8192: identical 5633, rounding-level 2559 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+aux-6.pt rows 6000: identical 4376, rounding-level 1624 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+PASS (expected rounding; 4 forwards)
+>>> S1-slice         PASS    lending on vs off, first layer of every pass >= 5,120 rows: no row above 0.02 (lent rows differ by rounding: <= 4.6e-3 on V3 / V4)
+
+##### S2 real-like 8K, flags off: snap-V5 vs snap-V4 (first layer; whole tensors for information) 22:46:02
+aux-1.pt rows 8192: identical 8192, rounding-level 0 (max 0.0e+00), above 0.02: 0 (max 0.0e+00)
+aux-3.pt rows 8192: identical 8152, rounding-level 40 (max 1.6e-03), above 0.02: 0 (max 1.6e-03)
+aux-4.pt rows 8192: identical 8192, rounding-level 0 (max 0.0e+00), above 0.02: 0 (max 0.0e+00)
+aux-5.pt rows 3616: identical 3616, rounding-level 0 (max 0.0e+00), above 0.02: 0 (max 0.0e+00)
+aux-6.pt rows 6000: identical 6000, rounding-level 0 (max 0.0e+00), above 0.02: 0 (max 0.0e+00)
+PASS (expected rounding; 6 forwards)
+>>> S2-flagsoff      PASS    flags off vs snap-V4 flags off, first layer of every pass >= 1,024 rows: no row above 0.02 (only rows whose expert changes kernel path with the launch size may differ, by rounding)
+>>> S2-bitwise       INFO    dumps bit-identical to snap-V4: 4 of 14 (passes whose calls were one launch before stay identical; the rest differ by rounding, amplified by later layers)
+
+##### S3 real-like 8K NEGATIVE CONTROL: the borrower pulls the wrong expert (shim RIG_LEND_BREAK), must be far off 22:46:59
+aux-1.pt rows 8192: identical 5734, rounding-level 0 (max 0.0e+00), above 0.02: 2458 (max 6.7e-01)
+aux-3.pt rows 8192: identical 5767, rounding-level 0 (max 0.0e+00), above 0.02: 2425 (max 6.5e-01)
+aux-4.pt rows 8192: identical 5568, rounding-level 0 (max 0.0e+00), above 0.02: 2624 (max 6.6e-01)
+aux-6.pt rows 6000: identical 4320, rounding-level 0 (max 0.0e+00), above 0.02: 1680 (max 6.4e-01)
+PASS (expected wrong; 4 forwards)
+>>> S3-control       PASS    control far off (> 100 rows above 0.02 per pass): S1 sees a wrong borrowed expert
+
+##### S4 sign-scale model (-e128-reals): lending on / off, then the borrowed expert with another expert's scale 22:51:57
+>>> S4-loans         PASS    loans made (6 by the last logged stage count; logged at stages 1, 10, 100, ...)
+aux-1.pt rows 8192: identical 5810, rounding-level 2382 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+PASS (expected rounding; 1 forwards)
+>>> S4-scales        PASS    lending on vs off with gate_up scales +1 / -1 per expert: first layer, no row above 0.02
+aux-1.pt rows 8192: identical 5734, rounding-level 0 (max 0.0e+00), above 0.02: 2458 (max 6.6e-01)
+PASS (expected wrong; 1 forwards)
+>>> S4-control       PASS    NEGATIVE CONTROL (another expert's scale) far off: S4-scales sees a wrong scale lookup
+
+##### S5 dummy 16K chunks: snap-N1's dumps (p2x) vs snap-V5 with forced lending 23:03:24
+>>> S5-mem           INFO    free at ready 18.10 GiB (README target >= 16.0)
+>>> S5-loans         PASS    loans made (56 by the last logged stage count; logged at stages 1, 10, 100, ...)
+aux-0.pt rows 16384: rel L2 0.00e+00, worst quarter 0.00e+00 ok
+aux-2.pt rows 16384: rel L2 0.00e+00, worst quarter 0.00e+00 ok
+hs-0.pt rows 16384: rel L2 0.00e+00, worst quarter 0.00e+00 ok
+hs-2.pt rows 16384: rel L2 0.00e+00, worst quarter 0.00e+00 ok
+PASS (4 dumps of >= 8192 rows)
+>>> S5-dumps         PASS    every hs / aux dump of >= 8,192 rows within 0.02 of snap-N1's (hidden_diff's rule; the dummy's experts output ~0: attention, SP and lending plumbing)
+n= 17000  first token same: True  top-5 overlap: 5/5  max |dlogprob|: 0.00000  greedy prefix: 24/24
+n= 20000  first token same: True  top-5 overlap: 5/5  max |dlogprob|: 0.00000  greedy prefix: 24/24
+PASS
+>>> S5-greedy        PASS    greedy continuations equal snap-N1's (first token, top-5, |dlogprob| < 0.05)
+
+##### S6 real-like 16K chunks: snap-R1's dumps (r16-b) vs snap-V5 with forced lending 23:08:28
+>>> S6-mem           INFO    free at ready 18.75 GiB (README target >= 14.5)
+>>> S6-loans         PASS    loans made (62 by the last logged stage count; logged at stages 1, 10, 100, ...)
+aux-0.pt rows 12000: identical 8659, rounding-level 3341 (max 4.6e-03), above 0.02: 0 (max 4.6e-03)
+aux-1.pt rows 16384: identical 11720, rounding-level 4664 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+aux-3.pt rows 16384: identical 11521, rounding-level 4863 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+PASS (expected rounding; 3 forwards)
+>>> S6-slice         PASS    16,384-row passes vs snap-R1: first layer, no row above 0.02 (lent rows and path-changed experts' rows differ by rounding)
+
+##### S7 4-rank multi-turn soak with --layernorm-sp-lend-experts (16 conversations x 3 turns, 20,000-token first turns, graphs to 2,048 rows) 23:13:11
+>>> S7-mem           INFO    free at ready 7.94 GiB (README target >= 4.6)
+>>> S7               PASS    requests ok=48 failed=0, tracebacks 0: every request of the lending soak completed
+>>> S7-loans         PASS    loans made (631 by the last logged stage count; logged at stages 1, 10, 100, ...)
+
+##### S8a validate_tree.sh step 1: TP1 pair against wt-next (greedy tokens must match) 23:19:39
+n=800003  first token same: True  top-5 overlap: 5/5  max |dlogprob|: 0.00000  greedy prefix: 96/96
+n= 20000  first token same: True  top-5 overlap: 5/5  max |dlogprob|: 0.00000  greedy prefix: 96/96
+PASS
+PAIR done 23:27:12
+>>> S8a              PASS    TP1 greedy continuations equal wt-next's for 300 / 1,300 / 6,000 / 4x800 / 20,000-token prompts
+
+##### S8b validate_tree.sh step 2: TP1 smoke, 6 conversations x 3 turns, 20,000-token first turns 23:27:12
+>>> S8b              PASS    requests ok=18 failed=0, tracebacks 0
+
+##### S8c validate_tree.sh step 4: 4-rank soak, flags off, SP in graphs to 8,192 rows, slot threshold 23:31:08
+>>> S8c              PASS    requests ok=48 failed=0, tracebacks 0
+>>> S8-eplb          SKIP    validate_tree.sh step 3 (run_eplb.sh): its launch B passes --init-expert-location, which item a refuses (logs/eplb-vW2.out, 20:55 UTC Nov 15); S9 instead
+
+##### S9 rebalancer soak: online swap rebalancing under multi-turn load (8 conversations x 4 turns, threshold 0.999) 23:40:48
+rebalances: 1; updates: 1; slots moved: 146
+tracebacks: 0; errors in load: 1
+>>> S9               PASS    requests ok=32 failed=0, tracebacks 0; 1 rebalance(s) ran under load
+
+===== chain V5 summary 23:46:55 (tree /work/serving/snap-V5)
+K0-tree          PASS    V5 markers: one-launch layout (_MAX_ROWS_PER_LAUNCH = 20480), lending, no replicated o_proj, rebalancer kept, item a
+K0-shim          PASS    rig shim anchors all present (8 edits in 3 modules, missing anchors: 0)
+K0-flags-memfrac INFO    mem-fraction-static 0.73: the layout adds 0.63 GB per GPU before KV sizing (research/b63/checks.md: +0.005)
+K0-flags         PASS    no rebalancer flag, nothing lending refuses; present: enable-layernorm-sp, layernorm-sp-lend-experts
+K1               PASS    29 / 29 cases ok; differing rows outside path-changed experts: 0 in every case
+K2               PASS    every table field equals numpy; scratch rows all sentinel after both clean-up sequences
+K3               PASS    RESULT: 2192 comparisons, 0 failures (2,192 / 0 on V3 / V4 / wt-j)
+K4               PASS    RESULT: worst per-row error 2.9e-03 (rounding only), 6 passes with loans (2.9e-3 on wt-j)
+K5               PASS    RESULT: worst per-row error 3.0e-03 (rounding only), 6 passes with loans (2.9e-3 on wt-j)
+K6               PASS    RESULT: worst per-row error 2.7e-03 (rounding only), 6 passes with loans (2.9e-3 on wt-j)
+K7               PASS    control fails as it must: RESULT: worst per-row error 4.4e-01 (WRONG VALUES) (0.44 on wt-j)
+K8               PASS    RESULT: OK; invalid / out-of-bounds lines 0, API errors 20 (cuGetProcAddress 20), ERROR SUMMARY 20
+K9               PASS    RESULT: PASS under memcheck; invalid / out-of-bounds lines 0, API errors 20 (cuGetProcAddress 20), ERROR SUMMARY 20
+K10              PASS    RESULT: 2192 comparisons, 0 failures under memcheck; invalid / out-of-bounds lines 0, API errors 0 (cuGetProcAddress 0), ERROR SUMMARY 0
+S1-mem           INFO    free at ready 11.67 GiB (README target >= 4.6)
+S1-loans         PASS    loans made (63 by the last logged stage count; logged at stages 1, 10, 100, ...)
+S1-slice         PASS    lending on vs off, first layer of every pass >= 5,120 rows: no row above 0.02 (lent rows differ by rounding: <= 4.6e-3 on V3 / V4)
+S2-flagsoff      PASS    flags off vs snap-V4 flags off, first layer of every pass >= 1,024 rows: no row above 0.02 (only rows whose expert changes kernel path with the launch size may differ, by rounding)
+S2-bitwise       INFO    dumps bit-identical to snap-V4: 4 of 14 (passes whose calls were one launch before stay identical; the rest differ by rounding, amplified by later layers)
+S3-control       PASS    control far off (> 100 rows above 0.02 per pass): S1 sees a wrong borrowed expert
+S4-loans         PASS    loans made (6 by the last logged stage count; logged at stages 1, 10, 100, ...)
+S4-scales        PASS    lending on vs off with gate_up scales +1 / -1 per expert: first layer, no row above 0.02
+S4-control       PASS    NEGATIVE CONTROL (another expert's scale) far off: S4-scales sees a wrong scale lookup
+S5-mem           INFO    free at ready 18.10 GiB (README target >= 16.0)
+S5-loans         PASS    loans made (56 by the last logged stage count; logged at stages 1, 10, 100, ...)
+S5-dumps         PASS    every hs / aux dump of >= 8,192 rows within 0.02 of snap-N1's (hidden_diff's rule; the dummy's experts output ~0: attention, SP and lending plumbing)
+S5-greedy        PASS    greedy continuations equal snap-N1's (first token, top-5, |dlogprob| < 0.05)
+S6-mem           INFO    free at ready 18.75 GiB (README target >= 14.5)
+S6-loans         PASS    loans made (62 by the last logged stage count; logged at stages 1, 10, 100, ...)
+S6-slice         PASS    16,384-row passes vs snap-R1: first layer, no row above 0.02 (lent rows and path-changed experts' rows differ by rounding)
+S7-mem           INFO    free at ready 7.94 GiB (README target >= 4.6)
+S7               PASS    requests ok=48 failed=0, tracebacks 0: every request of the lending soak completed
+S7-loans         PASS    loans made (631 by the last logged stage count; logged at stages 1, 10, 100, ...)
+S8a              PASS    TP1 greedy continuations equal wt-next's for 300 / 1,300 / 6,000 / 4x800 / 20,000-token prompts
+S8b              PASS    requests ok=18 failed=0, tracebacks 0
+S8c              PASS    requests ok=48 failed=0, tracebacks 0
+S8-eplb          SKIP    validate_tree.sh step 3 (run_eplb.sh): its launch B passes --init-expert-location, which item a refuses (logs/eplb-vW2.out, 20:55 UTC Nov 15); S9 instead
+S9               PASS    requests ok=32 failed=0, tracebacks 0; 1 rebalance(s) ran under load
+OVERALL: PASS (31 checks)

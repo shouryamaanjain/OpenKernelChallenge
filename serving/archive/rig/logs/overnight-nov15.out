@@ -1,0 +1,254 @@
+##### communicator warm-up: V3 (none) vs V4 18:33:32
+ready after 116s
+V3 prompt 1: 9.45 s
+V3 prompt 2: 2.36 s
+logs/warm-V3.log | Init COMPLETE before ready: 5 | between ready and the first SP prefill line: 0 | after the first SP prefill line: 0
+ready after 111s
+V4 prompt 1: 9.45 s
+V4 prompt 2: 2.36 s
+logs/warm-V4.log | Init COMPLETE before ready: 8 | between ready and the first SP prefill line: 0 | after the first SP prefill line: 0
+WARMUP CHECK done 18:39:32
+##### V4: lending chain 18:39:32
+=== real a/b: snap-V4 without and with lending 18:39:32
+a (/work/serving/snap-V4): tracebacks 0; hidden dumps 14
+b (/work/serving/snap-V4): tracebacks 0; hidden dumps 14
+SPPAIR done 18:49:23
+[2026-11-15 18:48:02 TP0 EP0] rig: expert lending {'stages': 10, 'loans': 64, 'borrowed': 9}
+[2026-11-15 18:48:02 TP2 EP2] rig: expert lending {'stages': 10, 'loans': 64, 'borrowed': 7}
+[2026-11-15 18:48:02 TP1 EP1] rig: expert lending {'stages': 10, 'loans': 64, 'borrowed': 10}
+[2026-11-15 18:48:02 TP3 EP3] rig: expert lending {'stages': 10, 'loans': 64, 'borrowed': 10}
+aux-1.pt rows 8192: identical 5770, rounding-level 2422 (max 4.3e-03), above 0.02: 0 (max 4.3e-03)
+aux-3.pt rows 8192: identical 5818, rounding-level 2374 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+aux-4.pt rows 8192: identical 5598, rounding-level 2594 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+aux-6.pt rows 6000: identical 4376, rounding-level 1624 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+PASS (expected rounding; 4 forwards)
+--- flag off against snap-R1 (hidden_diff, all layers)
+PASS
+=== real c: NEGATIVE CONTROL (wrong expert pulled) 18:49:56
+b (/work/serving/snap-V4): tracebacks 0; hidden dumps 14
+SPPAIR done 18:53:32
+aux-1.pt rows 8192: identical 5694, rounding-level 40 (max 1.9e-03), above 0.02: 2458 (max 6.7e-01)
+aux-3.pt rows 8192: identical 5741, rounding-level 26 (max 2.0e-03), above 0.02: 2425 (max 6.5e-01)
+aux-4.pt rows 8192: identical 5533, rounding-level 35 (max 1.8e-03), above 0.02: 2624 (max 6.6e-01)
+aux-6.pt rows 6000: identical 4320, rounding-level 0 (max 0.0e+00), above 0.02: 1680 (max 6.4e-01)
+PASS (expected wrong; 4 forwards)
+=== 16K: N1 vs snap-V4 lending, chunk 16384, 120K-token KV pool 18:53:41
+ready after 111s
+b (/work/serving/snap-V4): tracebacks 0; hidden dumps 8
+pipelined-path log lines (tree b): 4
+PASS
+PASS
+SPPAIR done 18:57:56
+[2026-11-15 18:57:00 TP0 EP0] rig: expert lending {'stages': 10, 'loans': 56, 'borrowed': 4}
+[2026-11-15 18:57:00 TP2 EP2] rig: expert lending {'stages': 10, 'loans': 56, 'borrowed': 7}
+[2026-11-15 18:57:00 TP1 EP1] rig: expert lending {'stages': 10, 'loans': 56, 'borrowed': 10}
+[2026-11-15 18:57:00 TP3 EP3] rig: expert lending {'stages': 10, 'loans': 56, 'borrowed': 10}
+LENDING CHAIN 10 pairs done 18:57:56
+== pair
+n= 20000  first token same: True  top-5 overlap: 5/5  max |dlogprob|: 0.00000  greedy prefix: 96/96
+PASS
+PAIR done 19:05:28
+== smoke
+turn 0: n=6 prompt_tokens mean=20299 cached mean=42 TTFT mean=3.308 p50=3.156 max=3.894 s  decode tok/s mean=163.0 p50=97.6 min=64.0
+tracebacks: 0; errors in load: 1
+== eplb
+PASS
+RESULT: PASS
+== soak
+requests ok=48 failed=0 wall=418.7s
+tracebacks: 0; errors in load: 1
+== memcheck
+8
+========= ERROR SUMMARY: 20 errors
+0
+VALIDATE V4 done 19:36:05
+=== lending soak 19:36:05
+requests ok=48 failed=0 wall=508.1s
+tracebacks: 0; errors in load: 1
+[2026-11-15 19:42:14 TP1 EP1] rig: expert lending {'stages': 100, 'loans': 632, 'borrowed': 100}
+[2026-11-15 19:42:14 TP3 EP3] rig: expert lending {'stages': 100, 'loans': 632, 'borrowed': 93}
+[2026-11-15 19:42:14 TP0 EP0] rig: expert lending {'stages': 100, 'loans': 632, 'borrowed': 82}
+[2026-11-15 19:42:14 TP2 EP2] rig: expert lending {'stages': 100, 'loans': 632, 'borrowed': 85}
+S1 CHAIN V4 done 19:47:20
+##### V4: scales check 19:47:20
+=== scales a/b: snap-V4 without and with lending 19:47:20
+a (/work/serving/snap-V4): tracebacks 0; hidden dumps 6
+b (/work/serving/snap-V4): tracebacks 0; hidden dumps 6
+SPPAIR done 19:54:14
+[2026-11-15 19:53:36 TP1 EP1] rig: expert lending {'stages': 1, 'loans': 6, 'borrowed': 1}
+[2026-11-15 19:53:36 TP2 EP2] rig: expert lending {'stages': 1, 'loans': 6, 'borrowed': 0}
+aux-1.pt rows 8192: identical 5763, rounding-level 2429 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+PASS (expected rounding; 1 forwards)
+=== scales c: NEGATIVE CONTROL (another expert's scale) 19:54:18
+b (/work/serving/snap-V4): tracebacks 0; hidden dumps 6
+SPPAIR done 19:57:53
+aux-1.pt rows 8192: identical 5687, rounding-level 47 (max 2.0e-03), above 0.02: 2458 (max 6.6e-01)
+PASS (expected wrong; 1 forwards)
+LENDING SCALES CHECK V4 done 19:57:56
+##### V4: 16K real-like, forced lending 19:57:56
+b (/work/serving/snap-V4): tracebacks 0; hidden dumps 10
+SPPAIR done 20:01:50
+[2026-11-15 20:00:31 TP1 EP1] rig: expert lending {'stages': 10, 'loans': 60, 'borrowed': 10}
+[2026-11-15 20:00:31 TP2 EP2] rig: expert lending {'stages': 10, 'loans': 60, 'borrowed': 9}
+[2026-11-15 20:00:31 TP3 EP3] rig: expert lending {'stages': 10, 'loans': 60, 'borrowed': 10}
+aux-0.pt rows 12000: identical 8659, rounding-level 3341 (max 4.6e-03), above 0.02: 0 (max 4.6e-03)
+aux-1.pt rows 16384: identical 11698, rounding-level 4686 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+aux-3.pt rows 16384: identical 11501, rounding-level 4883 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+PASS (expected rounding; 3 forwards)
+##### W2: replicated o_proj chain (dummy pairs, both-flags soak, standard validation) 20:02:01
+=== 1. dummy 8K: snap-W2 without and with --layernorm-sp-replicate-o-proj 20:02:01
+ready after 116s
+a (/work/serving/snap-W2): tracebacks 0; hidden dumps 18
+ready after 127s
+b (/work/serving/snap-W2): tracebacks 0; hidden dumps 18
+pipelined-path log lines (tree b): 4
+aux-0.pt: rows    320 width  40960 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+aux-1.pt: rows   1536 width  40960 finite True  rel L2 1.73e-01  worst row 3.04e-01  per shard 1.1e-01 1.7e-01 2.0e-01 2.2e-01
+aux-2.pt: rows   6000 width  40960 finite True  rel L2 2.95e-01  worst row 4.80e-01  per shard 2.2e-01 2.8e-01 3.3e-01 3.4e-01
+aux-3.pt: rows   8192 width  40960 finite True  rel L2 3.12e-01  worst row 4.63e-01  per shard 2.4e-01 3.1e-01 3.4e-01 3.6e-01
+aux-4.pt: rows    832 width  40960 finite True  rel L2 3.57e-01  worst row 4.90e-01  per shard 3.6e-01 3.6e-01 3.6e-01 3.5e-01
+aux-5.pt: rows   3200 width  40960 finite True  rel L2 1.76e-01  worst row 3.97e-01  per shard 2.0e-01 1.4e-01 1.8e-01 1.7e-01
+aux-6.pt: rows   8192 width  40960 finite True  rel L2 2.99e-01  worst row 4.87e-01  per shard 2.2e-01 3.0e-01 3.2e-01 3.4e-01
+aux-7.pt: rows   8192 width  40960 finite True  rel L2 3.58e-01  worst row 5.08e-01  per shard 3.6e-01 3.6e-01 3.6e-01 3.6e-01
+aux-8.pt: rows   3616 width  40960 finite True  rel L2 3.63e-01  worst row 5.06e-01  per shard 3.6e-01 3.6e-01 3.6e-01 3.6e-01
+hs-0.pt: rows    320 width   8192 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+hs-1.pt: rows   1536 width   8192 finite True  rel L2 2.31e-01  worst row 4.86e-01  per shard 1.6e-01 2.6e-01 3.1e-01 1.8e-01
+hs-2.pt: rows   6000 width   8192 finite True  rel L2 4.99e-01  worst row 8.13e-01  per shard 3.5e-01 4.7e-01 5.5e-01 5.9e-01
+hs-3.pt: rows   8192 width   8192 finite True  rel L2 5.40e-01  worst row 7.92e-01  per shard 4.1e-01 5.2e-01 5.8e-01 6.3e-01
+hs-4.pt: rows    832 width   8192 finite True  rel L2 6.15e-01  worst row 8.57e-01  per shard 6.4e-01 6.3e-01 6.3e-01 5.7e-01
+hs-5.pt: rows   3200 width   8192 finite True  rel L2 2.76e-01  worst row 6.45e-01  per shard 3.3e-01 2.1e-01 2.9e-01 2.6e-01
+hs-6.pt: rows   8192 width   8192 finite True  rel L2 5.09e-01  worst row 7.89e-01  per shard 3.5e-01 5.0e-01 5.5e-01 6.0e-01
+hs-7.pt: rows   8192 width   8192 finite True  rel L2 6.25e-01  worst row 8.65e-01  per shard 6.2e-01 6.3e-01 6.2e-01 6.3e-01
+hs-8.pt: rows   3616 width   8192 finite True  rel L2 6.37e-01  worst row 8.58e-01  per shard 6.4e-01 6.4e-01 6.4e-01 6.4e-01
+FAIL
+FAIL
+SPPAIR done 20:11:51
+[2026-11-15 20:10:47 TP3 EP3] rig: replicated o_proj exchanges 100 (rows 8192)
+[2026-11-15 20:10:47 TP2 EP2] rig: replicated o_proj exchanges 100 (rows 8192)
+[2026-11-15 20:02:59 TP0 EP0] Load weight end. elapsed=3.53 s, type=MuseSparkForConditionalGeneration, quant=modelopt_fp4, quant_algo=NVFP4, avail mem=40.82 GB, mem usage=34.39 GB.
+[2026-11-15 20:07:48 TP1 EP1] Load weight end. elapsed=4.60 s, type=MuseSparkForConditionalGeneration, quant=modelopt_fp4, quant_algo=NVFP4, avail mem=39.46 GB, mem usage=35.76 GB.
+=== 2. NEGATIVE CONTROL (wrong rank order), must FAIL 20:11:51
+hs-4.pt: rows    832 width   8192 finite True  rel L2 6.15e-01  worst row 8.57e-01  per shard 6.4e-01 6.3e-01 6.3e-01 5.7e-01
+hs-5.pt: rows   3200 width   8192 finite True  rel L2 2.76e-01  worst row 6.45e-01  per shard 3.3e-01 2.1e-01 2.9e-01 2.6e-01
+hs-6.pt: rows   8192 width   8192 finite True  rel L2 5.09e-01  worst row 7.89e-01  per shard 3.5e-01 5.0e-01 5.5e-01 6.0e-01
+hs-7.pt: rows   8192 width   8192 finite True  rel L2 6.25e-01  worst row 8.65e-01  per shard 6.2e-01 6.3e-01 6.2e-01 6.3e-01
+hs-8.pt: rows   3616 width   8192 finite True  rel L2 6.37e-01  worst row 8.58e-01  per shard 6.4e-01 6.4e-01 6.4e-01 6.4e-01
+FAIL
+FAIL
+SPPAIR done 20:18:08
+=== 3. dummy 16K: N1 vs snap-W2 with --layernorm-sp-replicate-o-proj and forced lending 20:18:08
+FAIL
+Traceback (most recent call last):
+  File "/work/serving/rig/tests/sp_compare.py", line 103, in <module>
+    main()
+  File "/work/serving/rig/tests/sp_compare.py", line 99, in main
+    record(args) if args.cmd == "record" else diff(args)
+                                              ^^^^^^^^^^
+  File "/work/serving/rig/tests/sp_compare.py", line 67, in diff
+    a, b = json.load(open(args.a)), json.load(open(args.b))
+                                              ^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/work/serving/rig/logs/sppair-tp4-e128h64-oxW2/rec-b.json'
+SPPAIR done 20:23:19
+[2026-11-15 20:21:09 TP1 EP1] rig: expert lending {'stages': 1, 'loans': 5, 'borrowed': 1}
+[2026-11-15 20:21:41 TP1 EP1] rig: expert lending {'stages': 10, 'loans': 55, 'borrowed': 10}
+[2026-11-15 20:21:41 TP3 EP3] rig: expert lending {'stages': 10, 'loans': 55, 'borrowed': 9}
+[2026-11-15 20:21:41 TP2 EP2] rig: expert lending {'stages': 10, 'loans': 55, 'borrowed': 8}
+[2026-11-15 20:21:41 TP0 EP0] rig: expert lending {'stages': 10, 'loans': 55, 'borrowed': 6}
+=== 4. soak with both flags 20:23:19
+requests ok=48 failed=0 wall=418.5s
+tracebacks: 0; errors in load: 1
+[2026-11-15 20:28:56 TP2 EP2] rig: expert lending {'stages': 100, 'loans': 632, 'borrowed': 89}
+[2026-11-15 20:28:56 TP1 EP1] rig: expert lending {'stages': 100, 'loans': 632, 'borrowed': 100}
+[2026-11-15 20:28:56 TP3 EP3] rig: expert lending {'stages': 100, 'loans': 632, 'borrowed': 86}
+[2026-11-15 20:28:56 TP0 EP0] rig: expert lending {'stages': 100, 'loans': 632, 'borrowed': 87}
+=== 5. standard validation 20:33:15
+== pair
+n= 20000  first token same: True  top-5 overlap: 5/5  max |dlogprob|: 0.00000  greedy prefix: 96/96
+PASS
+PAIR done 20:41:22
+== smoke
+turn 0: n=6 prompt_tokens mean=20299 cached mean=42 TTFT mean=3.304 p50=3.220 max=3.982 s  decode tok/s mean=162.1 p50=96.9 min=63.5
+tracebacks: 0; errors in load: 1
+== eplb
+== soak
+requests ok=48 failed=0 wall=281.8s
+tracebacks: 0; errors in load: 1
+== memcheck
+8
+========= ERROR SUMMARY: 20 errors
+0
+VALIDATE W2 done 21:06:55
+=== 6. real-like weights, both flags 21:06:55
+a (/work/serving/snap-W2): tracebacks 0; hidden dumps 12
+b (/work/serving/snap-W2): tracebacks 0; hidden dumps 12
+SPPAIR done 21:25:34
+PASS
+aux-1.pt rows 8192: 6.7e-02 (worst row 3.8e-01, rows > 0.05: 265) | 3.4e-01 (worst row 9.9e-01, rows > 0.05: 8162) | 7.9e-01 (worst row 1.2e+00, rows > 0.05: 8191) | 1.1e+00 (worst row 1.3e+00, rows > 0.05: 8191) | 1.2e+00 (worst row 1.4e+00, rows > 0.05: 8191)
+aux-3.pt rows 8192: 6.7e-02 (worst row 3.9e-01, rows > 0.05: 265) | 3.5e-01 (worst row 1.0e+00, rows > 0.05: 8172) | 8.1e-01 (worst row 1.2e+00, rows > 0.05: 8191) | 1.1e+00 (worst row 1.3e+00, rows > 0.05: 8192) | 1.2e+00 (worst row 1.4e+00, rows > 0.05: 8192)
+aux-4.pt rows 8192: 6.8e-02 (worst row 3.9e-01, rows > 0.05: 276) | 3.6e-01 (worst row 1.0e+00, rows > 0.05: 8191) | 8.3e-01 (worst row 1.3e+00, rows > 0.05: 8192) | 1.1e+00 (worst row 1.3e+00, rows > 0.05: 8192) | 1.3e+00 (worst row 1.4e+00, rows > 0.05: 8192)
+OPROJ CHAIN 8 W2 done 21:26:25
+##### W2: rank-order control on real-like weights 21:26:25
+=== real a/b: snap-W2 without and with --layernorm-sp-replicate-o-proj 21:26:25
+a (/work/serving/snap-W2): tracebacks 0; hidden dumps 12
+b (/work/serving/snap-W2): tracebacks 0; hidden dumps 12
+SPPAIR done 21:36:01
+[2026-11-15 21:32:59 TP3 EP3] rig: replicated o_proj exchanges 10 (rows 2048)
+aux-1.pt rows 8192: identical 0, rounding-level 7927 (median 7.7e-03, max 8.4e-03), far off 265 = 3.2% (median 0.37)
+aux-3.pt rows 8192: identical 0, rounding-level 7927 (median 7.7e-03, max 8.5e-03), far off 265 = 3.2% (median 0.37)
+aux-4.pt rows 8192: identical 0, rounding-level 7916 (median 7.7e-03, max 8.4e-03), far off 276 = 3.4% (median 0.37)
+PASS (far-off share at most 3.4%, limit 10%)
+=== real c: NEGATIVE CONTROL (wrong rank order) 21:36:09
+b (/work/serving/snap-W2): tracebacks 0; hidden dumps 12
+SPPAIR done 21:40:27
+aux-1.pt rows 8192: identical 0, rounding-level 0, far off 8192 = 100.0% (median 1.38)
+aux-3.pt rows 8192: identical 0, rounding-level 0, far off 8192 = 100.0% (median 1.38)
+aux-4.pt rows 8192: identical 0, rounding-level 0, far off 8192 = 100.0% (median 1.38)
+PASS (far-off share at least 100.0%, expected at least 90%)
+OPROJ REAL CHECK W2 done 21:40:35
+##### W2: lending pairs with the lending flag only 21:40:35
+a (/work/serving/snap-W2): tracebacks 0; hidden dumps 14
+b (/work/serving/snap-W2): tracebacks 0; hidden dumps 14
+SPPAIR done 21:50:38
+aux-1.pt rows 8192: identical 5770, rounding-level 2422 (max 4.3e-03), above 0.02: 0 (max 4.3e-03)
+aux-3.pt rows 8192: identical 5818, rounding-level 2374 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+aux-4.pt rows 8192: identical 5598, rounding-level 2594 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+aux-6.pt rows 6000: identical 4376, rounding-level 1624 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+PASS (expected rounding; 4 forwards)
+--- W2 flags off against snap-R1
+PASS
+b (/work/serving/snap-W2): tracebacks 0; hidden dumps 14
+SPPAIR done 21:56:09
+aux-1.pt rows 8192: identical 5694, rounding-level 40 (max 1.9e-03), above 0.02: 2458 (max 6.7e-01)
+aux-3.pt rows 8192: identical 5741, rounding-level 26 (max 2.0e-03), above 0.02: 2425 (max 6.5e-01)
+aux-4.pt rows 8192: identical 5533, rounding-level 35 (max 1.8e-03), above 0.02: 2624 (max 6.6e-01)
+aux-6.pt rows 6000: identical 4320, rounding-level 0 (max 0.0e+00), above 0.02: 1680 (max 6.4e-01)
+PASS (expected wrong; 4 forwards)
+##### W2: scales check 21:56:19
+=== scales a/b: snap-W2 without and with lending 21:56:19
+a (/work/serving/snap-W2): tracebacks 0; hidden dumps 6
+b (/work/serving/snap-W2): tracebacks 0; hidden dumps 6
+SPPAIR done 22:05:14
+[2026-11-15 22:04:35 TP0 EP0] rig: expert lending {'stages': 1, 'loans': 6, 'borrowed': 1}
+[2026-11-15 22:04:35 TP1 EP1] rig: expert lending {'stages': 1, 'loans': 6, 'borrowed': 1}
+aux-1.pt rows 8192: identical 5763, rounding-level 2429 (max 4.4e-03), above 0.02: 0 (max 4.4e-03)
+PASS (expected rounding; 1 forwards)
+=== scales c: NEGATIVE CONTROL (another expert's scale) 22:05:19
+b (/work/serving/snap-W2): tracebacks 0; hidden dumps 6
+SPPAIR done 22:09:17
+aux-1.pt rows 8192: identical 5687, rounding-level 47 (max 2.0e-03), above 0.02: 2458 (max 6.6e-01)
+PASS (expected wrong; 1 forwards)
+LENDING SCALES CHECK W2 done 22:09:20
+##### W2: 16K real-like, both flags 22:09:20
+b (/work/serving/snap-W2): tracebacks 0; hidden dumps 10
+SPPAIR done 22:16:52
+[2026-11-15 22:14:41 TP1 EP1] rig: expert lending {'stages': 10, 'loans': 63, 'borrowed': 10}
+[2026-11-15 22:14:41 TP2 EP2] rig: expert lending {'stages': 10, 'loans': 63, 'borrowed': 10}
+[2026-11-15 22:14:41 TP0 EP0] rig: expert lending {'stages': 10, 'loans': 63, 'borrowed': 7}
+aux-0.pt rows 12000: identical 0, rounding-level 11610 (median 7.8e-03, max 8.5e-03), far off 390 = 3.2% (median 0.37)
+aux-1.pt rows 16384: identical 0, rounding-level 15865 (median 7.8e-03, max 8.5e-03), far off 519 = 3.2% (median 0.37)
+aux-3.pt rows 16384: identical 0, rounding-level 15869 (median 7.8e-03, max 8.5e-03), far off 515 = 3.1% (median 0.37)
+PASS (far-off share at most 3.2%, limit 10%)
+##### W2: lending-on soak (lending flag only) 22:17:30
+requests ok=48 failed=0 wall=509.1s
+tracebacks: 0; errors in load: 1
+OVERNIGHT done 22:28:47

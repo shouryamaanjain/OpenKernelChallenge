@@ -1,0 +1,58 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -1653,7 +1653,7 @@
+ // A token of the combine: the result is which of its TOPK routes are local. Route rows: row_entry is this lane's
+ // entry of the token's row list (lane r: the row of its route r, -1 past its local routes), kept in row, and the
+ // routing weight of this lane's route is requested along with z. Token builds: row is the token's first row.
+-// Requests this thread's slice of each route's z into stage ([route][32 lanes][2]); the caller commits the
++// Requests this thread's slice of each route's z into stage ([route][2][32 lanes]); the caller commits the
+ // cp.async group.
+ __device__ __forceinline__ unsigned stage_token(
+     const Params& p,
+@@ -1680,8 +1680,8 @@
+   for (unsigned m = okm; m; m &= m - 1) {
+     const int r = __ffs(m) - 1;
+     const uint4* z = route_z(zbase, row, r);
+-    cp_async16(smem_u32(stage + (r * 32 + lane) * 2), z);
+-    cp_async16(smem_u32(stage + (r * 32 + lane) * 2 + 1), z + 1);
++    cp_async16(smem_u32(stage + r * 64 + lane), z);
++    cp_async16(smem_u32(stage + r * 64 + 32 + lane), z + 1);
+   }
+   return okm;
+ }
+@@ -1700,7 +1700,7 @@
+ // trip earlier still.
+ __device__ void combine(const Params& p, Sched& S, unsigned char* ring, int warp, int lane) {
+   constexpr int FPW = HD / NCW;              // features per warp
+-  constexpr int STAGE_U4 = NCW * TOPK * 64;  // uint4 of one staging buffer: [warp][route][32 lanes][2]
++  constexpr int STAGE_U4 = NCW * TOPK * 64;  // uint4 of one staging buffer: [warp][route][2][32 lanes]
+   static_assert(NSLOT * SLOT >= 2 * STAGE_U4 * 16, "two staging buffers in the ring");
+   const int f = warp * FPW + lane * 16;
+   const float* pw = S.postw + f;
+@@ -1740,14 +1740,14 @@
+ #pragma unroll 1
+     for (unsigned m = okm; m; m &= m - 1) {
+       const int r = __ffs(m) - 1;
+-      uint4 z0 = stage[(r * 32 + lane) * 2], z1 = stage[(r * 32 + lane) * 2 + 1];
++      uint4 z0 = stage[r * 64 + lane], z1 = stage[r * 64 + 32 + lane];
+       for (int ns = 32; __any_sync(FULL, has_sent4(z0) | has_sent4(z1)); ns = min(ns * 2, 128)) {  // not written yet
+         const uint4* zb = route_z(zbase, row0, r);  // (retry path only: off the common path)
+         __nanosleep(ns);
+         z0 = __ldcg(zb);
+         z1 = __ldcg(zb + 1);
+-        stage[(r * 32 + lane) * 2] = z0;
+-        stage[(r * 32 + lane) * 2 + 1] = z1;
++        stage[r * 64 + lane] = z0;
++        stage[r * 64 + 32 + lane] = z1;
+       }
+       const __nv_bfloat162* zz = reinterpret_cast<const __nv_bfloat162*>(&z0);
+       float s = 0.f;
+@@ -1787,7 +1787,7 @@
+     for (unsigned m = okm; m; m &= m - 1) {
+       const int r = __ffs(m) - 1;
+       const float cf = __shfl_sync(FULL, coef, r);
+-      const uint4 z[2] = {stage[(r * 32 + lane) * 2], stage[(r * 32 + lane) * 2 + 1]};
++      const uint4 z[2] = {stage[r * 64 + lane], stage[r * 64 + 32 + lane]};
+       const __nv_bfloat162* zz = reinterpret_cast<const __nv_bfloat162*>(z);
+ #pragma unroll
+       for (int q = 0; q < 8; q++) {

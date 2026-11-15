@@ -1,0 +1,85 @@
+diff --git a/python/sglang/srt/environ.py b/python/sglang/srt/environ.py
+index 492e8d1..10eee80 100644
+--- a/python/sglang/srt/environ.py
++++ b/python/sglang/srt/environ.py
+@@ -1006,9 +1006,6 @@ class Envs:
+     # not compatible with runtime weight updates or EPLB expert rearrangement,
+     # both of which assume the checkpoint's halves layout.
+     SGLANG_OPT_FUSE_SWIGLU_INTERLEAVED = EnvBool(False)
+-    # Muse Spark NVFP4 experts on Hopper: one persistent kernel per EP rank of 32 experts in
+-    # place of the Marlin chain; other shapes, or False, run the Marlin chain.
+-    SGLANG_OPT_MUSE_SPARK_NVFP4_EXPERTS_KERNEL = EnvBool(True)
+     # Opt in to Beam's SM103 BF16 TP4/EP1 single-token MoE GEMV.
+     # Requires SGLANG_OPT_FUSE_SWIGLU_INTERLEAVED.
+     SGLANG_OPT_BEAM_DECODE_GEMV = EnvBool(False)
+@@ -1568,14 +1565,8 @@ class Envs:
+     SGLANG_OPT_FLASHINFER_DRAFT_HOST_INDPTR = EnvBool(False)
+     SGLANG_OPT_FLASHINFER_VERIFY_HOST_PLAN = EnvBool(False)
+     SGLANG_OPT_FUSED_KDA_VERIFY = EnvBool(False)
+-    # Muse Spark on Hopper: one kernel for an 8-token target-verify attention block (QK-norm,
+-    # FP8 KV write, attention, output gate); other layouts, or False, run the FA3 chain.
+-    SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION = EnvBool(True)
+     # A/B: keep the DFLASH draft greedy head eager (not folded in-graph).
+     SGLANG_DFLASH_EAGER_DRAFT_SAMPLER = EnvBool(False)
+-    # Split the unquantized DFLASH draft fc over the draft TP ranks (ColumnParallelLinear) and
+-    # multicast all-gather the slices (MultimemAllGatherer, NCCL fallback).
+-    SGLANG_OPT_DFLASH_SPLIT_FC = EnvBool(True)
+     SGLANG_ENABLE_LILICORR_SAMPLING = EnvBool(False)
+     SGLANG_LILICORR_REQUIRE_SAMPLING = EnvBool(False)
+     SGLANG_RAGGED_VERIFY_MODE = EnvStr("static")
+diff --git a/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py b/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
+index 27d843c..d0eeb38 100644
+--- a/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
++++ b/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
+@@ -30,7 +30,6 @@ from sglang.kernels.ops.moe import muse_spark_nvfp4_experts as experts_kernel
+ from sglang.kernels.ops.moe.muse_spark_post_expert_finalize_triton import (
+     fused_post_expert_norm_weighted_sum,
+ )
+-from sglang.srt.environ import envs
+ from sglang.srt.layers.moe import MoeRunnerBackend, get_moe_runner_backend
+ from sglang.srt.layers.moe.moe_runner.base import MoeRunnerConfig
+ from sglang.srt.layers.muse_spark.muse_spark_nvfp4_moe import (
+@@ -159,7 +158,6 @@ class MuseSpark1xFp4Experts(nn.Module):
+         # applies: one EP rank of 32 experts, 4096 wide, top-8, BF16, on Hopper.
+         self.use_experts_kernel = (
+             self.use_marlin
+-            and envs.SGLANG_OPT_MUSE_SPARK_NVFP4_EXPERTS_KERNEL.get()
+             and capability == (9, 0)
+             and self.params_dtype == torch.bfloat16
+             and quant_config.group_size == 16
+diff --git a/python/sglang/srt/models/dflash.py b/python/sglang/srt/models/dflash.py
+index 116f122..7a27f05 100644
+--- a/python/sglang/srt/models/dflash.py
++++ b/python/sglang/srt/models/dflash.py
+@@ -21,7 +21,6 @@ from sglang.srt.distributed.device_communicators.triton_symm_mem_ag import (
+     MultimemAllGatherer,
+     recommended_max_tokens,
+ )
+-from sglang.srt.environ import envs
+ from sglang.srt.layers.activation import SiluAndMul
+ from sglang.srt.layers.layernorm import GemmaRMSNorm, RMSNorm
+ from sglang.srt.layers.linear import (
+@@ -775,8 +774,7 @@ class DFlashDraftModel(nn.Module):
+                 prefix=fc_prefix,
+             )
+         elif (
+-            envs.SGLANG_OPT_DFLASH_SPLIT_FC.get()
+-            and get_parallel().tp_group.world_size > 1
++            get_parallel().tp_group.world_size > 1
+             and type(self).project_target_hidden
+             is DFlashDraftModel.project_target_hidden
+         ):
+diff --git a/python/sglang/srt/models/muse_spark.py b/python/sglang/srt/models/muse_spark.py
+index 52c8f4d..43eb7e3 100644
+--- a/python/sglang/srt/models/muse_spark.py
++++ b/python/sglang/srt/models/muse_spark.py
+@@ -411,8 +411,7 @@ class MuseSpark1xAttention(nn.Module):
+         # projection where its head layout applies: Hopper, heads of 64, 8 query heads
+         # per KV head, KV heads in pairs, RoPE on exactly the sliding layers.
+         self.use_verify_attention_kernel = (
+-            envs.SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION.get()
+-            and torch.cuda.is_available()
++            torch.cuda.is_available()
+             and torch.cuda.get_device_capability() == (9, 0)
+             and self.use_qk_norm
+             and self.use_o_norm

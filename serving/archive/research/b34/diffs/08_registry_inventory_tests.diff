@@ -1,0 +1,22 @@
+--- a/test/registered/unit/kernels/test_kernels_namespace.py
++++ b/test/registered/unit/kernels/test_kernels_namespace.py
+@@ -429,6 +429,8 @@
+         ("layernorm.muse_spark_rmsnorm_nvfp4_quant", {"torch", "jit", "helion"}),
+         ("moe.muse_spark_routing", {"torch", "jit", "triton"}),
+         ("moe.muse_spark_post_expert_finalize", {"triton"}),
++        ("moe.muse_spark_nvfp4_experts", {"jit"}),
++        ("attention.muse_spark_verify_attention", {"jit"}),
+     ],
+ )
+ def test_muse_spark_kernels_are_inventoried_by_operator(op, backends):
+@@ -479,6 +481,10 @@
+         ("gemm.convrot_int8_fused_linear", (12, 0), True),
+         ("gemm.convrot_int8_fused_linear", (12, 1), True),
+         ("gemm.convrot_int8_fused_linear", (12, 2), False),
++        ("moe.muse_spark_nvfp4_experts", (9, 0), True),
++        ("moe.muse_spark_nvfp4_experts", (10, 0), False),
++        ("attention.muse_spark_verify_attention", (9, 0), True),
++        ("attention.muse_spark_verify_attention", (10, 0), False),
+     ],
+ )
+ def test_registered_architecture_boundaries(op, sm, expected):
