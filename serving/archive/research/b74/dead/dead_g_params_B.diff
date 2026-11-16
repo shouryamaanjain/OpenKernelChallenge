@@ -1,0 +1,20 @@
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh b/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
+@@ -62,7 +62,7 @@
+   float* gpart;        // [B, ngrp, K, 128, PSTR] f32 workspace (K > 1), zero between calls
+   int* counter;        // [B, ngrp, C] int32 workspace (K > 1), zero between calls
+   __nv_bfloat16* out;  // [B*8, Hq*64] bf16
+-  int B, Hq, Hkv, qkv_stride, pt_stride, window, rope, K, ngrp, norm_lanes;
++  int Hq, Hkv, qkv_stride, pt_stride, window, rope, K, ngrp, norm_lanes;
+   float qk_scale, eps;
+ };
+ 
+@@ -1998,7 +1998,6 @@
+   p.gpart = static_cast<float*>(gpart.data_ptr());
+   p.counter = static_cast<int*>(counter.data_ptr());
+   p.out = static_cast<__nv_bfloat16*>(out.data_ptr());
+-  p.B = static_cast<int>(num_requests);
+   p.Hq = static_cast<int>(num_q_heads);
+   p.Hkv = static_cast<int>(num_kv_heads);
+   p.qkv_stride = static_cast<int>(qkv_width.unwrap());

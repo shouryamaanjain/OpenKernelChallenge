@@ -1,0 +1,33 @@
+shape V9 (eager loading, 8,192-row chunks) done: 2 of 2 rungs clean 09:08:51
+chain V9 exit 0: OVERALL: FAIL (2 failed, 0 rig OOM, 19 passed) 10:19:48
+shape16 V9 done: rung 16 users (first turn 4000): exit 0 after 472s  | requests ok=96 failed=0 wall=470.6s 10:30:00
+queue g done; disk: 456G free 10:30:00
+cold ladder V9 (parity fix) done: 2 of 2 rungs clean 10:57:26
+final V9, eager loading: 2 of 2 rungs clean; GPU MiB per rank at ready: 18004 18004 18004 18004 | free 7915 MiB 11:09:42
+final V9, lending off: 1 of 1 rung clean; GPU MiB per rank at ready: 13684 13684 13684 13684 | free 25197 MiB 11:14:20
+queue j started: X12 504022b49b416107, X13 677b80aadcd8298f; shim anchors X13:   -> OK 11:14:52
+X13 kernels vs X12: expert cases identical 1 (RESULT: 29 cases, 0 failed, largest row error 0.0e+00); fuzz 1 (RESULT: 20000 calls in 10 min, no hang, 1999 reference replays bit-identical | 20000 outpu); attention 1 (TREE COMPARE: 22 of 22 cases bit-identical to the dump (kernel0, kernel1, kernel2)); replica check 1 11:27:10
+validating X13 (X13 only if all four identity tests passed) 11:27:10
+shape X13 (Nov 18 flags: 4 replica rows) done: 0 of 2 rungs clean; fills 20 11:32:19
+queue k started on X13 677b80aadcd8298f (rung steps resized for the rig's memory) 11:35:52
+shape X13 (Nov 18 flags: 4 replica rows; free 13797 MiB) done: 2 of 2 rungs clean; fills 20 11:57:11
+shape X13 (Nov 19 flags: o_proj + 2 replica rows; free 13563 MiB) done: 2 of 2 rungs clean; fills 20; o_proj exchanges logged 8 12:08:36
+queue k paused after step 2 (Nov 19 rungs) 12:09:17: remaining steps to rerun: replica chain, fuzz, W chain, replica chain with o_proj, 16-user rungs, no-tier rungs, cold ladder, eager rungs
+queue l started on X13 677b80aadcd8298f (remaining steps of queue k) 13:23:53
+queue l stopped by hand in its replica chain (R1, R2 clean): the Nov 18 tree becomes CE1 = X14 + timed warm-up + pulled qkv gather (flag), validated as one tree 14:04:36
+CE1 replaced by CE2 7df3480f7a93d9a9 (flag takes the copies in flight; load-time line times 1 / 2 / all peers); pull chain restarted 14:24:18
+CE2 replaced by CE3 5c8bcad399f0bf7c after the agent's review (released flag, load-time barriers, copies-only / GEMMs-only and smallest-shard timings, eligibility check at load); pull chain restarted 14:33:25
+CE3 replaced by CE4 f0f3eb38ec3e3e91 (load lines carry the minimum over ranks and are repeated by rank 0 at the first verify forward: the judge's startup log keeps only its head and tail); pull chain restarted 14:50:14
+CE4 replaced by CE5 983726a2e89344d4 (adds a decode-sized chained all-reduce timing to the load lines); pull chain restarted 14:54:03
+queue m started on CE5 983726a2e89344d4; pull chain: 2 PASS lines 15:44:40
+queue m started on CE5 983726a2e89344d4; pull chain: 2 PASS lines 15:46:39
+3s pair 16K, lending + o_proj without / with the pull flag (lazy loading): hs-3.pt: rows   3616 width   8192 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 ;PASS;PASS;SPPAIR done 15:53:49; out-of-memory lines a / b: 0 / 0; expert lending {'stages': 10, 'loans': 55, 'borrowed': 10};expert lending {'stages': 10, 'loans': 55, 'borrowed': 8};expert lending {'stages': 10, 'loans': 55, 'borrowed': 6}; 15:53:49
+5r real-like weights, lending without / with the pull flag: PASS;FAIL;SPPAIR done 16:02:22; first layer FAIL; out-of-memory lines a / b: 0 / 0; pulled: pulled qkv gathers 10 (shard rows 2048) 16:02:46
+5r FAIL on hs-0 (first eager SP forward, 1,300 rows) with the pull flag: OPEN, flag held back from the judge 16:03:51
+16-m-tile A/B (X13 vs CE5 kernels): round 1: X13 -> w16 T=16384: mean rank x0.9236 (3402.0 -> 3142.0 us, 207.6 -> 191.8 ns per row), slowest rank x0.9122;round 1: X13 -> w16 T=8192: mean rank x0.9179 (1829.2 -> 1679.1 us, 223.3 -> 205.0 ns per row), slowest rank x0.9140;round 2: X13 -> w16 T=16384: mean rank x0.9240 (3391.7 -> 3134.0 us, 207.0 -> 191.3 ns per row), slowest rank x0.9266;round 2: X13 -> w16 T=8192: mean rank x0.9122 (1859.0 -> 1695.9 us, 226.9 -> 207.0 ns per row), slowest rank x0.9032;round 3: X13 -> w16 T=16384: mean rank x0.9169 (3408.3 -> 3125.0 us, 208.0 -> 190.7 ns per row), slowest rank x0.9046;round 3: X13 -> w16 T=8192: mean rank x0.9018 (1858.2 -> 1675.7 us, 226.8 -> 204.6 ns per row), slowest rank x0.8908; 16:04:09
+twin 74K prompt on CE5 exit 0 16:07:18
+twin pair (all-gather / pulled) on CE5 exit 0 16:13:24
+shape CE5 (Nov 18 flags: 4 replica rows; free 14837 MiB) done: 2 of 2 rungs clean; fills 20 16:34:49
+shape CE5 (Nov 19 flags: o_proj + 2 replica rows; free 14579 MiB) done: 2 of 2 rungs clean; fills 20; o_proj exchanges logged 8 16:55:35
+shape CE5 (pull flags; free 14347 MiB) done: 2 of 2 rungs clean; pulled gathers logged 8; SP g of 1024 rows per rank: all-gathered 326.569 ms; pulled with 1 / 2 / 3 copies in fligh 17:25:08
+queues m / n / o stopped by hand at 17:36:47 (replica chain step c was running): GPU taken for the pipelined-SP bring-up; remaining steps of m (replica chain, fuzz, W chain, replica chain o_proj, shape16 x2, shape no host tier, cold ladder, eager loading x2), all of n and o to be re-queued

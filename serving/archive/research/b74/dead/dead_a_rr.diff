@@ -1,0 +1,81 @@
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -234,7 +234,6 @@
+   unsigned long long stag2_t;
+   int fastc[32];            // MPASS: warp 0's private routing counts at kernel start
+   int fa;                   // this CTA's phase-0 item 0 is A unit blockIdx.x (phases with W units)
+-  int rr;                   // Params::rr
+   int first;                // phase 0's first A unit was issued by thread 0 right after the routing
+   int pdone;                // warp 0's schedule (build_order, first weights, S.first) is published
+   int p0end;                // the producer is past phase 0's static range (the handoff is a few units away)
+@@ -404,7 +403,6 @@
+   const int* launch_counts;  // route-row build: [launches][NEXP] rows of each local expert
+   int launch;                // route-row build: this launch's index
+   int M, local_start;
+-  int rr;      // round-robin A units when a phase has no W units
+   int dqgrab;  // dynamic pool: A units claimed per atomic
+   const uint8_t* w1;
+   const uint8_t* w2;
+@@ -569,7 +567,7 @@
+   if (lane == 0) S.n16 = n16;
+   // A-only phase 0 (no expert with WMIN+ tokens): this CTA's first A unit is known now (the two-group split below);
+   // start its weights before the rest of the schedule (cold code) is built.
+-  if (!__any_sync(FULL, n >= WMIN) && !S.rr && !S.early) {  // (it may have been requested at kernel start)
++  if (!__any_sync(FULL, n >= WMIN) && !S.early) {  // (it may have been requested at kernel start)
+     __syncwarp();
+     if (lane == 0) {
+       const int G = gridDim.x, b = blockIdx.x;
+@@ -712,10 +710,7 @@
+       S.a2[ph] = S.a3[ph] = 0;
+       const int NMT = ph == 0 ? NMT1 : NMT2;
+       const int P = (n_a - n_wexp + 1) / 2 * NMT;  // the first half of the A experts (they are A experts here)
+-      if (S.rr) {  // round robin over the A units (expert-major): each CTA takes a share of every expert in turn
+-        S.a0[ph] = 0;
+-        S.a1[ph] = (nA - b + G - 1) / G;
+-      } else if (n_a - n_wexp >= 2 && P < nA) {
++      if (n_a - n_wexp >= 2 && P < nA) {
+         // two expert groups, each split over all CTAs, the first group's share first: phase 1 starts on experts
+         // whose W13 units were all done by mid phase 0 instead of waiting at the phase boundary
+         const int n16u = n16 * NMT, cP = acost(P, n16u), cA = acost(nA, n16u);
+@@ -818,11 +813,7 @@
+     d.nv = S.wnv[o];
+     d.boff = S.wqoff[o] + ps * d.nv * 8192;
+   } else {
+-#ifdef A_PATH_ONLY
+-    const int j = S.rr ? b + k * G : k < n1 ? S.a0[ph] + k : S.a2[ph] + (k - n1);
+-#else
+-    const int j = (S.rr && S.nW[ph] == 0) ? b + k * G : k < n1 ? S.a0[ph] + k : S.a2[ph] + (k - n1);
+-#endif
++    const int j = k < n1 ? S.a0[ph] + k : S.a2[ph] + (k - n1);
+     const int NMT = ph == 0 ? NMT1 : NMT2;
+     const int oa = j >> (ph == 0 ? 9 : 8);  // j / NMT as a shift: NMT1 = 2^9, NMT2 = 2^8 (static_assert above)
+     const int e = AORD(S, oa);
+@@ -2039,7 +2030,6 @@
+   }
+   if (tid < NEXP) S.cnt[tid] = ROUTE_ROWS ? __ldg(p.launch_counts + p.launch * NEXP + tid) : 0;
+   if (tid == 0) {
+-    S.rr = p.rr;
+     S.early = 0;
+     S.early2 = 0;
+     S.stag2 = 0;
+@@ -2072,7 +2062,7 @@
+ #if defined(A_PATH_ONLY) && !defined(MPASS)
+   // <= 8-token build: request this CTA's first two phase-0 A units as soon as the routing ids land (idw), before the
+   // counts, the barrier and build_order's cold code; build_order and warp0_schedule then skip them (S.early, S.early2).
+-  if (p.M <= 8 && warp == 0 && !p.rr) {
++  if (p.M <= 8 && warp == 0) {
+     // build_order's order is ascending index for up to 8 tokens: the mask of all ids is enough
+     const int le = idw[0] - p.local_start, le2 = idw[1] - p.local_start;
+     const unsigned lm = (__reduce_or_sync(
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh
+@@ -95,7 +95,6 @@
+   p.xp = static_cast<uint8_t*>(ops.token_tiles.data_ptr());
+   p.ip = static_cast<uint8_t*>(ops.inter_tiles.data_ptr());
+   p.local_start = static_cast<int>(local_start);
+-  p.rr = 0;
+   p.w1 = static_cast<const uint8_t*>(ops.w13.data_ptr());
+   p.w2 = static_cast<const uint8_t*>(ops.w2.data_ptr());
+   p.gs1 = static_cast<const float*>(ops.w13_scale.data_ptr());

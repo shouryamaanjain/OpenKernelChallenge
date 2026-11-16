@@ -1,0 +1,93 @@
+29	from sglang.kernels.ops.moe import muse_spark_nvfp4_experts as experts_kernel
+33	from sglang.srt.environ import envs
+50	    from sglang.srt.layers.muse_spark.muse_spark_expert_replicas import ExpertReplicas
+59	def _experts_kernel_post_norm(post_expert_norm: Optional[nn.Module]) -> bool:
+60	    # The persistent expert kernel has one post-expert norm built in.
+61	    from sglang.srt.layers.muse_spark.muse_spark_layers import (
+62	        MuseSpark1xRMSNormWithInputScale,
+63	    )
+64	
+65	    return (
+66	        isinstance(post_expert_norm, MuseSpark1xRMSNormWithInputScale)
+67	        and post_expert_norm.eps == experts_kernel.POST_NORM_EPS
+68	    )
+69	
+70	
+114	        post_expert_norm: Optional[nn.Module] = None,
+159	        # One persistent kernel replaces the Marlin chain where its fixed shape
+160	        # applies: one EP rank of 32 experts, 4096 wide, top-8, BF16, on Hopper.
+161	        self.use_experts_kernel = (
+162	            self.use_marlin
+163	            and envs.SGLANG_OPT_MUSE_SPARK_NVFP4_EXPERTS_KERNEL.get()
+164	            and capability == (9, 0)
+165	            and self.params_dtype == torch.bfloat16
+166	            and quant_config.group_size == 16
+167	            and num_local_experts == experts_kernel.NUM_LOCAL_EXPERTS
+168	            and hidden_size == experts_kernel.HIDDEN_SIZE
+169	            and intermediate_size == experts_kernel.HIDDEN_SIZE
+170	            and top_k == experts_kernel.TOP_K
+171	            and _experts_kernel_post_norm(post_expert_norm)
+172	        )
+199	        self.register_buffer("_experts_kernel_post_norm_weight", None, persistent=False)
+200	        # experts_w13_scale / experts_w2_scale of every rank, by physical expert id;
+201	        # set after loading under --layernorm-sp-lend-experts.
+202	        self.register_buffer("experts_w13_scale_all", None, persistent=False)
+203	        self.register_buffer("experts_w2_scale_all", None, persistent=False)
+204	        # experts_w13 / experts_w2 of every rank, by rank; set with the scales.
+205	        # The peers' are views of their memory, so they are not buffers.
+206	        self.experts_w13_peers: list[torch.Tensor] = []
+207	        self.experts_w2_peers: list[torch.Tensor] = []
+208	        # Set after loading under --layernorm-sp-expert-replicas.
+209	        self.replicas: Optional[ExpertReplicas] = None
+262	            self._experts_kernel_post_norm_weight = None
+278	        self._experts_kernel_post_norm_weight = self._post_expert_norm_weight.to(
+279	            torch.float32
+280	        ).contiguous()
+565	    def expert_weights(self) -> list[torch.Tensor]:
+566	        """Every tensor with one row per local expert, for moving experts between
+567	        ranks; valid for the packed expert kernel (``use_experts_kernel``)."""
+568	        return [
+569	            self.experts_w13,
+570	            self.experts_w2,
+571	            self.experts_w13_scale,
+572	            self.experts_w2_scale,
+573	            self.gate_up_proj_input_scale,
+574	            self.down_proj_input_scale,
+575	        ]
+576	
+577	    def experts_kernel_post_norm_weight(
+578	        self, post_expert_norm: nn.Module
+579	    ) -> torch.Tensor:
+580	        """The packed expert kernel's fp32 post-norm weight for ``post_expert_norm``."""
+581	        if self._post_expert_norm is not post_expert_norm:
+582	            self.set_post_expert_norm(post_expert_norm)
+583	        return self._experts_kernel_post_norm_weight
+584	
+585	    def _forward_experts_kernel(
+586	        self,
+587	        hidden_states: torch.Tensor,
+588	        topk_scores: torch.Tensor,
+589	        topk_ids: torch.Tensor,
+590	    ) -> torch.Tensor:
+591	        replicas = self.replicas
+592	        return experts_kernel.muse_spark_nvfp4_experts(
+593	            hidden_states=hidden_states.contiguous(),
+594	            topk_ids=topk_ids.to(torch.int32).contiguous(),
+595	            topk_weights=topk_scores.to(torch.float32).contiguous(),
+596	            w13=self.experts_w13 if replicas is None else replicas.w13,
+597	            w2=self.experts_w2 if replicas is None else replicas.w2,
+598	            w13_scale=self.experts_w13_scale
+599	            if replicas is None
+600	            else replicas.w13_scale,
+601	            w2_scale=self.experts_w2_scale if replicas is None else replicas.w2_scale,
+602	            post_norm_weight=self._experts_kernel_post_norm_weight,
+603	            local_start=self.local_expert_offset,
+604	            replica_table=None if replicas is None else replicas.table,
+605	        )
+606	
+628	        if self._post_expert_norm is not post_expert_norm:
+629	            self.set_post_expert_norm(post_expert_norm)
+630	        if self.use_experts_kernel:
+631	            return self._forward_experts_kernel(
+632	                hidden_states=hidden_states, topk_scores=topk_scores, topk_ids=topk_ids
+633	            )

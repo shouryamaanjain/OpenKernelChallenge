@@ -1,0 +1,212 @@
+1	"""Replicas of other ranks' most routed experts, for calls of a few tokens.
+2	
+3	With rank-local experts a layer waits for the rank its routing loads most, and
+4	in a decode step that is the rank with the most routed experts: each one is a
+5	pass over its weights. Every rank therefore keeps a few rows after its own
+6	experts and fills them once, at the layer's first lending pass, with copies of
+7	other ranks' experts. The expert kernel then moves a routed expert to the rank
+8	holding its copy whenever that rank would otherwise compute fewer experts than
+9	the owner.
+10	The experts are chosen by simulating that rule on decode-shaped steps cut from
+11	the pass's own routing, so the table is a function of routing that is the same
+12	on every rank, computed in integers. The moves follow from the call's routing
+13	and the table alone: every route is still computed once, by the same kernel on
+14	the same weights; only the rank whose partial sum it joins changes.
+15	"""
+16	
+17	from __future__ import annotations
+18	
+19	import msgspec
+20	import numpy as np
+21	import torch
+22	
+23	from sglang.kernels.ops.moe import muse_spark_nvfp4_experts as experts_kernel
+24	from sglang.srt.runtime_context import get_parallel
+25	
+26	_LOCAL_EXPERTS = experts_kernel.NUM_LOCAL_EXPERTS
+27	# Rows of one request in a decode step: the target verifies the draft's tokens.
+28	_STEP_ROWS = 8
+29	# Requests per simulated decode step: the loads the table serves.
+30	_STEP_REQUESTS = (1, 4, 16, 32)
+31	# Divisible by every tie size up to 8 ranks, so a tie's shares stay integers.
+32	_TIE_SHARES = 840
+33	# Fixed-point scale of the per-load step weights.
+34	_WEIGHT_SCALE = 1 << 20
+35	# Rows of the pass the table is built from: its last ones, past the prompt's
+36	# preamble, which routes unlike the decode steps that follow.
+37	SOURCE_ROWS = 8192
+38	
+39	
+40	class ExpertReplicas(msgspec.Struct):
+41	    # The rank's packed experts, then the replica rows; the layer's own tables
+42	    # are views of the first rows.
+43	    w13: torch.Tensor
+44	    w2: torch.Tensor
+45	    w13_scale: torch.Tensor
+46	    w2_scale: torch.Tensor
+47	    # The kernel's replica table: empty until the rows are filled.
+48	    table: torch.Tensor
+49	    filled: bool = False
+50	
+51	
+52	def allocate(
+53	    *,
+54	    w13: torch.Tensor,
+55	    w2: torch.Tensor,
+56	    w13_scale: torch.Tensor,
+57	    w2_scale: torch.Tensor,
+58	) -> ExpertReplicas:
+59	    """``w13`` / ``w2`` packed with spare rows, and the local experts' scales."""
+60	    rows = w13.shape[0] - _LOCAL_EXPERTS
+61	    return ExpertReplicas(
+62	        w13=w13,
+63	        w2=w2,
+64	        w13_scale=torch.cat([w13_scale, w13_scale.new_ones(rows)]),
+65	        w2_scale=torch.cat([w2_scale, w2_scale.new_ones(rows)]),
+66	        table=torch.zeros(
+67	            experts_kernel.REPLICA_TABLE_INTS, dtype=torch.int32, device=w13.device
+68	        ),
+69	    )
+70	
+71	
+72	def _decode_steps(ids: np.ndarray, *, num_experts: int) -> list[np.ndarray]:
+73	    """The experts each simulated decode step routes to, ``[num_experts, steps]``
+74	    per load of ``_STEP_REQUESTS``: every ``_STEP_ROWS`` consecutive rows are one
+75	    request, and a step of ``b`` requests takes ``b`` of them spread evenly over
+76	    the pass."""
+77	    requests = ids.shape[0] // _STEP_ROWS
+78	    blocks = ids[: requests * _STEP_ROWS].reshape(requests, -1)
+79	    routed = np.zeros((requests, num_experts), dtype=bool)
+80	    routed[np.arange(requests)[:, None], blocks] = True
+81	    steps = []
+82	    for per_step in _STEP_REQUESTS:
+83	        num_steps = requests // per_step
+84	        if num_steps:
+85	            step = routed[: num_steps * per_step].reshape(per_step, num_steps, -1)
+86	            steps.append(step.any(axis=0).T)
+87	    return steps
+88	
+89	
+90	def _apply_moves(
+91	    routed: np.ndarray, counts: np.ndarray, table: list[tuple[int, int]]
+92	) -> np.ndarray:
+93	    """The kernel's rule on many steps at once: the per-rank expert counts
+94	    ``[ranks, steps]`` after the moves. In table order, a routed replicated expert
+95	    goes to its host when the host would still compute fewer experts than the
+96	    owner."""
+97	    counts = counts.copy()
+98	    for expert, host in table:
+99	        owner = expert // _LOCAL_EXPERTS
+100	        move = routed[expert] & (counts[host] + 1 < counts[owner])
+101	        counts[owner] -= move
+102	        counts[host] += move
+103	    return counts
+104	
+105	
+106	def plan_replicas(
+107	    ids: np.ndarray, *, num_ranks: int, rows: int
+108	) -> list[tuple[int, int, int]]:
+109	    """``(expert, host rank, bank row)`` of every replica, most routed expert first,
+110	    from a pass's top-k physical expert ids (``[tokens, top_k]``).
+111	
+112	    Greedy, in integers so every rank derives the same table: each round runs the
+113	    kernel's rule with the replicas chosen so far on decode-shaped steps cut from
+114	    the pass, credits each expert with the steps where it keeps its owner the
+115	    busiest rank (a load's steps weigh inversely to that load's mean busiest
+116	    count), and replicates the expert with the most credit. Hosts are dealt in
+117	    turn, skipping the expert's owner and ranks whose rows are taken.
+118	    """
+119	    num_experts = num_ranks * _LOCAL_EXPERTS
+120	    routes = np.bincount(ids.reshape(-1), minlength=num_experts)[:num_experts]
+121	    # Rule order: most routed first, ties by id.
+122	    position = np.empty(num_experts, dtype=np.int64)
+123	    position[np.lexsort((np.arange(num_experts), -routes))] = np.arange(num_experts)
+124	    steps = _decode_steps(ids, num_experts=num_experts)
+125	    weight = []
+126	    for step in steps:
+127	        busiest = step.reshape(num_ranks, _LOCAL_EXPERTS, -1).sum(axis=1).max(axis=0)
+128	        weight.append(
+129	            np.full(step.shape[1], _WEIGHT_SCALE * step.shape[1] // int(busiest.sum()))
+130	        )
+131	    weight = np.concatenate(weight)
+132	    # [experts, steps], and per rank [ranks, steps]
+133	    routed = np.concatenate(steps, axis=1)
+134	    base = routed.reshape(num_ranks, _LOCAL_EXPERTS, -1).sum(axis=1, dtype=np.int64)
+135	    # Exact in float64: every credit sum stays far below 2^53.
+136	    routed_by_rank = routed.reshape(num_ranks, _LOCAL_EXPERTS, -1).astype(np.float64)
+137	
+138	    def credit(counts: np.ndarray, weights: np.ndarray) -> np.ndarray:
+139	        """Each step's weight, shared by its busiest ranks: ``[ranks, steps]``."""
+140	        busiest = counts == counts.max(axis=0)
+141	        return busiest * (weights * (_TIE_SHARES // busiest.sum(axis=0)))
+142	
+143	    per_rank = credit(base, weight)
+144	    # Per expert: the credit of the steps routing to it where its owner is busiest.
+145	    value = (routed_by_rank @ per_rank[:, :, None].astype(np.float64)).reshape(-1)
+146	    value = value.astype(np.int64)
+147	    owner = np.arange(num_experts) // _LOCAL_EXPERTS
+148	    chosen = np.zeros(num_experts, dtype=bool)
+149	    free = [rows] * num_ranks
+150	    picks: list[tuple[int, int]] = []
+151	    turn = 0
+152	    for _ in range(num_ranks * rows):
+153	        # Ranks with a free row other than each rank itself (an expert's owner).
+154	        open_hosts = sum(slots > 0 for slots in free) - (np.array(free) > 0)
+155	        candidate = ~chosen & (open_hosts[owner] > 0)
+156	        if not candidate.any():
+157	            break
+158	        # Most credit, then most routed, then the lowest id.
+159	        ranked = np.lexsort((np.arange(num_experts), -routes, -value))
+160	        expert = int(ranked[candidate[ranked]][0])
+161	        for _ in range(num_ranks):
+162	            host = turn % num_ranks
+163	            turn += 1
+164	            if free[host] and host != owner[expert]:
+165	                break
+166	        picks.append((expert, host))
+167	        chosen[expert] = True
+168	        free[host] -= 1
+169	        # Only the steps routing to the new replica can change.
+170	        changed = np.flatnonzero(routed[expert])
+171	        table = sorted(picks, key=lambda pick: position[pick[0]])
+172	        counts = _apply_moves(routed[:, changed], base[:, changed], table)
+173	        per_rank_now = credit(counts, weight[changed])
+174	        delta = (per_rank_now - per_rank[:, changed]).astype(np.float64)
+175	        value += (
+176	            (routed_by_rank[:, :, changed] @ delta[:, :, None])
+177	            .reshape(-1)
+178	            .astype(np.int64)
+179	        )
+180	        per_rank[:, changed] = per_rank_now
+181	    plan: list[tuple[int, int, int]] = []
+182	    taken = [0] * num_ranks
+183	    for expert, host in sorted(picks, key=lambda pick: position[pick[0]]):
+184	        plan.append((expert, host, _LOCAL_EXPERTS + taken[host]))
+185	        taken[host] += 1
+186	    return plan
+187	
+188	
+189	@torch.no_grad()
+190	def fill(*, experts, ids: np.ndarray) -> None:
+191	    """Fill this rank's replica rows and publish the layer's table, from a pass's
+192	    top-k physical expert ids (the same on every rank). The copies read the
+193	    owners' tables in place, as lending does."""
+194	    replicas = experts.replicas
+195	    tp_group = get_parallel().tp_group
+196	    plan = plan_replicas(
+197	        ids,
+198	        num_ranks=tp_group.world_size,
+199	        rows=replicas.w13.shape[0] - _LOCAL_EXPERTS,
+200	    )
+201	    for expert, host, row in plan:
+202	        if host == tp_group.rank_in_group:
+203	            owner, local = divmod(expert, _LOCAL_EXPERTS)
+204	            replicas.w13[row].copy_(experts.experts_w13_peers[owner][local])
+205	            replicas.w2[row].copy_(experts.experts_w2_peers[owner][local])
+206	            replicas.w13_scale[row] = experts.experts_w13_scale_all[expert]
+207	            replicas.w2_scale[row] = experts.experts_w2_scale_all[expert]
+208	    entries = [len(plan)]
+209	    entries += [expert | host << 8 | row << 16 for expert, host, row in plan]
+210	    # Behind the copies in stream order: a call reads the table and the rows together.
+211	    replicas.table[: len(entries)] = torch.tensor(entries, dtype=torch.int32)
+212	    replicas.filled = True

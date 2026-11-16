@@ -1,0 +1,36 @@
+--- ../replica/src/muse_spark_nvfp4_experts.py	2026-11-16 01:54:00.100153656 +0000
++++ src_m/muse_spark_nvfp4_experts.py	2026-11-16 03:35:53.221374006 +0000
+@@ -235,6 +235,7 @@
+     w13_scale: torch.Tensor,
+     w2: torch.Tensor,
+     w2_scale: torch.Tensor,
++    spare_rows: int = 0,
+ ) -> tuple[torch.Tensor, torch.Tensor]:
+     """Pack NVFP4 expert weights into the kernel's unit layout.
+ 
+@@ -243,6 +244,7 @@
+     scales likewise for ``[experts, 4096, ...]``. Returns uint8 ``[experts, 512, 32, 1152]``
+     and ``[experts, 256, 32, 1152]``: one unit per 16 output rows (8 gate + 8 up rows for
+     w13) holding 32 granules of 128 input columns, 1024 B of codes then 128 B of scales.
++    ``spare_rows`` zeroed rows follow the experts, for replicas.
+     """
+     device = w13.device
+     inter = w13.shape[1] // 2
+@@ -253,13 +255,13 @@
+         -1, 1
+     ) + torch.arange(16, device=device)
+     num_experts = w13.shape[0]
+-    packed13 = torch.empty(
+-        (num_experts, rows13.shape[0], 32, _GRANULE_BYTES),
++    packed13 = torch.zeros(
++        (num_experts + spare_rows, rows13.shape[0], 32, _GRANULE_BYTES),
+         dtype=torch.uint8,
+         device=device,
+     )
+-    packed2 = torch.empty(
+-        (num_experts, rows2.shape[0], 32, _GRANULE_BYTES),
++    packed2 = torch.zeros(
++        (num_experts + spare_rows, rows2.shape[0], 32, _GRANULE_BYTES),
+         dtype=torch.uint8,
+         device=device,
+     )

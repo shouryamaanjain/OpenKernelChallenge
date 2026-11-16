@@ -1,0 +1,11 @@
+793	    if (
+794	        cfg.enable_eplb
+795	        and cfg.eplb_algorithm == "swap"
+796	        and resolved_view(server_args).attn_dp_size > 1
+797	    ):
+798	        raise ValueError(
+799	            "--eplb-algorithm swap counts the large prefill passes of each rank's own "
+800	            "batch, so every rank must run the same batches: it does not support DP "
+801	            "attention."
+802	        )
+803	

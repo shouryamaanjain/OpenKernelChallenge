@@ -1,0 +1,32 @@
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -404,8 +404,7 @@
+   const int* launch_counts;  // route-row build: [launches][NEXP] rows of each local expert
+   int launch;                // route-row build: this launch's index
+   int M, local_start;
+-  int rr;      // round-robin A units when a phase has no W units
+-  int dqgrab;  // dynamic pool: A units claimed per atomic
++  int rr;  // round-robin A units when a phase has no W units
+   const uint8_t* w1;
+   const uint8_t* w2;
+   const float* gs1;
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh
+@@ -176,7 +176,6 @@
+   LaunchKernel(chunks, CHUNK_TOKENS, device.unwrap())(
+       route_rows_kernel, ids, weights, layout_tokens, layout_start, table);
+   p.M = MAXM;
+-  p.dqgrab = 2;  // as the 8-slot builds above one token
+   p.x = static_cast<const __nv_bfloat16*>(hidden_states.data_ptr());
+   p.out = static_cast<__nv_bfloat16*>(out.data_ptr());
+   p.token_rows = table.token_rows;
+@@ -253,7 +252,6 @@
+       num_blocks,
+       maps);
+   p.M = static_cast<int>(total_tokens);
+-  p.dqgrab = p.M == 1 ? 1 : 2;
+   p.x = static_cast<const __nv_bfloat16*>(hidden_states.data_ptr());
+   p.ids = static_cast<const int*>(topk_ids.data_ptr());
+   p.topw = static_cast<const float*>(topk_weights.data_ptr());

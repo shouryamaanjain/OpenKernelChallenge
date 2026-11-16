@@ -1,0 +1,95 @@
+--- /home/ubuntu/okc-work/serving/snap-X13/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh	2026-11-16 10:33:04.020360221 +0000
++++ nvfp4_experts.cuh	2026-11-16 11:58:38.758995889 +0000
+@@ -79,7 +79,7 @@
+ // W stage: a unit's m-tiles x one granule (128 K) of weights (one 3-D tensor-map copy), then the token tile
+ // (NV x 128 bf16). A wide stage (65-128 tokens) has half the m-tiles: each decoded weight word serves twice the tokens.
+ __host__ __device__ constexpr int wmt(int nv) {
+-  return nv > 64 ? WMT_WIDE : WMT;
++  return nv > 64 && !ROUTE_ROWS ? WMT_WIDE : WMT;  // VARIANT C: route rows run 65-128 tokens as 16 m-tiles (run_w)
+ }
+ constexpr int WSTAGES = HD / 128;  // stages of a W unit: one granule (128 K) each
+ __host__ __device__ constexpr int wst(int nv) {
+@@ -94,7 +94,7 @@
+ constexpr bool HAS_W_PATH = true;
+ constexpr int WMIN = 9;  // experts with at least this many tokens take the W path; at most 9: an A unit holds 8
+ #endif
+-constexpr int NSLOT = 4;
++constexpr int NSLOT = ROUTE_ROWS ? 3 : 4;  // VARIANT C
+ // Ring slot: an A unit, or one W stage (its weights, then its token tile); the widest W stage is the largest.
+ constexpr int SLOT = HAS_W_PATH ? wst(WMAXN) + WMAXN * 256 : STAGE;
+ #ifndef MAXM_N
+@@ -350,7 +350,11 @@
+ 
+ constexpr int RING_OFF = 0;
+ constexpr int PART_OFF = RING_OFF + NSLOT * SLOT;  // partial sums [NPART][NCW][32 lanes] float4
+-constexpr int BAR_OFF = PART_OFF + NPART * NCW * 32 * 16;
++// VARIANT C: the W13 staging tile overlays the partial sums: a 16-m-tile unit's whole W2 stage (NV x 256 B), a wide
++// unit's half (NV x 128 B)
++constexpr int W13T = !HAS_W_PATH ? 0 : wmt(WMAXN) == WMT ? WMAXN * 256 : WMAXN * 128;
++constexpr int PART_BYTES = NPART * NCW * 32 * 16 > W13T ? NPART * NCW * 32 * 16 : W13T;
++constexpr int BAR_OFF = PART_OFF + PART_BYTES;
+ constexpr int NBARS = 4 * NSLOT + 2 * NPART;  // full, empty, desc, bfull per slot; part full/empty
+ constexpr int DESC_OFF = BAR_OFF + NBARS * 8;
+ constexpr int SCHED_OFF = (DESC_OFF + NSLOT * (int)sizeof(Desc) + 15) / 16 * 16;
+@@ -360,7 +364,7 @@
+     STAGE <= SLOT && (!HAS_W_PATH || (wst(64) + 64 * 256 <= SLOT && wst(WMAXN) + WMAXN * 256 <= SLOT)), "ring slot");
+ // A wide W13 unit is 64 inter features: half of a W2 token-tile stage, staged in the partial-sum buffers.
+ static_assert(
+-    !HAS_W_PATH || (NPART * NCW * 32 * 16 >= 64 * 256 && NPART * NCW * 32 * 16 >= WMAXN * 128), "W13 staging tile");
++    !HAS_W_PATH || (PART_BYTES >= 64 * 256 && PART_BYTES >= W13T), "W13 staging tile");
+ static_assert(NSLOT >= 2, "the first two A units are requested into slots 0 and 1 at kernel start");
+ 
+ struct Params {
+@@ -865,7 +869,7 @@
+         tma_load_ef(dst, base, ASTG, full, pol);
+ #endif
+       } else {
+-        const bool wide = d.nv > 64;
++        const bool wide = wmt(d.nv) == WMT_WIDE;
+         mbar_expect_tx(full, wmt(d.nv) * GRAN);  // the token tile: the loader warp's own arrival and bytes
+         // the unit's m-tiles x granule st: one box of the [m-tile row][granule][1152 B] view of the expert bank
+         const CUtensorMap* tm = ph == 0 ? (wide ? tm1w : tm1) : (wide ? tm2w : tm2);
+@@ -1274,7 +1278,7 @@
+   // feature within the W2 stage (mtl: m-tile within the 16 of that stage). A wide unit is the stage's first or second
+   // 8 m-tiles = its first or second four k-steps, and T holds just that half.
+   const int k = 8 * mtl + g;
+-  const int ks = (4 * (k >> 6) + (k >> 2 & 3)) & (NV > 64 ? 3 : 7);
++  const int ks = (4 * (k >> 6) + (k >> 2 & 3)) & (wmt(NV) == WMT_WIDE ? 3 : 7);
+   unsigned char* ptr = T + (k >> 1 & 1) * 128 + (k >> 4 & 3) * 4 + (k & 1) * 2 + ks * (NV / 8) * 256 + 2 * c * 16;
+ #pragma unroll 1
+   for (int j = 0; j < NV / 8; j += 2) {
+@@ -1351,8 +1355,7 @@
+ #pragma unroll WUR
+     for (int st = 0; st < NST; st++) {
+       // ring index arithmetic on non-negative values (NSLOT a power of two): masks instead of signed div / mod
+-      static_assert((NSLOT & (NSLOT - 1)) == 0, "WSLOTU");
+-      const int n = n0 + st, slot = (int)((unsigned)n & (NSLOT - 1));
++      const int n = n0 + st, slot = (int)((unsigned)n % NSLOT);  // VARIANT C: NSLOT 3
+       mbar_wait(bars_s + slot * 8, (n / NSLOT) & 1);  // weights (producer) and token tile (loader)
+       const uint64_t d0 = bdesc(ring_s + slot * SLOT + wst(NV));
+       const unsigned char* ga = ring + slot * SLOT + m0 * GRAN;
+@@ -1615,16 +1618,20 @@
+         run_w<64>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+       case 80:
+-        run_wide<80>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        if constexpr (ROUTE_ROWS) run_w<80>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        else run_wide<80>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+       case 96:
+-        run_wide<96>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        if constexpr (ROUTE_ROWS) run_w<96>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        else run_wide<96>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+       case 112:
+-        run_wide<112>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        if constexpr (ROUTE_ROWS) run_w<112>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        else run_wide<112>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+       default:
+-        run_wide<128>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        if constexpr (ROUTE_ROWS) run_w<128>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        else run_wide<128>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+     }
+ #endif

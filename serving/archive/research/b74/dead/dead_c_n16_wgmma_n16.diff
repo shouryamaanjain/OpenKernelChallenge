@@ -1,0 +1,180 @@
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -125,10 +125,10 @@
+ static_assert(NMT1 == 512 && NMT2 == 256, "NMTSH shifts assume 2^9 / 2^8 m-tiles");
+ constexpr int CA = 8;  // schedule cost of an A unit
+ // Cumulative schedule cost of the first u A units, and its inverse (the unit at cumulative cost c).
+-__device__ __forceinline__ int acost(int u, int n16u) {
++__device__ __forceinline__ int acost(int u) {
+   return u * CA;
+ }
+-__device__ __forceinline__ int aunit(int c, int n16u) {
++__device__ __forceinline__ int aunit(int c) {
+   return c / CA;
+ }
+ constexpr unsigned FULL = 0xffffffffu;
+@@ -242,7 +242,6 @@
+   int lp[2];                // local pool m-tiles per A expert (before its global slice), per phase
+   int lg[2];                // global-pool slice m-tiles per A expert (its last lg[ph] m-tiles), per phase
+   int cbase;                // this call's control counters: ctrl[cbase + C_*] (two sets, alternating by call)
+-  int n16;                  // A16 experts (9-16 tokens): the first n16 experts of the A order
+   int cpar;                 // this call's copy of inter / zbuf (the same parity as the counter set)
+   size_t coff;              // its element offset
+   int cdiff[MAX_CTAS + 1];  // cta_range scratch: W cost difference array over CTAs
+@@ -471,7 +470,7 @@
+   for (int d = 16; d > 0; d >>= 1)
+     tw += __shfl_xor_sync(FULL, tw, d);
+   __syncwarp();
+-  const int n16u = S.n16 * (ph == 0 ? NMT1 : NMT2), Atot = acost(nA, n16u);
++  const int Atot = acost(nA);
+   const int tau = (Atot + tw + G - 1) / G;
+   const int Gp = 0;
+   const int K = (G + 31) >> 5;
+@@ -565,8 +564,6 @@
+ #else
+   const int n_a = n_active;
+ #endif
+-  const int n16 = 0;
+-  if (lane == 0) S.n16 = n16;
+   // A-only phase 0 (no expert with WMIN+ tokens): this CTA's first A unit is known now (the two-group split below);
+   // start its weights before the rest of the schedule (cold code) is built.
+   if (!__any_sync(FULL, n >= WMIN) && !S.rr && !S.early) {  // (it may have been requested at kernel start)
+@@ -577,9 +574,9 @@
+       const int nAll = n_a * NMT1, D = min(nAll / 4, DQ_PER_CTA * G), nA = nAll - D;
+       const int P = (n_a + 1) / 2 * NMT1;
+       const bool two = n_a >= 2 && P < nA;
+-      const int n16u = n16 * NMT1, cP = acost(P, n16u), cA = acost(nA, n16u);
+-      const int a0 = two ? aunit(b * cP / G, n16u) : aunit(b * cA / G, n16u);
+-      const int a1 = two ? aunit((b + 1) * cP / G, n16u) : aunit((b + 1) * cA / G, n16u);
++      const int cP = acost(P), cA = acost(nA);
++      const int a0 = two ? aunit(b * cP / G) : aunit(b * cA / G);
++      const int a1 = two ? aunit((b + 1) * cP / G) : aunit((b + 1) * cA / G);
+       if (a1 > a0) {
+ #ifdef MPASS
+         const int e = S.vord[a0 / NMm], mt = a0 % NMm;
+@@ -718,15 +715,15 @@
+       } else if (n_a - n_wexp >= 2 && P < nA) {
+         // two expert groups, each split over all CTAs, the first group's share first: phase 1 starts on experts
+         // whose W13 units were all done by mid phase 0 instead of waiting at the phase boundary
+-        const int n16u = n16 * NMT, cP = acost(P, n16u), cA = acost(nA, n16u);
+-        S.a0[ph] = aunit(b * cP / G, n16u);
+-        S.a1[ph] = aunit((b + 1) * cP / G, n16u);
+-        S.a2[ph] = aunit(cP + b * (cA - cP) / G, n16u);
+-        S.a3[ph] = aunit(cP + (b + 1) * (cA - cP) / G, n16u);
++        const int cP = acost(P), cA = acost(nA);
++        S.a0[ph] = aunit(b * cP / G);
++        S.a1[ph] = aunit((b + 1) * cP / G);
++        S.a2[ph] = aunit(cP + b * (cA - cP) / G);
++        S.a3[ph] = aunit(cP + (b + 1) * (cA - cP) / G);
+       } else {
+-        const int n16u = n16 * NMT, cA = acost(nA, n16u);
+-        S.a0[ph] = aunit(b * cA / G, n16u);
+-        S.a1[ph] = aunit((b + 1) * cA / G, n16u);
++        const int cA = acost(nA);
++        S.a0[ph] = aunit(b * cA / G);
++        S.a1[ph] = aunit((b + 1) * cA / G);
+       }
+       S.rready[ph] = 1;
+     } else {
+@@ -1439,35 +1436,35 @@
+           }
+         }
+         mbar_arrive_lane0(bars_s + (NSLOT + slot) * 8, lane);
+-        continue;
+-      }
+-      constexpr int GS = NV >= 48 ? 2 : 4;  // k-steps per commit group: register budget with two m-tiles
++      } else {
++        constexpr int GS = NV >= 48 ? 2 : 4;  // k-steps per commit group: register budget with two m-tiles
+ #pragma unroll
+-      for (int jj = 0; jj < 2; jj++) {
+-        const uint32_t Sga = scale2(sa, 2 * jj), Sha = scale2(sa, 2 * jj + 1);
+-        const uint32_t Sgb = scale2(sb, 2 * jj), Shb = scale2(sb, 2 * jj + 1);
++        for (int jj = 0; jj < 2; jj++) {
++          const uint32_t Sga = scale2(sa, 2 * jj), Sha = scale2(sa, 2 * jj + 1);
++          const uint32_t Sgb = scale2(sb, 2 * jj), Shb = scale2(sb, 2 * jj + 1);
+ #pragma unroll
+-        for (int s0 = 0; s0 < 4; s0 += GS) {
+-          uint32_t A[GS][8];
++          for (int s0 = 0; s0 < 4; s0 += GS) {
++            uint32_t A[GS][8];
+ #pragma unroll
+-          for (int u = 0; u < GS; u++) {
+-            dequant(sel4(qa[jj], s0 + u), Sga, Sha, A[u][0], A[u][1], A[u][2], A[u][3]);
+-            dequant(sel4(qb[jj], s0 + u), Sgb, Shb, A[u][4], A[u][5], A[u][6], A[u][7]);
+-          }
+-          wg_fence();
++            for (int u = 0; u < GS; u++) {
++              dequant(sel4(qa[jj], s0 + u), Sga, Sha, A[u][0], A[u][1], A[u][2], A[u][3]);
++              dequant(sel4(qb[jj], s0 + u), Sgb, Shb, A[u][4], A[u][5], A[u][6], A[u][7]);
++            }
++            wg_fence();
+ #pragma unroll
+-          for (int u = 0; u < GS; u++) {
+-            const uint64_t desc = (d0 & 0xFFFFFFFF00000000ull) |
+-                                  (uint32_t)((uint32_t)d0 + (uint32_t)(((4 * jj + s0 + u) * (NV / 8) * 256) >> 4));
+-            wgmma<NV>(acc0, A[u][0], A[u][1], A[u][2], A[u][3], desc);
+-            wgmma<NV>(acc1, A[u][4], A[u][5], A[u][6], A[u][7], desc);
++            for (int u = 0; u < GS; u++) {
++              const uint64_t desc = (d0 & 0xFFFFFFFF00000000ull) |
++                                    (uint32_t)((uint32_t)d0 + (uint32_t)(((4 * jj + s0 + u) * (NV / 8) * 256) >> 4));
++              wgmma<NV>(acc0, A[u][0], A[u][1], A[u][2], A[u][3], desc);
++              wgmma<NV>(acc1, A[u][4], A[u][5], A[u][6], A[u][7], desc);
++            }
++            wg_commit();
++            wg_wait<1>();
+           }
+-          wg_commit();
+-          wg_wait<1>();
+         }
++        wg_wait<0>();
++        mbar_arrive_lane0(bars_s + (NSLOT + slot) * 8, lane);
+       }
+-      wg_wait<0>();
+-      mbar_arrive_lane0(bars_s + (NSLOT + slot) * 8, lane);
+     }
+   }
+   if (d.kind == 3) {
+@@ -2087,9 +2084,9 @@
+       const int nAll = n_a * NMT1, D = min(nAll / 4, DQ_PER_CTA * G), nA = nAll - D;
+       const int P = (n_a + 1) / 2 * NMT1;
+       const bool two = n_a >= 2 && P < nA;
+-      const int cP = acost(P, 0), cA = acost(nA, 0);
+-      const int a0 = two ? aunit(b * cP / G, 0) : aunit(b * cA / G, 0);
+-      const int a1 = two ? aunit((b + 1) * cP / G, 0) : aunit((b + 1) * cA / G, 0);
++      const int cP = acost(P), cA = acost(nA);
++      const int a0 = two ? aunit(b * cP / G) : aunit(b * cA / G);
++      const int a1 = two ? aunit((b + 1) * cP / G) : aunit((b + 1) * cA / G);
+       if (a1 > a0) {
+         const int e = (int)__fns(lm, 0, a0 / NMT1 + 1), mt = a0 % NMT1;
+         mbar_expect_tx(bars_s, ASTG);
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh
+@@ -164,15 +164,6 @@
+ // N / 2 accumulator registers per thread.
+ // clang-format off
+ __device__ __forceinline__ void
+-wgmma_n16(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+-  asm volatile(
+-      "wgmma.mma_async.sync.aligned.m64n16k16.f32.bf16.bf16 "
+-      "{%0,%1,%2,%3,%4,%5,%6,%7}, "
+-      "{%8,%9,%10,%11}, %12, 1, 1, 1, 0;\n"
+-      : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]), "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7])
+-      : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "l"(desc));
+-}
+-__device__ __forceinline__ void
+ wgmma_n32(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+   asm volatile(
+       "wgmma.mma_async.sync.aligned.m64n32k16.f32.bf16.bf16 "
+@@ -273,9 +264,7 @@
+ // clang-format on
+ template <int N>
+ __device__ __forceinline__ void wgmma(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+-  if constexpr (N == 16)
+-    wgmma_n16(d, a0, a1, a2, a3, desc);
+-  else if constexpr (N == 32)
++  if constexpr (N == 32)
+     wgmma_n32(d, a0, a1, a2, a3, desc);
+   else if constexpr (N == 48)
+     wgmma_n48(d, a0, a1, a2, a3, desc);

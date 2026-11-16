@@ -1,0 +1,1130 @@
+diff -ru a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -27,7 +27,7 @@
+ #define DQ1_PER_CTA 1
+ #define STAG2 300
+ #ifndef LT_MAXR
+-#define LT_MAXR 3  // runs of at most this many token rows are warmed in L1
++#define LT_MAXR 3  // runs of at most this many token rows are warmed in L1: about 3 fit next to the ring
+ #endif
+ 
+ namespace sglang {
+@@ -41,9 +41,10 @@
+ // MPASS: the schedule's A "experts" are (expert, pass) entries: an expert's tokens in passes of 8 columns
+ #define AORD(S_, k) ((int)(S_).vord[k])
+ #else
+-#define AORD(S_, k) ((S_).order[(S_).nwe + (k)])
++#define AORD(S_, k) ((S_).order[(S_).n_wexp + (k)])
+ #endif
+ 
++// Local experts of one EP8 rank (256 / 8); lane e of a warp handles expert e.
+ constexpr int NEXP = 32;
+ constexpr int TOPK = 8;  // routes per token (the router's top-k)
+ #ifndef ROW_SLOTS_N
+@@ -61,6 +62,7 @@
+ #elif defined(A_PATH_ONLY)
+ constexpr int MAX_CALL_TOKENS = 8;  // one 8-column pass per expert
+ #endif
++// Hidden size, also the expert intermediate size: K of both GEMMs.
+ constexpr int HD = 4096;
+ constexpr int NCW = 8;                                          // consumer warps (two warpgroups)
+ constexpr int KPW = HD / NCW, GPW = KPW / 128, JPW = KPW / 64;  // per consumer warp: K slice, granules, 64-K B groups
+@@ -80,8 +82,7 @@
+ constexpr int REG_LAUNCH = 168, REG_SUPPORT = 56, REG_CONSUMER = 224;
+ static_assert(NCW * 32 * REG_CONSUMER + NSUP * 32 * REG_SUPPORT <= ((NCW + NSUP) * 32) * REG_LAUNCH, "register pool");
+ // W stage: a unit's m-tiles x one granule (128 K) of weights (one 3-D tensor-map copy), then the token tile
+-// (NV x 128 bf16). Up to 64 tokens a consumer warp takes two m-tiles; a wide stage has twice the tokens and half
+-// the m-tiles, so its wgmmas are twice as large and each decoded weight word serves twice the tokens.
++// (NV x 128 bf16). A wide stage (65-128 tokens) has half the m-tiles: each decoded weight word serves twice the tokens.
+ __host__ __device__ constexpr int wmt(int nv) {
+   return nv > 64 ? WMT_WIDE : WMT;
+ }
+@@ -96,7 +97,7 @@
+ constexpr int WMIN = 100000;
+ #else
+ constexpr bool HAS_W_PATH = true;
+-constexpr int WMIN = 9;  // experts with at least this many tokens take the W path
++constexpr int WMIN = 9;  // experts with at least this many tokens take the W path; at most 9: an A unit holds 8
+ #endif
+ #ifndef NSLOT_N
+ #define NSLOT_N 4
+@@ -105,7 +106,7 @@
+ // Ring slot: an A unit, or one W stage (its weights, then its token tile); the widest W stage is the largest.
+ constexpr int SLOT = HAS_W_PATH ? wst(WMAXN) + WMAXN * 256 : STAGE;
+ #ifndef MAXM_N
+-#define MAXM_N 512  // tokens per launch (larger batches: consecutive launches; smem for the B16 tile)
++#define MAXM_N 512  // tokens per launch, or rows in the route-row build; bounds the shared-memory route lists
+ #endif
+ constexpr int MAXM = MAXM_N;
+ constexpr int MAXPAIRS = MAXM * ROW_SLOTS;
+@@ -119,13 +120,11 @@
+ // Padding rows of a launch's packed W-pass tiles: at most 16 P - 1 per expert of P passes (nv rounds ceil(ne / P)
+ // up to 16), and a launch has at most (MAXPAIRS + NEXP (WMAXN - 1)) / WMAXN passes. Mirrored in the Python op.
+ constexpr int TILE_PAD_ROWS = 16 * ((MAXPAIRS + NEXP * (WMAXN - 1)) / WMAXN) - NEXP;
++// m-tiles of 16 rows per expert: W13 (8 gate + 8 up rows each), W2
+ constexpr int NMT1 = 512, NMT2 = 256;
+-static_assert(
+-    NMT1 == 512 && NMT2 == 256,
+-    "NMTSH shifts assume 2^9 / 2^8 m-tiles");  // m-tiles per expert: W13 (8 gate + 8 up rows each), W2
+-constexpr int CA = 8;                          // schedule cost of an A unit
+-// A unit order: the A16 experts' units come first (higher counts); cumulative cost of the first u of them, and its
+-// inverse (the unit at cumulative cost c)
++static_assert(NMT1 == 512 && NMT2 == 256, "NMTSH shifts assume 2^9 / 2^8 m-tiles");
++constexpr int CA = 8;  // schedule cost of an A unit
++// Cumulative schedule cost of the first u A units, and its inverse (the unit at cumulative cost c).
+ __device__ __forceinline__ int acost(int u, int n16u) {
+   return u * CA;
+ }
+@@ -163,8 +162,8 @@
+ #define WC48 208
+ #define WC64 244
+ #endif
+-// Wide units (8 m-tiles): WC64 x stage cycles / 1383, measured on H100 (920 at 96 and 1088 at 128 tokens);
+-// 80 and 112 are picked by hand between them (linear: 147 and 177). Re-tune on H200 with the stage loop.
++// Wide units (8 m-tiles): WC64 x stage cycles / 1383, stage cycles measured on H100 (920 at 96, 1088 at 128 tokens);
++// 80 and 112 are picked by hand between them (linear: 147 and 177). Not measured on H200.
+ #ifndef WC80
+ #define WC80 145
+ #define WC96 162
+@@ -217,7 +216,7 @@
+   unsigned char vord[2 * NEXP], vcol[2 * NEXP];  // A entry k: expert, first token column (passes of 8)
+ #endif
+   int nche[NEXP];                     // passes per expert (by expert id): completion targets are NMT * nche
+-  int n_active, nwe;                  // active experts; the W experts are order[0, nwe)
++  int n_active, n_wexp;               // active experts; the W experts are order[0, n_wexp)
+   int wp[NEXP], wnv[NEXP], wc[NEXP];  // per W expert (order index): passes, token variant, unit cost
+   int wb[2][NEXP + 1];                // W unit prefix per phase
+   int wqoff[NEXP];                    // per W expert: byte offset of its first pass in xp / ip
+@@ -434,21 +433,20 @@
+ }
+ 
+ #define SNAKE_FLIP(r, ph) (((r) & 1) != 0)
+-// This CTA's work in phase ph: W units i = r G + (r even ? b : G - 1 - b) (snake over CTAs, counted in
+-// build_order), then a contiguous range of A units sized so that every CTA's cost is about the same. The W cost of
+-// every CTA comes from a difference array: in each snake row, each W expert's units cover one range of CTAs.
+-// Run by the reducer warp at kernel start (off the critical path); published through S.rready[ph].
++// This CTA's work in phase ph: W units i = r G + (r even ? b : G - 1 - b) (snake over CTAs, counted in build_order),
++// then a contiguous range of A units sized so every CTA's cost is about equal; the W cost per CTA comes from a
++// difference array (per snake row, each W expert's units cover one range of CTAs). Published through S.rready[ph].
+ __device__ __forceinline__ void cta_range_body(Sched& S, int ph, int lane) {
+   // compact code (no unrolled loops, two divisions): it runs cold at kernel start, ahead of the first weights
+   const int G = gridDim.x, b = blockIdx.x;
+-  const int nA = S.nA[ph] - S.dp[ph], nwe = S.nwe;
++  const int nA = S.nA[ph] - S.dp[ph], n_wexp = S.n_wexp;
+   const int* wb = S.wb[ph];
+ #pragma unroll 1
+   for (int i = lane; i <= G; i += 32)
+     S.cdiff[i] = 0;
+   __syncwarp();
+   int tw = 0;
+-  if (lane < nwe) {  // one W expert per lane (nwe <= NEXP = 32)
++  if (lane < n_wexp) {  // one W expert per lane (n_wexp <= NEXP = 32)
+     const int u0 = wb[lane], u1 = wb[lane + 1], c = S.wc[lane];
+     tw = (u1 - u0) * c;
+     int r = 0, rG = 0;
+@@ -586,7 +584,7 @@
+ #ifdef MPASS
+         const int e = S.vord[a0 / NMm], mt = a0 % NMm;
+ #else
+-        const int e = S.order[a0 / NMm], mt = a0 % NMm;  // (S.nwe is not set yet: no W experts on this path)
++        const int e = S.order[a0 / NMm], mt = a0 % NMm;  // (S.n_wexp is not set yet: no W experts on this path)
+ #endif
+         if (!dry) {
+           mbar_expect_tx(bars_s, ASTG);
+@@ -618,7 +616,7 @@
+   __syncwarp();
+ #endif
+ #ifdef A_PATH_ONLY
+-  // A-only build: no expert reaches WMIN tokens (bs <= 8): no W classification, no W layout
++  // A-only builds: no expert reaches WMIN, so no W classification and no W layout
+   S.wp[lane] = 0;
+   S.wnv[lane] = 0;
+   S.wc[lane] = 0;
+@@ -626,7 +624,7 @@
+   S.xpre[lane] = 0;
+   S.wb[0][lane] = 0;
+   S.wb[1][lane] = 0;
+-  const int nwe = 0;
++  const int n_wexp = 0;
+   if (lane == 31) {
+     S.xpre[NEXP] = 0;
+     S.wb[0][NEXP] = 0;
+@@ -636,13 +634,13 @@
+     S.nA[0] = n_a * NMT1;
+     S.nA[1] = n_a * NMT2;
+     S.n_active = n_active;
+-    S.nwe = 0;
++    S.n_wexp = 0;
+     S.w13_ack = 0;
+   }
+ #else
+   const int ne = lane < n_active ? S.cnt[S.order[lane]] : 0;
+   const bool isw = ne >= WMIN;
+-  const int nwe = __popc(__ballot_sync(FULL, isw));  // a prefix of the order
++  const int n_wexp = __popc(__ballot_sync(FULL, isw));  // a prefix of the order
+   int P = 0, nv = 0, cw = 0;
+   if (isw) {
+     P = (ne + WMAXN - 1) / WMAXN;
+@@ -690,10 +688,10 @@
+     S.wb[1][NEXP] = i1;
+     S.nW[0] = i0;
+     S.nW[1] = i1;
+-    S.nA[0] = (n_active - nwe) * NMT1;
+-    S.nA[1] = (n_active - nwe) * NMT2;
++    S.nA[0] = (n_active - n_wexp) * NMT1;
++    S.nA[1] = (n_active - n_wexp) * NMT2;
+     S.n_active = n_active;
+-    S.nwe = nwe;
++    S.n_wexp = n_wexp;
+     S.w13_ack = 0;
+   }
+ #endif
+@@ -701,10 +699,8 @@
+   if (lane < 2) {  // per phase: W rows of this CTA; with no W units the A range is a plain contiguous split
+     const int ph = lane, G = gridDim.x, b = blockIdx.x;
+     const int nW = S.nW[ph], nAll = S.nA[ph];  // totals (written by lane 31 before the syncwarp)
+-    // no dynamic pool in a phase whose W units cover the grid (measured on H200 at 16 and 32 requests: the static
+-    // cost-balanced ranges did better); phases with few or no W units keep it
+-    // phase 1 without W units: DQ1_PER_CTA (its pool units are mostly expert switches, ~1 us of W2-row B each); phase 1
+-    // with W units keeps the default pool (it absorbs the W cost model's imbalance)
++    // Dynamic pool: none once a phase's W units cover the grid (measured on H200); else DQ_PER_CTA per CTA, which
++    // absorbs the W cost model's imbalance, or DQ1_PER_CTA in phase 1 without W units (mostly expert switches).
+     const int D = nW >= G ? 0 : min(nAll / 4, (ph == 0 || nW > 0 ? DQ_PER_CTA : DQ1_PER_CTA) * G);
+     const int nA = nAll - D;  // static A units
+     S.dp[ph] = D;
+@@ -715,11 +711,11 @@
+     if (nW == 0) {
+       S.a2[ph] = S.a3[ph] = 0;
+       const int NMT = ph == 0 ? NMT1 : NMT2;
+-      const int P = (n_a - nwe + 1) / 2 * NMT;  // the first half of the A experts (they are A experts here)
++      const int P = (n_a - n_wexp + 1) / 2 * NMT;  // the first half of the A experts (they are A experts here)
+       if (S.rr) {  // round robin over the A units (expert-major): each CTA takes a share of every expert in turn
+         S.a0[ph] = 0;
+         S.a1[ph] = (nA - b + G - 1) / G;
+-      } else if (n_a - nwe >= 2 && P < nA) {
++      } else if (n_a - n_wexp >= 2 && P < nA) {
+         // two expert groups, each split over all CTAs, the first group's share first: phase 1 starts on experts
+         // whose W13 units were all done by mid phase 0 instead of waiting at the phase boundary
+         const int n16u = n16 * NMT, cP = acost(P, n16u), cA = acost(nA, n16u);
+@@ -739,9 +735,8 @@
+   }
+ }
+ 
+-// consumer warps: per-expert pair lists in token order (deterministic, identical in every CTA)
+-// Consumer warps 1-7 build them while warp 0 builds the schedule, which keeps ~1.3 us of cold code off the
+-// consumers' start-up path; offsets come straight from the counts.
++// Consumer warps 1-7: per-expert pair lists in token order (deterministic, identical in every CTA), built while warp 0
++// builds the schedule; offsets come straight from the counts.
+ __device__ void build_pairs7(Sched& S, const Params& p, int warp, int lane) {
+   const int npairs = p.M * ROW_SLOTS, wi = warp - 1;
+   const int seg = ((npairs + NCW - 2) / (NCW - 1) + 31) / 32 * 32;
+@@ -799,9 +794,8 @@
+   return S.nwb[ph] + S.a1[ph] - S.a0[ph] + S.a3[ph] - S.a2[ph];
+ }
+ 
+-// item k of phase ph of this CTA: its A units first (contiguous range, or round robin without W units), then its
+-// W units (snake rows). A-first keeps W2 units last (their W13 units finish meanwhile) and gives the token packing
+-// time to finish before any W13 unit needs it.
++// Item k of phase ph of this CTA: its A units (a contiguous range), then its W units (snake rows). A-first keeps W2
++// units last, so their W13 units finish meanwhile, and gives the token packing time to finish.
+ __device__ __forceinline__ void get_item(const Sched& S, int ph, int k, Desc& d) {
+   const int G = gridDim.x, b = blockIdx.x;
+   d.stage = 0;
+@@ -811,7 +805,7 @@
+     const int kw = k - na;
+     const int i = kw * G + (SNAKE_FLIP(kw, ph) ? G - 1 - b : b);
+     const int* wb = S.wb[ph];
+-    const int o = wfind(wb, S.nwe, i);
++    const int o = wfind(wb, S.n_wexp, i);
+     const int e = S.order[o], cnt = S.cnt[e], P = S.wp[o];
+     const int wm = wmt(S.wnv[o]);
+     const int U = (ph == 0 ? NMT1 : NMT2) / wm;
+@@ -830,7 +824,7 @@
+     const int j = (S.rr && S.nW[ph] == 0) ? b + k * G : k < n1 ? S.a0[ph] + k : S.a2[ph] + (k - n1);
+ #endif
+     const int NMT = ph == 0 ? NMT1 : NMT2;
+-    const int oa = j >> (ph == 0 ? 9 : 8);  // NMTSH: NMT1 = 512, NMT2 = 256 (shift, not a run-time division)
++    const int oa = j >> (ph == 0 ? 9 : 8);  // j / NMT as a shift: NMT1 = 2^9, NMT2 = 2^8 (static_assert above)
+     const int e = AORD(S, oa);
+     d.kind = 1 + ph;
+     d.e = e;
+@@ -849,7 +843,7 @@
+ // A unit j of phase ph (unit order: experts heaviest first, m-tiles within)
+ __device__ __forceinline__ void a_item(const Sched& S, int ph, int j, Desc& d) {
+   const int NMT = ph == 0 ? NMT1 : NMT2;
+-  const int oa = j >> (ph == 0 ? 9 : 8);  // NMTSH: NMT1 = 512, NMT2 = 256 (shift, not a run-time division)
++  const int oa = j >> (ph == 0 ? 9 : 8);  // j / NMT as a shift: NMT1 = 2^9, NMT2 = 2^8 (static_assert above)
+   const int e = AORD(S, oa);
+   d.kind = 1 + ph;
+   d.e = e;
+@@ -896,9 +890,8 @@
+       d.stage = st;
+       descs[slot] = d;
+       mbar_arrive(descb);
+-      // at most DEPTHF stages in flight (issued, not landed) in A stages; the ring keeps NSLOT slots of landed data.
+-      // Every other fetch of this SM (B rows, counters, code) waits behind the in-flight weight bytes: fewer of them,
+-      // shorter waits, as long as DEPTHF x 36 KB still covers the DRAM latency (bandwidth)
++      // At most DEPTHF A stages in flight (issued, not landed): the SM's other fetches (B rows, counters, code) queue
++      // behind in-flight weight bytes; DEPTHF x 36 KB must still cover the DRAM latency.
+       if (!w && S.nW[ph] == 0 && n >= DEPTHF) {
+         const int m = n - DEPTHF;
+         mbar_wait_s(bars_s + (m % NSLOT) * 8, (m / NSLOT) & 1);
+@@ -1004,7 +997,7 @@
+         while (S.order[o] != d.e)
+           o++;
+         const int last = S.xpre[o] + 64 * (d.col0 + d.ncols) - 1;
+-        const int blk = last / ((int)gridDim.x * 32) / pack_rounds_per_block(S.xpre[S.nwe]);
++        const int blk = last / ((int)gridDim.x * 32) / pack_rounds_per_block(S.xpre[S.n_wexp]);
+         if (blk > xready_blk) {
+           int ns = 64;
+           while (ld_acquire(p.ctrl + S.cbase + C_XBLK + blk) < (int)gridDim.x) {
+@@ -1039,12 +1032,11 @@
+   }
+ }
+ 
+-// Consumer warps at kernel start: pack the tokens of every W pass into wgmma core-matrix tiles (xp), all CTAs together.
+-// Item = (token, 64-K chunk): 128 B of x -> 8 rows of 16 B (k-steps 4 jj + s, halves h) of stage tile jj / 2.
+-// the helper warp's share of the W13 token tiles (one 64-K piece of one token row per lane and step)
++// One item of the W13 token-tile packing (xp, by the helper warps of all CTAs): (token, 64-K chunk), 128 B of x
++// -> 8 rows of 16 B (k-steps 4 jj + s, halves h) of stage tile j / 2.
+ __device__ __forceinline__ void pack_item(const Params& p, const Sched& S, int i) {
+   {
+-    const int o = wfind(S.xpre, S.nwe, i);
++    const int o = wfind(S.xpre, S.n_wexp, i);
+     const int r = i - S.xpre[o];
+     const int t = r >> 6, j = r & 63;
+     const int e = S.order[o], cnt = S.cnt[e], P = S.wp[o], NV = S.wnv[o];
+@@ -1075,7 +1067,7 @@
+ }
+ 
+ __device__ void prepack_x(const Params& p, const Sched& S, int lane) {
+-  const int total = S.xpre[S.nwe];
++  const int total = S.xpre[S.n_wexp];
+   const int nw = gridDim.x;
+ #pragma unroll 1
+   for (int base = blockIdx.x * 32; base < total; base += nw * 32) {
+@@ -1087,7 +1079,7 @@
+ 
+ // Route-row launches: the same items in rounds, each CTA releasing a block once its rounds of the block are packed.
+ __device__ void prepack_x_blocks(const Params& p, const Sched& S, int lane) {
+-  const int total = S.xpre[S.nwe], nw = gridDim.x, per_block = pack_rounds_per_block(total);
++  const int total = S.xpre[S.n_wexp], nw = gridDim.x, per_block = pack_rounds_per_block(total);
+   const int rounds = (total + nw * 32 - 1) / (nw * 32);
+ #pragma unroll 1
+   for (int k = 0; k < rounds; k++) {
+@@ -1104,7 +1096,7 @@
+ 
+ // Helper warp: lane e polls expert e's completion counters (hints) and raises the CTA's ready flags.
+ __device__ void helper(const Params& p, Sched& S, int lane) {
+-  if (HAS_W_PATH && S.nwe > 0) {  // pack this CTA's share of the W13 token tiles off the consumers' path
++  if (HAS_W_PATH && S.n_wexp > 0) {  // pack this CTA's share of the W13 token tiles off the consumers' path
+     asm volatile("bar.sync 3, %0;" ::"n"((NCW + 1) * 32) : "memory");  // the consumers' pair lists are built
+     if (ROUTE_ROWS) {
+       prepack_x_blocks(p, S, lane);
+@@ -1118,10 +1110,8 @@
+   const bool active = S.cnt[lane] > 0;
+   const int t1 = NMT1 * S.nche[lane];
+   bool done1 = !active;
+-  // Sentinel restore, off the critical path: this call's routing is recorded for the next call (its copy), and the
+-  // rows the previous call wrote in the other copy (which the next call uses) go back to 0xFFFF here, mid-call,
+-  // by every CTA's helper warp (pairs b, b + G, ...), instead of in the combine at the very end.
+-  // (a route-row launch's rows are the first S.off[NEXP] of its MAXM)
++  // Sentinel restore, off the critical path: record this call's routing for the next call, and reset to 0xFFFF the rows
++  // the previous call wrote in the other copy (the next call's). A route-row launch's rows are its first S.off[NEXP].
+   const int npairs = ROUTE_ROWS ? S.off[NEXP] : p.M * ROW_SLOTS, c = S.cpar, c2 = c ^ 1;
+   // record: local expert, + 64 for a W expert (its W13 output goes to packed tiles: only its z rows are written)
+   for (int i = blockIdx.x * 32 + lane; i < npairs; i += gridDim.x * 32) {
+@@ -1136,9 +1126,8 @@
+   // (no startup burst to stay clear of in a launch without a local route)
+   const unsigned long long t_clear = gtime() + (__ballot_sync(FULL, active) != 0 ? CLR_DELAY_NS : 0);
+   bool clr_done = np2 <= (int)blockIdx.x;
+-  // Phase handoff: this CTA's first W2 units (the first expert of each phase-1 A range) load their inter rows behind
+-  // the SM's in-flight weights (~2-3 us). As soon as that expert's W13 count completes, pull the rows into L1 with
+-  // cp.async.ca (fire and forget, a scratch target) so the consumers' first B load hits L1.
++  // Phase handoff: once the W13 count of the first expert of each phase-1 A range completes, pull its inter rows into
++  // L1 (cp.async.ca to a scratch target), so the consumers' first W2 B load does not queue behind in-flight weights.
+   int te0 = -1, te1 = -1;
+   if (S.nW[1] == 0 && ld_acquire_cta_c(&S.rready[1])) {
+     if (S.a1[1] > S.a0[1]) te0 = AORD(S, S.a0[1] / NMT2);
+@@ -1315,11 +1304,10 @@
+     atomicAdd(p.ctrl + S.cbase + (d.kind == 1 ? C_CNT1 : C_CNT2) + d.e, 1);  // ncols 0: dry pass
+ }
+ 
+-// W epilogues as rolled loops: two accumulator quads per iteration, then the (register) array shifts down by 8 with
+-// static indices. Unrolled, each token variant's epilogue is ~9 KB of code that a CTA's first unit of the variant
+-// fetches cold behind the in-flight weights.
+-// W13: a W unit's 16 m-tiles are 128 inter features, exactly one W2 token-tile stage (NV x 256 B); each lane writes
+-// its values into a shared-memory copy of that tile (same layout), copied out afterwards with coalesced 16-byte stores.
++// W epilogues as rolled loops (two accumulator quads per iteration, then the register array shifts down by 8 with
++// static indices): unrolled, each token variant's epilogue is ~9 KB of code, fetched cold behind in-flight weights.
++// W13: a W unit's 16 m-tiles are 128 inter features, one W2 token-tile stage (NV x 256 B), built in shared memory in
++// that layout and copied out with coalesced 16-byte stores.
+ template <int NV>
+ __device__ __forceinline__ void
+ epilogue_w13c(const Sched& S, const Desc& d, float (&acc)[NV / 2], int mtl, unsigned char* T, int lane) {
+@@ -1375,9 +1363,8 @@
+ }
+ 
+ // W unit: 16 m-tiles, full K in 32 stages of one granule (128 K). Warp w = 4 wg + wi takes m-tiles 8 wg + wi and
+-// 8 wg + 4 + wi (rows 16 wi of each of its warpgroup's two m64 tiles); every token of the pass at once with wgmma
+-// (decoded weights from registers, the token tile from the stage's slot). A stage waits for all its wgmma groups
+-// before it releases its slot.
++// 8 wg + 4 + wi (rows 16 wi of its warpgroup's two m64 tiles) for every token of the pass; a stage waits for all
++// its wgmma groups before it releases its slot.
+ template <int NV>
+ __device__ __forceinline__ void run_w(
+     const Params& p,
+@@ -1401,7 +1388,7 @@
+   const int wg = warp >> 2, wi = warp & 3;
+   const int m0 = 8 * wg + wi, m1 = m0 + 4;
+   {
+-    // Two stages per loop iteration (one loop-top yield / branch per two stages), in the 16-token loop only
++    // Two stages per loop iteration: one loop-top yield / branch per two stages
+     constexpr int WUR = 2;
+ #pragma unroll WUR
+     for (int st = 0; st < NST; st++) {
+@@ -1422,9 +1409,8 @@
+       }
+       if constexpr (NV == 16) {
+         // 16 tokens: mma.sync (m16n8k16, two n-tiles) instead of RS wgmma, whose ~20 issue cycles per instruction do
+-        // not overlap the decode; B from the stage's token tile by ldmatrix (K-major core matrices: per k-step two
+-        // 8-token groups 256 B apart, the two K halves 128 B apart: matrices (group, half) = (0,0) (0,1) (1,0) (1,1)).
+-        // 32 tokens the same way, one ldmatrix.x4 per 16-token group (512 B apart), 8 mma.sync per k-step
++        // not overlap the decode. B by ldmatrix from the K-major token tile: per k-step two 8-token groups 256 B apart,
++        // K halves 128 B apart, matrices (group, half) = (0,0) (0,1) (1,0) (1,1).
+         constexpr int NG = NV / 16;
+         const uint32_t tb =
+             ring_s + slot * SLOT + wst(NV) + (lane >> 4) * 256 + ((lane >> 3) & 1) * 128 + (lane & 7) * 16;
+@@ -1507,9 +1493,8 @@
+   }
+ }
+ 
+-// Wide W unit: 8 m-tiles, full K in 32 stages of one granule. Warp w takes m-tile w (rows 16 (w % 4) of its
+-// warpgroup's m64 tile) for all 65-128 tokens of the pass with one wgmma chain. Per (row, token) the k order and the
+-// arithmetic are those of run_w, so a route gets the same bits whichever of the two runs its expert.
++// Wide W unit: 8 m-tiles, full K in 32 stages; warp w takes m-tile w for all 65-128 tokens of the pass. The k order and
++// arithmetic per (row, token) match run_w, so a route gets the same bits whichever of the two runs its expert.
+ template <int NV>
+ __device__ __forceinline__ void run_wide(
+     const Params& p,
+@@ -1538,8 +1523,8 @@
+ #pragma unroll
+     for (int jj = 0; jj < 2; jj++)
+       qa[jj] = *reinterpret_cast<const uint4*>(ga + jj * 512 + lane * 16);
+-    // k-steps per commit group. Measured on H100: groups of 4 change nothing, and releasing the slot only after
+-    // the next stage's first group (no drain here) is 16% slower.
++    // k-steps per commit group (measured on H100: 4 is no faster). The stage drains before its slot is released;
++    // releasing it after the next stage's first group measured slower.
+     constexpr int GS = 2;
+ #pragma unroll
+     for (int jj = 0; jj < 2; jj++) {
+@@ -1602,7 +1587,7 @@
+   if (acc != nullptr) part[(b * NCW + warp) * 32 + lane] = make_float4(acc[0], acc[1], acc[2], acc[3]);
+   if (warp == 0 && lane == 0) S.pdesc[b] = d;
+   // every lane's partial must be visible to the reducer when it sees the barrier: warp barrier, then a release
+-  // arrival (a relaxed one by lane 0 alone let the reducer read other lanes' stale partials, rarely)
++  // arrival (a relaxed arrival by lane 0 alone does not order the other lanes' stores)
+   __syncwarp();
+   if (lane == 0) mbar_arrive_release(pfull);
+ }
+@@ -1651,15 +1636,13 @@
+         slot = n % NSLOT;
+         mbar_wait(bars_s + slot * 8, (n / NSLOT) & 1);
+         d = descs[slot];
+-        if (d.kind == 0 || d.kind > 2) break;  // (A8 and A16 units share this run loop)
++        if (d.kind == 0 || d.kind > 2) break;
+       }
+       if (d.kind == 0) break;
+     }
+     // a W unit (32 stages)
+ #ifndef A_PATH_ONLY
+-    // Builds for small batches compile only the token variants they can meet; every other
+-    // variant's code stays out of the binary (cold instruction fetch after the L2 flush: a smaller kernel starts
+-    // faster)
++    // The A-only builds compile out every W variant: a smaller kernel starts faster (its code is fetched cold).
+     switch (d.nv) {
+       case 16:
+         run_w<16>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+@@ -1709,10 +1692,8 @@
+ #ifndef A_PATH_ONLY
+   if (S.nW[1] > 0) cta_range(S, 1, lane);  // phase 0's: warp 0 at kernel start
+ #endif
+-  // n = -2, -1: dry passes through this same loop body (an A unit of each kind with no columns: scratch-row stores,
+-  // no count, no barriers) while the warp waits for the first unit anyway. Its code is cold, and fetched later
+-  // under the weight stream the first epilogue took ~4.6 us, which left this warp units behind the consumers and
+-  // delayed every expert's W13 completion (the W2 handoff).
++  // n = -2, -1: dry passes through this loop body (an A unit of each kind with no columns: scratch-row stores, no
++  // count, no barriers) fetch the epilogue's cold code while the warp waits for its first unit anyway.
+   for (int n = -2;; n++) {
+     const int b = (n + NPART) % NPART;
+     const uint32_t pfull = bars_s + (4 * NSLOT + b) * 8, pempty = bars_s + (4 * NSLOT + NPART + b) * 8;
+@@ -1774,11 +1755,9 @@
+   return reinterpret_cast<const uint4*>(zbase + (size_t)z_row * HD);
+ }
+ 
+-// A token of the combine: the result is which of its TOPK routes are local. Route rows: row_entry is this lane's
+-// entry of the token's row list (lane r: the row of its route r, -1 past its local routes), kept in row, and the
+-// routing weight of this lane's route is requested along with z. Token builds: row is the token's first row.
+-// Requests this thread's slice of each route's z into stage ([route][2][32 lanes]); the caller commits the
+-// cp.async group.
++// Requests this thread's slice of each local route's z of token t into stage ([route][2][32 lanes]; the caller commits)
++// and returns the local routes' mask. Route rows: row = row_entry, lane r's row of route r (-1 past the local routes),
++// and topw = this lane's routing weight. Token builds: row = the token's first row.
+ __device__ __forceinline__ unsigned stage_token(
+     const Params& p,
+     const Sched& S,
+@@ -1826,19 +1805,16 @@
+ }
+ 
+ // out[t] = sum over t's local slots of topw * z / rms(z). Token t goes to CTA t % grid; consumer warp w takes
+-// features [512 w, 512 w + 512), 16 per lane. Compact on purpose: this code runs once per launch at its very end,
+-// when its instructions may have left L2: rolled slot loops, z staged in the (now idle) weight ring. The 8-slot
+-// builds preload the first 8 tokens' routing weights at kernel start. A route-row launch gives a CTA tens of
+-// tokens, each a chain of memory round trips: there the next token's z and routing weights are requested (into a
+-// second staging buffer) before this token's are waited for, and the row list of the token after that one round
+-// trip earlier still.
++// features [512 w, 512 w + 512), 16 per lane. Compact (rolled slot loops, z staged in the idle weight ring): it runs
++// once per launch, from code that may have left L2. Route-row launches give a CTA tens of tokens, so the next token's
++// z and routing weights (second staging buffer) and the row list after it are requested before this token's wait.
+ __device__ void combine(const Params& p, Sched& S, unsigned char* ring, int warp, int lane) {
+   constexpr int FPW = HD / NCW;              // features per warp
+   constexpr int STAGE_U4 = NCW * TOPK * 64;  // uint4 of one staging buffer: [warp][route][2][32 lanes]
+   static_assert(NSLOT * SLOT >= 2 * STAGE_U4 * 16, "two staging buffers in the ring");
+   const int f = warp * FPW + lane * 16;
+-  // this lane's 16 post-norm weights, in registers for the whole combine: read from shared memory per route and
+-  // per pass they were 4 LDS.128 each, 16-way bank conflicted (lane stride 64 B)
++  // this lane's 16 post-norm weights, in registers for the whole combine: per-route shared-memory reads would be
++  // 16-way bank conflicted (lane stride 64 B)
+   float pw[16];
+ #pragma unroll
+   for (int q = 0; q < 16; q += 4) {
+@@ -1960,8 +1936,8 @@
+ warp0_schedule(const Params& p, Sched& S, Desc* descs, uint32_t ring_s, uint32_t bars_s, int lane) {
+   build_order(S, lane, p, ring_s, bars_s, false);
+   __syncwarp();
+-  // phase 0's A range of a CTA with W units (cost-balanced) here too: on the reducer warp its cold code held the
+-  // first weights back by 3-5 us
++  // phase 0's cost-balanced A range of a CTA with W units is built here, not on the reducer warp, whose cold code
++  // would hold back the first weights
+ #ifndef A_PATH_ONLY
+   if (S.nW[0] > 0) cta_range_body(S, 0, lane);
+ #endif
+@@ -2094,10 +2070,8 @@
+   }
+ #endif
+ #if defined(A_PATH_ONLY) && !defined(MPASS)
+-  // One token: every routed expert has one token, so build_order's expert order is ascending local index and this
+-  // CTA's first two phase-0 A units follow from the local-expert mask alone: request them as soon as the 8 routing ids
+-  // land (warp 0 holds them in idv[0]), before the counts, the barrier and build_order's cold rank code. build_order
+-  // and warp 0's schedule then skip these two requests (S.early / S.early2); descriptors are filled as before.
++  // <= 8-token build: request this CTA's first two phase-0 A units as soon as the routing ids land (idw), before the
++  // counts, the barrier and build_order's cold code; build_order and warp0_schedule then skip them (S.early, S.early2).
+   if (p.M <= 8 && warp == 0 && !p.rr) {
+     // build_order's order is ascending index for up to 8 tokens: the mask of all ids is enough
+     const int le = idw[0] - p.local_start, le2 = idw[1] - p.local_start;
+@@ -2126,7 +2100,7 @@
+         S.early = 1;
+         S.early_e = e;
+         S.early_mt = mt;
+-        if (a1 > a0 + 1) {  // phase 0's second item: the next A unit of the same range (no W units at bs 1)
++        if (a1 > a0 + 1) {  // phase 0's second item: the next A unit of the same range (A-only build: no W units)
+           const int u1 = a0 + 1, e1 = (int)__fns(lm, 0, u1 / NMT1 + 1), mt1 = u1 % NMT1;
+           S.stag2_e = alias_row(mv.ha, e1);
+           S.stag2_mt = mt1;
+@@ -2233,9 +2207,8 @@
+   }
+   __syncthreads();
+   if (warp != 0) {
+-    // While warp 0 builds the schedule (cold L2): epilogue / combine constants straight to shared memory (cp.async by
+-    // consumer warps 1-7, waited for before the consumer loop) and the hidden states of all tokens to L2 (this CTA's
+-    // share): the token packing and the A units' token rows read them, and they must not queue behind the weights.
++    // While warp 0 builds the schedule: epilogue / combine constants to shared memory (cp.async by warps 1-7), and this
++    // CTA's share of the hidden states to L2, so the packing and the A units' reads do not queue behind the weights.
+     if (warp < NCW) {
+       for (int i = tid - 32; i < HD / 4; i += NCW * 32 - 32)
+         cp_async16(smem_u32(S.postw + 4 * i), p.postw + 4 * i);
+@@ -2289,7 +2262,7 @@
+     }
+   } else {
+     asm volatile("setmaxnreg.inc.sync.aligned.u32 %0;\n" ::"n"(REG_CONSUMER));
+-    if (S.nwe > 0) asm volatile("bar.arrive 3, %0;" ::"n"((NCW + 1) * 32) : "memory");  // the helper packs from them
++    if (S.n_wexp > 0) asm volatile("bar.arrive 3, %0;" ::"n"((NCW + 1) * 32) : "memory");  // the helper packs from them
+     // epilogue constants: copied since kernel start (every thread's cp.async group, then the barrier)
+     asm volatile("cp.async.wait_all;" ::: "memory");
+     asm volatile("bar.sync 1, %0;" ::"n"(NCW * 32) : "memory");
+diff -ru a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh
+@@ -332,10 +332,9 @@
+   a2 = hmul2(__funnelshift_l(q, q, 13) & 0x81C081C0u, Sg);
+   a3 = hmul2(((q & 0x001B001Bu) * 0x1084u) & 0x81C081C0u, Sh);
+ }
+-// Packed scales: one PRMT + one IMAD build both rows' scales of a k-step group in one bf16x2
+-// (row g low, row g + 8 high);
+-// the multiplies broadcast a half (HMUL2 .H0_H0 / .H1_H1 operand selectors): two instructions per 4 k-steps fewer.
+-// k16 = 16 kept opaque so the multiply stays an IMAD (FMA pipe) instead of a shift + add on the ALU pipe.
++// Packed scales: one PRMT + one IMAD build both rows' scales of a k-step group in one bf16x2 (row g low, row g + 8
++// high), which the multiplies broadcast by HMUL2 operand selectors (.H0_H0 / .H1_H1). k16 = 16 kept opaque so the
++// multiply stays an IMAD (FMA pipe) instead of a shift + add on the ALU pipe.
+ __device__ __forceinline__ uint32_t scale2p(uint32_t word, int byte, uint32_t k16) {
+   return __byte_perm(word, 0, 0x4040u | byte | ((byte + 1) << 8)) * k16 + 0x70007000u;
+ }
+diff -ru a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh
+@@ -54,11 +54,9 @@
+   }
+ };
+ 
+-// The layout of a call's local routes as one row each, by five kernels. With the routes packed without gaps in
+-// (token, slot) order, token t starts at index start[t] (the routes of the tokens before it) and belongs to launch
+-// start[t] / LAUNCH_FILL_ROWS. Inside its launch a route's row is its expert's first row plus the routes of that
+-// expert in the launch's earlier tokens: a stable sort of the launch's routes by expert. A token's expert ids are
+-// distinct.
++// The layout of a call's local routes, one row each, by five kernels. Packed in (token, slot) order, token t starts at
++// start[t] and belongs to launch start[t] / LAUNCH_FILL_ROWS; in its launch a route's row is its expert's first row
++// plus that expert's routes in the launch's earlier tokens (a stable sort by expert). A token's ids are distinct.
+ 
+ // Runs first (one block per chunk, one thread per token): inside the chunk, every token's start (left in
+ // token_launch) and every local route's count of earlier routes to its expert (left in token_rows); the chunk's
+@@ -151,8 +149,7 @@
+ 
+ // Runs third (one block per chunk, one thread per token): every token's launch and the launches' first tokens;
+ // token_rows goes to the count of earlier routes in the whole call; the chunk's routes per expert are added to
+-// the launches' rows, once per chunk and launch (a chunk has fewer routes than a launch holds: two launches at
+-// most).
++// the launches' rows, once per chunk and launch.
+ static_assert(CHUNK_TOKENS * TOPK < LAUNCH_FILL_ROWS, "a chunk spans at most two launches");
+ __global__ void __launch_bounds__(CHUNK_TOKENS)
+     route_starts_kernel(const int* __restrict__ ids, int num_tokens, int local_start, RouteTable table) {
+diff -ru a/python/sglang/kernels/jit/csrc/muse_spark/expert_lending.cuh b/python/sglang/kernels/jit/csrc/muse_spark/expert_lending.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/expert_lending.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/expert_lending.cuh
+@@ -1,6 +1,5 @@
+ // Route bookkeeping of per-pass expert lending: a rank that lends an expert stops running part of its routes,
+-// and the borrower runs exactly those. A lent expert's routes are split by row index: rows with
+-// row % SPLIT_UNITS < split go to the borrower.
++// and the borrower runs exactly those, the routes of rows with row % kSplitUnits < split.
+ #pragma once
+ 
+ #include <sgl_kernel/ffi.h>
+@@ -20,7 +19,7 @@
+ namespace device::expert_lending {
+ 
+ inline constexpr int32_t kTopK = 8;
+-// Mirrored in srt/layers/muse_spark/muse_spark_expert_lending.py.
++// Mirrored in kernels/ops/moe/muse_spark_expert_lending.py.
+ inline constexpr int32_t kSplitUnits = 8;
+ inline constexpr int32_t kNotLocal = -1;
+ // Mirrored in kernels/ops/moe/muse_spark_expert_lending.py.
+diff -ru a/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh b/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
+@@ -1,22 +1,17 @@
+-// Speculative-verify attention for one Muse Spark attention-TP rank (8 query tokens per request, 8 query heads per KV
+-// head,
+-// head dim 64, paged FP8 E4M3 KV cache with page size 1 (one 128-byte K row and one V row per token and KV head).
++// Speculative-verify attention of one Muse Spark attention-TP rank, from the fused QKV projection to the output
++// projection: 8 query tokens per request, 8 query heads per KV head, head dim 64,
++// FP8 E4M3 paged KV cache with page size 1 (64 bytes of K and 64 of V per token and KV head).
+ //
+-// One launch per layer call does everything between the fused QKV projection and the output projection:
+-//   QK-norm of the block's queries and keys (+ interleaved RoPE on sliding layers) with the stock chain's rounding
+-//   points, FP8 E4M3 query, new K/V rows written to the cache (bit-identical to the stock chain), attention over the
+-//   sliding window or the whole context, merges across CTAs in f32, then RMS norm x sigmoid(gate) of the output.
+-//
+-// Numerics (same precision class as SGLang's FA3 chain; differences only from summation order):
++// The query and the new K/V cache rows are bit-identical to the stock chain (QK-norm, FP8 cache write,
++// interleaved RoPE on sliding layers); the output matches SGLang's FA3 chain up to f32 summation order:
+ //   S = Q.K^T with FP8 wgmma into f32; running max in f32; P = ex2(S*cs + (8 - m)) in f32 (FA3's FP8 offset of 8);
+-//   row sum of the unrounded f32 P; P rounded to e4m3 (satfinite) for P.V (FP8 wgmma into f32); split partials in
+-//   f32; output O * (rcp(l) * v_scale) rounded to bf16, then the serving norm-gate arithmetic.
++//   row sum of the unrounded f32 P; P rounded to e4m3 (satfinite) for P.V (FP8 wgmma into f32);
++//   split partials in f32; output O * (rcp(l) * v_scale) rounded to bf16, then RMS norm x sigmoid(gate).
+ //
+-// Kernels: attn8_kernel (two consumer warpgroups, one per KV head) and attn8w_kernel (two consumer warpgroups on
+-// alternating key tiles, both heads each; for long per-CTA ranges). Each CTA: 1 producer warpgroup (cp.async row
+-// gathers, V^T transpose) + 2 consumer warpgroups. Grid (C, K * B): K clusters of C CTAs per request; the split of
+-// each request's keys is computed on the device from cache_seqlens, so the launch plan depends only on B and the layer
+-// type.
++// attn8_kernel (one consumer warpgroup per KV head) and attn8w_kernel (both consumers on alternating key tiles,
++// for long per-CTA ranges): 1 producer warpgroup (cp.async row gathers, V^T transpose) + 2 consumers per CTA,
++// grid (C, K * Hkv / 2 * B), K clusters of C CTAs per request and KV head pair. lean8s_kernel: 2048-key windows only.
++// Key splits are computed on the device from cache_seqlens, so a launch plan does not depend on sequence lengths.
+ 
+ #pragma once
+ 
+@@ -449,10 +444,9 @@
+ }
+ 
+ // ---------------------------------------------------------------- prologue (shared by both kernels)
+-// Stock QK-norm sum of squares (SGLang's Triton _qk_rms_norm_fwd_kernel, 4 warps): one row is spread over 32 lanes x 2
+-// columns (BLOCK_M 4: partial fma(x0, x0, x1*x1), butterfly xor 16, 8, 4, 2, 1) or 16 lanes x 4 columns (BLOCK_M 8:
+-// fma(x0, x0, x1*x1) + fma(x2, x2, x3*x3), butterfly xor 8, 4, 2, 1). Here 8 lanes hold 8 columns each (lane u: cols
+-// 8u..8u+7); the same additions are done in the same tree, so the f32 sum is bit-identical.
++// Bit-identical f32 sum of squares of the Triton _qk_rms_norm_fwd_kernel (4 warps): lane u holds columns 8u..8u+7
++// and replays its add tree, for a row over 32 lanes x 2 columns (BLOCK_M 4: fma(x0, x0, x1*x1), xor 16, 8, 4, 2, 1)
++// or over 16 lanes x 4 columns (BLOCK_M 8: fma(x0, x0, x1*x1) + fma(x2, x2, x3*x3), xor 8, 4, 2, 1).
+ SGL_DEVICE float stock_sumsq(const float (&x)[8], int norm_lanes) {
+   if (norm_lanes == 32) {
+     float t[4];
+@@ -537,12 +531,10 @@
+   cp_commit();
+ }
+ 
+-// Consumer threads (ct = 0..255): the stock chain's QK-norm (+ RoPE) of the 128 query rows and, when this CTA attends
+-// to the block's own keys, of the 16 new key rows; FP8 E4M3 Q into Q8 (64B-swizzled, per KV head), new K/V e4m3 rows
+-// into newkv, and to the cache by the CTA whose range ends at the block's last key.
+-//   q, k: x -> x * rsqrt(div.full(sumsq, 64) + eps) -> bf16 -> [RoPE: fma(xe, c, -(xo*s)), fma(xo, c, xe*s) -> bf16]
+-//         -> k: [/ k_scale -> bf16] -> e4m3 (RN, satfinite)
+-//   v:    bf16 -> [/ v_scale -> bf16] -> e4m3
++// Consumer threads (ct = 0..255). Q8 gets the 128 e4m3 query rows (64B-swizzled, per KV head);
++// if this CTA attends to the block's own keys, newkv gets its 16 K and 16 V e4m3 rows,
++// which the CTA whose range ends at the block's last key also writes to the cache.
++//   q, k: stock_qk -> (k only) [/ k_scale -> bf16] -> e4m3 (RN, satfinite); v: bf16 -> [/ v_scale -> bf16] -> e4m3
+ SGL_DEVICE void prep_rows(
+     const Params& p,
+     int ct,
+@@ -680,8 +672,8 @@
+   const int* ptab = p.page_table + (size_t)b * p.pt_stride;
+   int p0, p1, ntiles;
+   key_range(p, s, nparts, q, p0, p1, ntiles);
+-  const bool reord = p.window != 0 && ntiles > 1 && p0 + TILE * (ntiles - 1) >= s;
+-  auto ptile = [&](int tl) { return reord ? (tl == 0 ? ntiles - 1 : tl - 1) : tl; };
++  const bool reordered = p.window != 0 && ntiles > 1 && p0 + TILE * (ntiles - 1) >= s;
++  auto ptile = [&](int tl) { return reordered ? (tl == 0 ? ntiles - 1 : tl - 1) : tl; };
+   const int maxpos = p.pt_stride;
+   const uint8_t* kbase = p.k_cache + grp * (HG * 64);
+   const uint8_t* vbase = p.v_cache + grp * (HG * 64);
+@@ -1032,8 +1024,8 @@
+   const int* ptab = p.page_table + (size_t)b * p.pt_stride;
+   int p0, p1, ntiles;
+   key_range(p, s, nparts, q, p0, p1, ntiles);
+-  const bool reord = p.window != 0 && ntiles > 1 && p0 + TILE * (ntiles - 1) >= s;
+-  auto ptile = [&](int tl) { return reord ? (tl == 0 ? ntiles - 1 : tl - 1) : tl; };
++  const bool reordered = p.window != 0 && ntiles > 1 && p0 + TILE * (ntiles - 1) >= s;
++  auto ptile = [&](int tl) { return reordered ? (tl == 0 ? ntiles - 1 : tl - 1) : tl; };
+   const int maxpos = p.pt_stride;
+   const uint8_t* kbase = p.k_cache + grp * (HG * 64);
+   const uint8_t* vbase = p.v_cache + grp * (HG * 64);
+@@ -1438,11 +1430,11 @@
+   }
+ }
+ 
+-// ---------------------------------------------------------------- lean8s: sliding window (2,048 keys), latency form
+-// Grid (16, 2 * Hkv * B), cluster 16, 256 threads, ~89 KB smem. Per (request, KV head, query half th = tokens
+-// 4th..4th+3): 16 CTAs x 128 window keys (the last CTA also the block's 8 new keys); 32 query rows (4 tokens x 8 heads)
+-// per CTA. Q, K, V are e4m3 values converted exactly to f16 for mma.sync (f32 accumulate); 8 warps = 2 row groups x 4
+-// key quarters, merged in shared memory (f32), then each row merged over the cluster on its owner CTA (f32 over DSMEM).
++// ---------------------------------------------------------------- lean8s: sliding window of exactly 2048 keys
++// One cluster of 16 CTAs per (request, KV head, query half th = tokens 4th..4th+3, 32 query rows);
++// each CTA takes 128 window keys, the last one also the block's 8 new keys.
++// e4m3 Q, K, V convert exactly to f16 for mma.sync; 8 warps = 2 row groups x 4 key quarters,
++// merged in shared memory, then each row over the cluster on its owner CTA, all in f32.
+ constexpr int LV_KS = 144;  // K16 / V16 rows: 128 window keys + 8 new keys + 8 zero rows
+ constexpr int LV_NT = 256;
+ constexpr int LV_SMEM = 2 * LV_KS * 128 + 32 * 128 + 16 * 2 * 64 * 4 + 32 * 8 + 2 * 4 * 32 * 36 * 4 + 256 * 8 +
+@@ -1593,8 +1585,8 @@
+     fp8x4_to_f16(pack4_e4m3(z[4], z[5], z[6], z[7]), hc.z, hc.w);
+     *reinterpret_cast<uint4*>(Q16 + lv_swz(qr, qd >> 3)) = hc;
+   }
+-  if (last &&
+-      tid < 128) {  // the block's new keys / values: stock rounding -> e4m3 -> cache (th 0) and f16 rows 128..135
++  // The block's new keys / values: stock rounding -> e4m3 -> cache (th 0) and f16 rows 128..135.
++  if (last && tid < 128) {
+     const int tk = tid >> 4, kind = (tid >> 3) & 1, ch = tid & 7;
+     float x[8];
+     const __nv_bfloat162* hv = reinterpret_cast<const __nv_bfloat162*>(nkv + tid * 16);
+diff -ru a/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py b/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py
+--- a/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py
++++ b/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py
+@@ -324,7 +324,9 @@
+                     if cos_sin_cache is not None
+                     else None
+                 )
+-                self._forward_triton(qkv, positions, cos_sin_cache)
++                self._forward_triton(
++                    qkv=qkv, positions=positions, cos_sin_cache=cos_sin_cache
++                )
+ 
+     def forward_triton(
+         self,
+diff -ru a/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py b/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py
+--- a/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py
++++ b/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py
+@@ -26,7 +26,8 @@
+ BLOCK_TOKENS = 8
+ HEAD_DIM = 64
+ Q_HEADS_PER_KV_HEAD = 8
+-# lean8s splits exactly this window (keys a query sees, itself included) over 16 CTAs.
++# Muse Spark's sliding window (keys a query sees, itself included); lean8s splits exactly
++# this window over 16 CTAs.
+ _LEAN_WINDOW = 2048
+ _ATTN8, _ATTN8_WIDE, _LEAN8 = 0, 1, 2
+ # fp32 values one cluster hands to the cross-cluster merge: 128 query rows x (64 + max, sum, pad).
+diff -ru a/python/sglang/kernels/ops/moe/muse_spark_expert_lending.py b/python/sglang/kernels/ops/moe/muse_spark_expert_lending.py
+--- a/python/sglang/kernels/ops/moe/muse_spark_expert_lending.py
++++ b/python/sglang/kernels/ops/moe/muse_spark_expert_lending.py
+@@ -64,10 +64,12 @@
+     """``topk_ids`` int32 ``[rows, 8]`` with the routes lent away set to -1.
+ 
+     ``lent`` holds up to ``MAX_LENT_EXPERTS`` ``(expert, split)`` pairs: the routes
+-    to ``expert`` of rows with ``row % 8 < split`` go to its borrower.
++    to ``expert`` of rows with ``row % SPLIT_UNITS < split`` go to its borrower.
+     """
+     out = torch.empty_like(topk_ids)
+-    _jit_module().mask_lent_routes(topk_ids, out, _flat_pairs(lent, MAX_LENT_EXPERTS))
++    _jit_module().mask_lent_routes(
++        topk_ids, out, _flat_pairs(pairs=lent, count=MAX_LENT_EXPERTS)
++    )
+     return out
+ 
+ 
+@@ -81,8 +83,8 @@
+     """The rows with a route a borrower takes over, one slot per row, in row order.
+ 
+     ``borrowed`` holds up to ``MAX_BORROWED_EXPERTS`` ``(expert, split)`` pairs: the
+-    borrower takes the routes to ``expert`` of rows with ``row % 8 < split``, and
+-    pair ``j``'s expert is slot ``j`` of the borrowed tables. ``num_slots`` is an
++    borrower takes the routes to ``expert`` of rows with ``row % SPLIT_UNITS < split``,
++    and pair ``j``'s expert is slot ``j`` of the borrowed tables. ``num_slots`` is an
+     upper bound on the taken rows.
+ 
+     Returns ``rows`` int64 ``[num_slots]`` (any row past the last taken one), ids int32
+@@ -100,6 +102,6 @@
+         rows,
+         ids,
+         weights,
+-        _flat_pairs(borrowed, MAX_BORROWED_EXPERTS),
++        _flat_pairs(pairs=borrowed, count=MAX_BORROWED_EXPERTS),
+     )
+     return rows, ids, weights
+diff -ru a/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py b/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
+--- a/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
++++ b/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
+@@ -1,7 +1,7 @@
+ """Routed NVFP4 experts of one Muse Spark expert-parallel rank as one persistent kernel.
+ 
+ One launch replaces the Marlin chain (align, gate/up GEMM, SiLU, down GEMM, post-expert
+-finalize) for W4A16 on Hopper; a call above 1,024 tokens runs as launches of up to 8,192
++finalize) for W4A16 on Hopper; a call above 1,024 tokens runs as launches of up to 20,480
+ local routes. The weights stay NVFP4: `pack_muse_spark_nvfp4_experts`
+ only permutes codes and re-encodes block scales exactly into the unit layout the kernel
+ streams with TMA. Every BF16 rounding point of the Marlin chain is kept, so outputs differ
+@@ -193,14 +193,14 @@
+     rh = rows[:, g + 8].view(n_mt, 1, 1, 32, 1)
+     # bit positions (m, e0, e1, s) per code: a0 in place, a1 / a2 rotated left by 10 / 13, a3 via the multiply spread
+     word = (
+-        _place_code_bits(codes[rg, k0], 6, 7, 8, 15)
+-        | _place_code_bits(codes[rg, k0 + 1], 22, 23, 24, 31)
+-        | _place_code_bits(codes[rh, k0], 28, 29, 30, 5)
+-        | _place_code_bits(codes[rh, k0 + 1], 12, 13, 14, 21)
+-        | _place_code_bits(codes[rg, k0 + 2], 25, 26, 27, 2)
+-        | _place_code_bits(codes[rg, k0 + 3], 9, 10, 11, 18)
+-        | _place_code_bits(codes[rh, k0 + 2], 4, 0, 1, 3)
+-        | _place_code_bits(codes[rh, k0 + 3], 20, 16, 17, 19)
++        _place_code_bits(cv=codes[rg, k0], m=6, e0=7, e1=8, s=15)
++        | _place_code_bits(cv=codes[rg, k0 + 1], m=22, e0=23, e1=24, s=31)
++        | _place_code_bits(cv=codes[rh, k0], m=28, e0=29, e1=30, s=5)
++        | _place_code_bits(cv=codes[rh, k0 + 1], m=12, e0=13, e1=14, s=21)
++        | _place_code_bits(cv=codes[rg, k0 + 2], m=25, e0=26, e1=27, s=2)
++        | _place_code_bits(cv=codes[rg, k0 + 3], m=9, e0=10, e1=11, s=18)
++        | _place_code_bits(cv=codes[rh, k0 + 2], m=4, e0=0, e1=1, s=3)
++        | _place_code_bits(cv=codes[rh, k0 + 3], m=20, e0=16, e1=17, s=19)
+     )
+     # word: int32 [n_mt, 8p, 8j, 32, 4]
+     code_bytes = (
+@@ -340,11 +340,11 @@
+         route_table = torch.empty(
+             _route_table_ints(num_tokens), dtype=torch.int32, device=out.device
+         )
+-        _jit_module(variant, flags).forward(
++        _jit_module(variant=variant, flags=flags).forward(
+             hidden_states, topk_ids, topk_weights, route_table, *operands
+         )
+     else:
+-        _jit_module(variant, flags).forward(
++        _jit_module(variant=variant, flags=flags).forward(
+             hidden_states,
+             topk_ids,
+             topk_weights,
+diff -ru a/python/sglang/srt/arg_groups/fields/exec_.py b/python/sglang/srt/arg_groups/fields/exec_.py
+--- a/python/sglang/srt/arg_groups/fields/exec_.py
++++ b/python/sglang/srt/arg_groups/fields/exec_.py
+@@ -947,8 +947,9 @@
+     ] = None
+     expert_distribution_recorder_min_tokens: A[
+         Optional[int],
+-        "Record and count only prefill passes of at least this many tokens. "
+-        "Default: 4096 with --eplb-algorithm swap, else every pass.",
++        "Record only prefill forwards of at least this many tokens, and count only "
++        "those towards --eplb-rebalance-num-iterations; 0 records every forward. "
++        "Default: 4096 with --eplb-algorithm swap, else 0.",
+     ] = None
+     expert_balancedness_report_mode: A[
+         Literal["off", "server_log", "prometheus", "both"],
+diff -ru a/python/sglang/srt/arg_groups/fields/parallel.py b/python/sglang/srt/arg_groups/fields/parallel.py
+--- a/python/sglang/srt/arg_groups/fields/parallel.py
++++ b/python/sglang/srt/arg_groups/fields/parallel.py
+@@ -251,21 +251,26 @@
+     ] = False
+     layernorm_sp_min_tokens: A[
+         Optional[int],
+-        "Prefill forwards with fewer rows stay replicated under --enable-layernorm-sp. "
+-        "Default: 4096 for Muse Spark with the Marlin runner, else 0.",
++        "Muse Spark with --enable-layernorm-sp and the Marlin MoE runner: prefill "
++        "forwards of fewer tokens run replicated, without SP. Default: 4096. Other "
++        "SP configurations run every prefill forward with SP.",
+     ] = None
+     layernorm_sp_lend_experts: A[
+         bool,
+-        "Muse Spark, --enable-layernorm-sp, Marlin runner: in large prefill passes the "
+-        "busiest ranks lend experts to the idlest (CUDA IPC). Not with EPLB or "
+-        "deterministic inference.",
++        "Muse Spark with --enable-layernorm-sp and the Marlin MoE runner, on the "
++        "Hopper NVFP4 expert kernel: in SP prefill forwards of 5,120 or more tokens, "
++        "each MoE layer's busiest ranks lend experts to its least loaded ranks, which "
++        "read the weights over CUDA IPC. Every route is still computed once; only the "
++        "rank whose partial sum it joins changes. Not compatible with --enable-eplb, "
++        "--enable-deterministic-inference, --cpu-offload-gb or --enable-memory-saver.",
+     ] = False
+     layernorm_sp_expert_replicas: A[
+         int,
+-        "With --layernorm-sp-lend-experts: rows per rank and layer (1-4, 28 MB each) "
+-        "holding copies of other ranks' experts, chosen from the routing of the "
+-        "layer's first lending pass. Calls of up to 1,024 tokens then move routed "
+-        "experts from the busiest ranks to the copies.",
++        "With --layernorm-sp-lend-experts: expert slots per rank and MoE layer (1-4, "
++        "28 MB each) holding copies of other ranks' experts, chosen from the routing "
++        "of the layer's first lending forward. In forwards of up to 1,024 tokens a "
++        "routed expert then runs on the rank holding its copy when that leaves the "
++        "rank with fewer routed experts than the owner had. 0 disables.",
+     ] = 0
+     enable_megamoe_for_layernorm_sp: A[
+         bool,
+diff -ru a/python/sglang/srt/entrypoints/engine.py b/python/sglang/srt/entrypoints/engine.py
+--- a/python/sglang/srt/entrypoints/engine.py
++++ b/python/sglang/srt/entrypoints/engine.py
+@@ -1919,9 +1919,8 @@
+         if cfg.dcp_size > 1:
+             os.environ["NCCL_GRAPH_MIXING_SUPPORT"] = "0"
+     os.environ["CUDA_DEVICE_MAX_CONNECTIONS"] = "8"
+-    # SP runs eager collectives between kernels. A kernel's first launch loads it, serialized
+-    # with the running ones (CUDA lazy loading): beside a kernel that waits for another rank
+-    # that can deadlock, so load every kernel with its module.
++    # Lazy loading loads a kernel at its first launch, serialized with running kernels;
++    # beside an SP eager collective waiting for another rank that can deadlock.
+     if cfg.enable_layernorm_sp:
+         os.environ.setdefault("CUDA_MODULE_LOADING", "EAGER")
+ 
+diff -ru a/python/sglang/srt/layers/layernorm_sp.py b/python/sglang/srt/layers/layernorm_sp.py
+--- a/python/sglang/srt/layers/layernorm_sp.py
++++ b/python/sglang/srt/layers/layernorm_sp.py
+@@ -198,7 +198,7 @@
+     if _sp_config.eager_collectives:
+         _eager_all_gather_into(output, hidden_states)
+     else:
+-        _all_gather_into(output, hidden_states)
++        _all_gather_into(output=output, shard=hidden_states)
+     return output[:num_tokens]
+ 
+ 
+@@ -212,7 +212,7 @@
+     if _sp_config.eager_collectives:
+         _eager_reduce_scatter_into(output, partial)
+     else:
+-        _reduce_scatter_into(output, partial)
++        _reduce_scatter_into(output=output, partial=partial)
+     return output
+ 
+ 
+diff -ru a/python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py b/python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py
+--- a/python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py
++++ b/python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py
+@@ -148,9 +148,9 @@
+ 
+ def scratch_for(experts) -> _Scratch:
+     return _scratch(
+-        experts.experts_w13.device.index,
+-        tuple(experts.experts_w13.shape),
+-        tuple(experts.experts_w2.shape),
++        device_index=experts.experts_w13.device.index,
++        w13_shape=tuple(experts.experts_w13.shape),
++        w2_shape=tuple(experts.experts_w2.shape),
+     )
+ 
+ 
+@@ -215,8 +215,8 @@
+         peers.append(
+             [
+                 tensor_from_pointer(
+-                    pointer,
+-                    table.numel() * table.element_size(),
++                    pointer=pointer,
++                    nbytes=table.numel() * table.element_size(),
+                     shape=tuple(table.shape),
+                     dtype=table.dtype,
+                     device_id=table.device.index,
+@@ -280,8 +280,8 @@
+     outputs, zeros in the slots past the last taken row.
+     """
+     rows, ids, weights = lending_ops.pack_borrowed_rows(
+-        topk_ids,
+-        topk_weights,
++        topk_ids=topk_ids,
++        topk_weights=topk_weights,
+         borrowed=[(loan.expert, loan.split) for loan in borrowed],
+         num_slots=num_slots,
+     )
+@@ -319,7 +319,7 @@
+     topk_weights = topk_scores.to(torch.float32).contiguous()
+     ids = topk_ids.to(torch.int32).contiguous()
+     lent = [(loan.expert, loan.split) for loan in loans if loan.donor == rank]
+-    own_ids = lending_ops.mask_lent_routes(ids, lent) if lent else ids
++    own_ids = lending_ops.mask_lent_routes(topk_ids=ids, lent=lent) if lent else ids
+     partial = experts_kernel.muse_spark_nvfp4_experts(
+         hidden_states=hidden_states,
+         topk_ids=own_ids,
+diff -ru a/python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py b/python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py
+--- a/python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py
++++ b/python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py
+@@ -26,11 +26,11 @@
+ _LOCAL_EXPERTS = experts_kernel.NUM_LOCAL_EXPERTS
+ # Rows of one request in a decode step: the target verifies the draft's tokens.
+ _STEP_ROWS = 8
+-# Requests per simulated decode step: the loads the table serves.
++# Requests per simulated decode step: the decode batch sizes the table is chosen for.
+ _STEP_REQUESTS = (1, 4, 16, 32)
+ # Divisible by every tie size up to 8 ranks, so a tie's shares stay integers.
+ _TIE_SHARES = 840
+-# Fixed-point scale of the per-load step weights.
++# Fixed-point scale of the per-batch-size step weights.
+ _WEIGHT_SCALE = 1 << 20
+ # Rows of the pass the table is built from: its last ones, past the prompt's
+ # preamble, which routes unlike the decode steps that follow.
+@@ -71,7 +71,7 @@
+ 
+ def _decode_steps(ids: np.ndarray, *, num_experts: int) -> list[np.ndarray]:
+     """The experts each simulated decode step routes to, ``[num_experts, steps]``
+-    per load of ``_STEP_REQUESTS``: every ``_STEP_ROWS`` consecutive rows are one
++    per batch size in ``_STEP_REQUESTS``: every ``_STEP_ROWS`` consecutive rows are one
+     request, and a step of ``b`` requests takes ``b`` of them spread evenly over
+     the pass."""
+     requests = ids.shape[0] // _STEP_ROWS
+@@ -112,7 +112,7 @@
+     Greedy, in integers so every rank derives the same table: each round runs the
+     kernel's rule with the replicas chosen so far on decode-shaped steps cut from
+     the pass, credits each expert with the steps where it keeps its owner the
+-    busiest rank (a load's steps weigh inversely to that load's mean busiest
++    busiest rank (a batch size's steps weigh inversely to its mean busiest
+     count), and replicates the expert with the most credit. Hosts are dealt in
+     turn, skipping the expert's owner and ranks whose rows are taken.
+     """
+@@ -140,7 +140,7 @@
+         busiest = counts == counts.max(axis=0)
+         return busiest * (weights * (_TIE_SHARES // busiest.sum(axis=0)))
+ 
+-    per_rank = credit(base, weight)
++    per_rank = credit(counts=base, weights=weight)
+     # Per expert: the credit of the steps routing to it where its owner is busiest.
+     value = (routed_by_rank @ per_rank[:, :, None].astype(np.float64)).reshape(-1)
+     value = value.astype(np.int64)
+@@ -169,8 +169,10 @@
+         # Only the steps routing to the new replica can change.
+         changed = np.flatnonzero(routed[expert])
+         table = sorted(picks, key=lambda pick: position[pick[0]])
+-        counts = _apply_moves(routed[:, changed], base[:, changed], table)
+-        per_rank_now = credit(counts, weight[changed])
++        counts = _apply_moves(
++            routed=routed[:, changed], counts=base[:, changed], table=table
++        )
++        per_rank_now = credit(counts=counts, weights=weight[changed])
+         delta = (per_rank_now - per_rank[:, changed]).astype(np.float64)
+         value += (
+             (routed_by_rank[:, :, changed] @ delta[:, :, None])
+diff -ru a/python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py b/python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py
+--- a/python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py
++++ b/python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py
+@@ -173,10 +173,12 @@
+                 bank[: w13_scale.shape[0]]
+                 for bank in (w13, w2, replicas.w13_scale, replicas.w2_scale)
+             )
+-        copy_or_rebind_param(layer, "experts_w13", w13)
+-        copy_or_rebind_param(layer, "experts_w2", w2)
+-        copy_or_rebind_param(layer, "experts_w13_scale", w13_scale)
+-        copy_or_rebind_param(layer, "experts_w2_scale", w2_scale)
++        copy_or_rebind_param(module=layer, name="experts_w13", new_value=w13)
++        copy_or_rebind_param(module=layer, name="experts_w2", new_value=w2)
++        copy_or_rebind_param(
++            module=layer, name="experts_w13_scale", new_value=w13_scale
++        )
++        copy_or_rebind_param(module=layer, name="experts_w2_scale", new_value=w2_scale)
+         for _, native in self._MARLIN_PARAM_ALIASES:
+             del layer._parameters[native]
+         muse_spark_nvfp4_experts_scratch(w13.device)
+diff -ru a/python/sglang/srt/models/muse_spark.py b/python/sglang/srt/models/muse_spark.py
+--- a/python/sglang/srt/models/muse_spark.py
++++ b/python/sglang/srt/models/muse_spark.py
+@@ -127,7 +127,7 @@
+ # the per-width M bounds live in muse_spark_all_gather.projection_max_tokens.
+ _PROJECTION_SPLIT_CAPABILITIES = ((9, 0), (10, 3))
+ # Default of --layernorm-sp-min-tokens with rank-local experts: above the custom all-reduce's
+-# 16 MB (2048 rows of 4096); the value beyond that cap is arbitrary, not swept.
++# 16 MB (2048 rows of 4096); the value above that cap is arbitrary.
+ _SP_GATHERED_EXPERTS_MIN_TOKENS = 4096
+ # Lending costs a borrower a copy of the expert and a second kernel call, and
+ # every rank a host plan. Measured on an H100 with recorded routing: the slowest
+@@ -407,9 +407,8 @@
+         self._verify_attention_window = (
+             sliding_window + 1 if sliding_window is not None else 0
+         )
+-        # One kernel runs a target-verify block from the QKV projection to the output
+-        # projection where its head layout applies: Hopper, heads of 64, 8 query heads
+-        # per KV head, KV heads in pairs, RoPE on exactly the sliding layers.
++        # One kernel runs a target-verify block from the QKV to the output projection;
++        # it needs Hopper, the kernel's head layout, and RoPE on exactly the sliding layers.
+         self.use_verify_attention_kernel = (
+             envs.SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION.get()
+             and torch.cuda.is_available()
+@@ -466,7 +465,9 @@
+         metadata = backend.forward_metadata
+         num_requests = metadata.cache_seqlens_int32.shape[0]
+         write_loc = KVWriteLoc.for_layer(
+-            forward_batch, self.attn, swa_loc=metadata.swa_out_cache_loc
++            forward_batch=forward_batch,
++            layer=self.attn,
++            swa_loc=metadata.swa_out_cache_loc,
+         )
+         if self._verify_attention_window and backend.use_sliding_window_kv_pool:
+             page_table, cache_loc = metadata.swa_page_table, write_loc.swa_loc
+@@ -745,7 +746,7 @@
+         ):
+             ca_comm = get_parallel().tp_group.ca_comm
+             for n in (self.expert_hidden_size, self.hidden_size):
+-                reserve_projection_workspace(ca_comm, n)
++                reserve_projection_workspace(comm=ca_comm, n=n)
+         self.pre_expert_norm = MuseSpark1xRMSNorm(
+             self.expert_hidden_size,
+             eps=config.rms_norm_eps,
+@@ -1198,7 +1199,9 @@
+             topk_scores=topk_scores.contiguous(),
+             topk_ids=topk_ids,
+             # Fetched on the host while the work issued after it is in flight.
+-            counts=expert_lending.count_routes(topk_ids, self.num_experts),
++            counts=expert_lending.count_routes(
++                topk_ids=topk_ids, num_experts=self.num_experts
++            ),
+         )
+ 
+     def _forward_sp_experts_gathered(
+@@ -1219,7 +1222,8 @@
+             )
+         else:
+             counts = expert_lending.read_counts(
+-                routes.counts, expert_lending.scratch_for(self.experts).readback
++                pending=routes.counts,
++                readback=expert_lending.scratch_for(self.experts).readback,
+             )
+             replicas = self.experts.replicas
+             if replicas is not None and not replicas.filled:

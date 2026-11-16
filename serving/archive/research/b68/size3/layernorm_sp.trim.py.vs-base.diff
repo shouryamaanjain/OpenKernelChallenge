@@ -1,0 +1,179 @@
+--- a/python/sglang/srt/layers/layernorm_sp.py
++++ b/python/sglang/srt/layers/layernorm_sp.py
+@@ -37,8 +37,12 @@
+ 
+ from typing import Optional
+ 
++import msgspec
+ import torch
+ 
++from sglang.srt.model_executor.runner_backend_utils.breakable_cuda_graph import (
++    eager_on_graph,
++)
+ from sglang.srt.runtime_context import (
+     get_flags,
+     get_forward,
+@@ -73,16 +77,46 @@
+     return get_flags().sp.enabled
+ 
+ 
+-def runs_sp(forward_mode) -> bool:
++class _SPModelConfig(msgspec.Struct, frozen=True):
++    """Per-model SP choices, bound once at model construction."""
++
++    # Prefill forwards with fewer rows than this stay replicated.
++    min_tokens: int = 0
++    fused_collectives: bool = True
++    # Run the plain collectives between the segments of a breakable prefill
++    # graph instead of capturing them.
++    eager_collectives: bool = False
++
++
++_sp_config = _SPModelConfig()
++
++
++def configure_sp(
++    *, min_tokens: int, fused_collectives: bool, eager_collectives: bool = False
++) -> None:
++    global _sp_config
++    _sp_config = _SPModelConfig(
++        min_tokens=min_tokens,
++        fused_collectives=fused_collectives,
++        eager_collectives=eager_collectives,
++    )
++
++
++def runs_sp(forward_mode, num_tokens: Optional[int] = None) -> bool:
+     """Whether this forward runs SP: an enabled model, prefill only.
+ 
++    ``num_tokens`` is the forward's row count as the captured body sees it (the
++    graph bucket on replay); every caller of one forward must pass the same value.
++
+     Code outside the CUDA-graph-captured region must use this and not
+     ``get_forward().sp_active``: Python writes made inside that region do not
+     re-execute on graph replay, so the flag is stale there.
+     """
+     from sglang.srt.model_executor.forward_batch_info import ForwardMode
+ 
+-    return layernorm_sp_enabled() and forward_mode == ForwardMode.EXTEND
++    if not (layernorm_sp_enabled() and forward_mode == ForwardMode.EXTEND):
++        return False
++    return num_tokens is None or num_tokens >= _sp_config.min_tokens
+ 
+ 
+ class _SPForwardState:
+@@ -128,21 +162,83 @@
+     return hidden_states.tensor_split(tp_size)[tp_group.rank_in_group].contiguous()
+ 
+ 
++def _all_gather_into(output: torch.Tensor, shard: torch.Tensor) -> None:
++    get_parallel().tp_group.all_gather_into_tensor(output, shard)
++
++
++def _reduce_scatter_into(output: torch.Tensor, partial: torch.Tensor) -> None:
++    get_parallel().tp_group.reduce_scatter_tensor(output, partial)
++
++
++def _zero_output(output: torch.Tensor, _: torch.Tensor) -> None:
++    # Later captured ops read the output (routed expert ids among them).
++    output.zero_()
++
++
++# Between graph segments the collectives take the eager route (torch.distributed);
++# captured, they would go through PyNccl inside the CUDA graph. The stub keeps
++# capture free of rank-coupled work; outputs stay in the graph's memory pool.
++_eager_all_gather_into = eager_on_graph(capture_stub=_zero_output)(_all_gather_into)
++_eager_reduce_scatter_into = eager_on_graph(capture_stub=_zero_output)(
++    _reduce_scatter_into
++)
++
++
+ def sp_exit_gather(hidden_states: torch.Tensor, num_tokens: int) -> torch.Tensor:
+     """g: all-gather the per-rank shards back to the full sequence along dim 0,
+     then narrow to ``num_tokens`` (dropping the entry-scatter padding)."""
+-    tp_group = get_parallel().tp_group
+-    tp_size = tp_group.world_size
++    tp_size = get_parallel().tp_group.world_size
+     if tp_size == 1:
+         return hidden_states[:num_tokens]
+     hidden_states = hidden_states.contiguous()
+     output = hidden_states.new_empty(
+         (hidden_states.shape[0] * tp_size, *hidden_states.shape[1:])
+     )
+-    tp_group.all_gather_into_tensor(output, hidden_states)
++    if _sp_config.eager_collectives:
++        _eager_all_gather_into(output, hidden_states)
++    else:
++        _all_gather_into(output, hidden_states)
+     return output[:num_tokens]
+ 
+ 
++def sp_reduce_scatter(partial: torch.Tensor) -> torch.Tensor:
++    """g-bar: sum the per-rank ``[M_pad, h]`` partials across the TP group and
++    keep this rank's ``[M_pad / tp, h]`` shard. ``M_pad`` is a multiple of tp_size."""
++    partial = partial.contiguous()
++    output = partial.new_empty(
++        (partial.shape[0] // get_parallel().tp_group.world_size, *partial.shape[1:])
++    )
++    if _sp_config.eager_collectives:
++        _eager_reduce_scatter_into(output, partial)
++    else:
++        _reduce_scatter_into(output, partial)
++    return output
++
++
++
++def sp_gather_shards(shard: torch.Tensor) -> torch.Tensor:
++    """All-gather the ranks' shards end to end, in one collective (token order)."""
++    return sp_exit_gather(
++        shard, num_tokens=shard.shape[0] * get_parallel().tp_group.world_size
++    )
++
++
++def sp_reduce_scatter_shards(partial: torch.Tensor) -> torch.Tensor:
++    """Inverse of ``sp_gather_shards`` for per-rank partial sums: one collective."""
++    return sp_reduce_scatter(partial)
++
++def warm_up_collectives() -> None:
++    """Create the TP group's NCCL communicator and connect its rings at load: the
++    eager SP collectives are otherwise its first users, inside the first prefill."""
++    tp_group = get_parallel().tp_group
++    if not _sp_config.eager_collectives or tp_group.world_size == 1:
++        return
++    shard = torch.zeros(1024, dtype=torch.bfloat16, device=torch.cuda.current_device())
++    gathered = shard.new_empty(1024 * tp_group.world_size)
++    tp_group.all_gather_into_tensor(gathered, shard)
++    tp_group.reduce_scatter_tensor(shard, gathered)
++
++
+ def maybe_exit_gather(
+     *,
+     hidden_states: torch.Tensor,
+@@ -156,7 +252,7 @@
+     and the predicate from ``runs_sp``, so this stays correct on CUDA graph
+     replay, where the writes made inside the captured region do not re-execute.
+     """
+-    if not runs_sp(forward_mode) or input_ids is None:
++    if input_ids is None or not runs_sp(forward_mode, num_tokens=input_ids.shape[0]):
+         return hidden_states, hidden_states_before_norm
+     num_tokens = input_ids.shape[0]
+     hidden_states = sp_exit_gather(hidden_states, num_tokens=num_tokens)
+@@ -192,7 +288,8 @@
+     depends only on static layer properties and is identical across TP ranks.
+     """
+     if (
+-        not (_HAS_TORCH_SYMM_MEM_FUSED or getattr(linear, "_sp_use_cutlass", False))
++        not _sp_config.fused_collectives
++        or not (_HAS_TORCH_SYMM_MEM_FUSED or getattr(linear, "_sp_use_cutlass", False))
+         or linear.bias is not None
+     ):
+         return False
+@@ -279,7 +376,4 @@
+             scatter_dim=0,
+             group_name=group_name,
+         )
+-    full = linear.quant_method.apply(linear, x, bias)
+-    output = full.new_empty((padded // tp_size, *full.shape[1:]))
+-    get_parallel().tp_group.reduce_scatter_tensor(output, full)
+-    return output
++    return sp_reduce_scatter(linear.quant_method.apply(linear, x, bias))

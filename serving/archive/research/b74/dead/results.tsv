@@ -1,0 +1,20 @@
+item	what	patch_bytes	kernel	variant	instr_before	instr_after	regs_before	regs_after	spills	dyn_smem_before	dyn_smem_after	sass_identical	smem_layout_change	params_layout_change
+a	rr	-502	moe_kernel	rows8	5192	5128	168	168	0	211600	211600	no	yes(Sched offsets after rr shift; size same)	yes(-8)
+a	rr	-502	moe_kernel	rows32	5104	5040	168	168	0	211728	211728	no	yes	yes
+a	rr	-502	moe_kernel	full	15384	15312	168	168	0	232080	232080	no	yes	yes
+a	rr	-502	moe_kernel	route_rows	13800	13736	168	168	0	207280	207280	no	yes	yes
+b	dqgrab	-154	moe_kernel	all4	same	same	168	168	0	same	same	no(only c[0x0] offsets differ)	no	yes(-8)
+c	n16/wgmma_n16	-856	moe_kernel	rows8	5192	5184	168	168	0	211600	211600	no	yes(Sched offsets; size same)	no
+c	n16/wgmma_n16	-856	moe_kernel	rows32/full/route_rows	same count	same count	168	168	0	same	same	no	yes	no
+d	sched_fields+hooks	-1051	moe_kernel	rows8	5192	5176	168	168	0	211600	211424	no	yes(-176 B)	no
+d	sched_fields+hooks	-1051	moe_kernel	rows32	5104	5096	168	168	0	211728	211552	no	yes(-176 B)	no
+d	sched_fields+hooks	-1051	moe_kernel	full	15384	15376	168	168	0	232080	231904	no	yes(-176 B)	no
+d	sched_fields+hooks	-1051	moe_kernel	route_rows	13800	13800	168	168	0	207280	207104	no	yes(-176 B)	no
+e	kv_scale	-1216	attn8_kernel	attn	4784	4408	128	126	0	n/a	n/a	no	no	yes(-16)
+e	kv_scale	-1216	attn8w_kernel	attn	6040	5656	168	168	0	n/a	n/a	no	no	yes
+e	kv_scale	-1216	lean8s_kernel	attn	2072	1696	104	102	0	n/a	n/a	no	no	yes
+f	attn8w_window	-512	attn8w_kernel	attn	6040	5624	168	168	0	n/a	n/a	no	no	no
+f	attn8w_window	-512	attn8_kernel/lean8s_kernel	attn	same	same	same	same	0	n/a	n/a	yes	no	no
+g	params_B	-44	attn8/attn8w/lean8s	attn	4784/6040/2072	4792/6032/2088	128/168/104	126/168/101	0	n/a	n/a	no	no	yes(-4)
+all	a-g	-4331	moe_kernel	rows8/rows32/full/route_rows	5192/5104/15384/13800	5120/5032/15304/13728	168	168	0	211600/211728/232080/207280	211424/211552/231904/207104	no	yes	yes
+all	a-g	-4331	attn8/attn8w/lean8s	attn	4784/6040/2072	4408/5248/1696	128/168/104	124/168/100	0	n/a	n/a	no	no	yes

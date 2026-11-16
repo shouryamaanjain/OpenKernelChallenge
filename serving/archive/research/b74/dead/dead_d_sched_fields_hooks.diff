@@ -1,0 +1,123 @@
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -26,9 +26,7 @@
+ #define DQ_PER_CTA 6
+ #define DQ1_PER_CTA 1
+ #define STAG2 300
+-#ifndef LT_MAXR
+ #define LT_MAXR 3  // runs of at most this many token rows are warmed in L1: about 3 fit next to the ring
+-#endif
+ 
+ namespace sglang {
+ // Internal linkage: several builds of this file are loaded into one process.
+@@ -69,12 +67,9 @@
+ constexpr int NSUP = 4;
+ constexpr int W_PROD = NCW, W_RED = NCW + 1, W_LOAD = NCW + 2, W_HELP = NCW + 3;
+ constexpr int NTHREADS = (NCW + NSUP) * 32;  // + producer, reducer(s), loader and helper warps
+-#ifndef NPART_N
+-#define NPART_N 4
+-#endif
+-constexpr int NPART = NPART_N;    // partial-sum buffers (consumers -> reducer)
+-constexpr int GRAN = 1152;        // 16 rows x 128 K: 1024 B codes + 128 B scales
+-constexpr int STAGE = 32 * GRAN;  // A unit: one m-tile x full K (36 KB)
++constexpr int NPART = 4;                     // partial-sum buffers (consumers -> reducer)
++constexpr int GRAN = 1152;                   // 16 rows x 128 K: 1024 B codes + 128 B scales
++constexpr int STAGE = 32 * GRAN;             // A unit: one m-tile x full K (36 KB)
+ constexpr int ASTG = STAGE;
+ constexpr int WMT = 16;      // m-tiles per W unit of at most 64 tokens (two per consumer warp)
+ constexpr int WMT_WIDE = 8;  // ... of a wide W unit, 65-128 tokens (one per consumer warp)
+@@ -99,10 +94,7 @@
+ constexpr bool HAS_W_PATH = true;
+ constexpr int WMIN = 9;  // experts with at least this many tokens take the W path; at most 9: an A unit holds 8
+ #endif
+-#ifndef NSLOT_N
+-#define NSLOT_N 4
+-#endif
+-constexpr int NSLOT = NSLOT_N;
++constexpr int NSLOT = 4;
+ // Ring slot: an A unit, or one W stage (its weights, then its token tile); the widest W stage is the largest.
+ constexpr int SLOT = HAS_W_PATH ? wst(WMAXN) + WMAXN * 256 : STAGE;
+ #ifndef MAXM_N
+@@ -150,26 +142,14 @@
+ constexpr int C_PREVN = 16;  // ctrl[C_PREVN + copy]: pairs (M * ROW_SLOTS) of the last call that used that copy
+ constexpr size_t CROWS = (size_t)(SCRATCH_PAIRS + 1) * HD;  // elements per copy of inter / zbuf
+ 
+-#ifndef CLR_DELAY_NS
+-#define CLR_DELAY_NS \
+-  8000  // the helper's sentinel restore starts this long after its warp starts (off the startup burst)
+-#endif
+-#ifndef WC16
++// The helper's sentinel restore starts this long after its warp starts (off the startup burst).
++constexpr int CLR_DELAY_NS = 8000;
+ // Schedule cost of a W unit by token variant, in the units of CA. Measured on H200 (unit time medians of ~19.5 /
+ // 23.5 / 27 / 32 A units, then tuned so CTAs holding W units finish with the others); re-tune with the stage loop.
+-#define WC16 152
+-#define WC32 182
+-#define WC48 208
+-#define WC64 244
+-#endif
++constexpr int WC16 = 152, WC32 = 182, WC48 = 208, WC64 = 244;
+ // Wide units (8 m-tiles): WC64 x stage cycles / 1383, stage cycles measured on H100 (920 at 96, 1088 at 128 tokens);
+ // 80 and 112 are picked by hand between them (linear: 147 and 177). Not measured on H200.
+-#ifndef WC80
+-#define WC80 145
+-#define WC96 162
+-#define WC112 173
+-#define WC128 192
+-#endif
++constexpr int WC80 = 145, WC96 = 162, WC112 = 173, WC128 = 192;
+ // The hidden-state row of a (token, slot) pair of this launch.
+ __device__ __forceinline__ int pair_token(const int* row_token, int pair) {
+   return ROUTE_ROWS ? __ldg(row_token + pair) : pair / ROW_SLOTS;
+@@ -227,20 +207,13 @@
+   int a2[2], a3[2];                   // ... second A range (phases without W units: the second expert group)
+   int w13_ack;                        // W13 completion markers processed by the reducer
+   int rready[2];                      // the A range of phase ph is set (cta_range by the reducer warp)
+-  int early, early_e, early_mt;       // slot 0's weights already requested inside build_order (A-only phase 0)
++  int early;                          // slot 0's weights already requested inside build_order (A-only phase 0)
+   int early2;                         // slot 1's weights (and its loader arrival) were requested at kernel start too
+   int stag2, stag2_e,
+       stag2_mt;  // STAG2: slot 1 left to the loader warp (bank row, m-tile), requested STAG2 ns after slot 0
+   unsigned long long stag2_t;
+-  int fastc[32];            // MPASS: warp 0's private routing counts at kernel start
+-  int fa;                   // this CTA's phase-0 item 0 is A unit blockIdx.x (phases with W units)
+   int rr;                   // Params::rr
+   int first;                // phase 0's first A unit was issued by thread 0 right after the routing
+-  int pdone;                // warp 0's schedule (build_order, first weights, S.first) is published
+-  int p0end;                // the producer is past phase 0's static range (the handoff is a few units away)
+-  int prdone, cdone;        // pair lists built / epilogue constants copied (support warps)
+-  int lp[2];                // local pool m-tiles per A expert (before its global slice), per phase
+-  int lg[2];                // global-pool slice m-tiles per A expert (its last lg[ph] m-tiles), per phase
+   int cbase;                // this call's control counters: ctrl[cbase + C_*] (two sets, alternating by call)
+   int n16;                  // A16 experts (9-16 tokens): the first n16 experts of the A order
+   int cpar;                 // this call's copy of inter / zbuf (the same parity as the counter set)
+@@ -593,8 +566,6 @@
+           mbar_arrive(bars_s);  // the loader's arrival too: its first iteration runs cold, behind the in-flight weights
+ #endif
+           S.early = 1;
+-          S.early_e = e;
+-          S.early_mt = mt;
+         }
+       }
+     }
+@@ -2043,10 +2014,6 @@
+     S.early = 0;
+     S.early2 = 0;
+     S.stag2 = 0;
+-    S.pdone = 0;
+-    S.p0end = 0;
+-    S.prdone = 0;
+-    S.cdone = 0;
+   }
+   Moves mv{0u, 0u, NEXP * 0x01010101u, NO_ID};
+ #ifdef A_PATH_ONLY
+@@ -2098,8 +2065,6 @@
+         mbar_arrive(bars_s);
+ #endif
+         S.early = 1;
+-        S.early_e = e;
+-        S.early_mt = mt;
+         if (a1 > a0 + 1) {  // phase 0's second item: the next A unit of the same range (A-only build: no W units)
+           const int u1 = a0 + 1, e1 = (int)__fns(lm, 0, u1 / NMT1 + 1), mt1 = u1 % NMT1;
+           S.stag2_e = alias_row(mv.ha, e1);

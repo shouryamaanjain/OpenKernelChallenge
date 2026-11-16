@@ -1,0 +1,68 @@
+# 2026-11-16T18:20:26+00:00 tree=/work/serving/snap-PL1/python tp=4 layers=5 target=/work/serving/rig/models/muse-L5-e128-real
+# sglang imported from: /work/serving/snap-PL1/python/sglang
+# env CUDA_HOME=/usr/local/cuda
+# env CUDA_MODULE_LOADING=LAZY
+# env CUDA_VERSION=13.0.3
+# env NCCL_BUFFSIZE=1048576
+# env NCCL_MAX_NCHANNELS=2
+# env NCCL_VERSION=2.28.3-1
+# env PYTHONPATH=/work/serving/rig/shim:/work/serving/snap-PL1/python
+# env RIG_DUMP_HIDDEN=/work/serving/rig/hid/sppair-tp4-e128-real-plE-b
+# env RIG_LAZY=1
+# env RIG_LEND_MIN_ROUTES=1
+# env RIG_LOG_LENDING=1
+# env RIG_LOG_PIPELINE=1
+# env RIG_PIPELINE_CHECK=1
+# env RIG_SHARED_GPU=1
+# env RIG_SHARE_EXPERTS=0
+# env RIG_STOCK_EXT_DIR=/sgl-workspace/sglang/python
+# env SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN=1
+# env SGLANG_BUILD_COMMIT=297e54fd105e974cdf401e5b4d20253a22c16f90
+# env SGLANG_BUILD_URL=https://github.com/sgl-project/sglang/actions/runs/40978390987
+# env SGLANG_ENABLE_GRAPH_POOL_PRECARVE=0
+# env SGLANG_IMAGE_TAG=lmsysorg/sglang:v0.5.23
+# env SGLANG_RUST_BUILD_MODE=never
+# env SGLANG_SIMULATE_ACC_LEN=4.05
+# env SGLANG_SIMULATE_ACC_TOKEN_MODE=fixed
+# env SGLANG_TIMEOUT_KEEP_ALIVE=1800
+# python -m sglang.launch_server --model-path /work/serving/rig/models/muse-L5-e128-real --speculative-draft-model-path /work/serving/rig/models/dflash-L5 --tp-size 4 --ep-size 4 --quantization modelopt_fp4 --moe-runner-backend marlin --mem-fraction-static 0.85 --speculative-algorithm DFLASH --speculative-num-draft-tokens 8 --speculative-draft-attention-backend fa4 --mm-feature-transport cpu --chunked-prefill-size 8192 --context-length 131072 --enable-cache-report --incremental-streaming-output --random-seed 1234 --max-running-requests 32 --cuda-graph-max-bs-decode 32 --host 127.0.0.1 --port 30000 --load-format auto --speculative-draft-load-format dummy --enable-hierarchical-cache --hicache-size 2 --gpu-id-step 0 --cuda-graph-max-bs-prefill 640 --max-total-tokens 45000 --enable-layernorm-sp --layernorm-sp-min-tokens 1024 --layernorm-sp-lend-experts --chunked-prefill-size 16384 --max-prefill-tokens 16384 --layernorm-sp-pipeline-min-tokens 16384 --layernorm-sp-pipeline-pull
+Traceback (most recent call last):
+  File "<frozen runpy>", line 189, in _run_module_as_main
+  File "<frozen runpy>", line 112, in _get_module_details
+  File "/work/serving/snap-PL1/python/sglang/__init__.py", line 21, in <module>
+    from sglang.srt.utils.hf_transformers_patches import apply_all as _apply_hf_patches
+  File "/work/serving/snap-PL1/python/sglang/srt/utils/__init__.py", line 2, in <module>
+    from sglang.srt.utils.common import *
+  File "/work/serving/snap-PL1/python/sglang/srt/utils/common.py", line 89, in <module>
+    import torch
+  File "/opt/sglang/lib/python3.12/site-packages/torch/__init__.py", line 3312, in <module>
+    from torch import (
+  File "/opt/sglang/lib/python3.12/site-packages/torch/export/__init__.py", line 11, in <module>
+    from torch.fx.passes.infra.pass_base import PassResult
+  File "/opt/sglang/lib/python3.12/site-packages/torch/fx/passes/__init__.py", line 1, in <module>
+    from . import (
+  File "/opt/sglang/lib/python3.12/site-packages/torch/fx/passes/runtime_assert.py", line 23, in <module>
+    from torch.fx.experimental.proxy_tensor import py_sym_types
+  File "/opt/sglang/lib/python3.12/site-packages/torch/fx/experimental/proxy_tensor.py", line 1226, in <module>
+    @torch.library.register_fake("coor::current_device")
+     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/library.py", line 1271, in register
+    use_lib._register_fake(
+  File "/opt/sglang/lib/python3.12/site-packages/torch/library.py", line 333, in _register_fake
+    source = torch._library.utils.get_source(_stacklevel + 1)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/_library/utils.py", line 45, in get_source
+    frame = inspect.getframeinfo(sys._getframe(stacklevel))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/inspect.py", line 1718, in getframeinfo
+    lines, lnum = findsource(frame)
+                  ^^^^^^^^^^^^^^^^^
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/inspect.py", line 1090, in findsource
+    module = getmodule(object, file)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/inspect.py", line 1016, in getmodule
+    os.path.realpath(f)] = module.__name__
+    ^^^^^^^^^^^^^^^^^^^
+  File "<frozen posixpath>", line 424, in realpath
+  File "<frozen posixpath>", line 468, in _joinrealpath
+KeyboardInterrupt

@@ -1,0 +1,219 @@
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/kernels/ops/attention/__init__.py
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py
+  var _LEAN_WINDOW refs=2
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:31:_LEAN_WINDOW = 2048
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:109:    if window == _LEAN_WINDOW and _max_active_clusters(
+  var _PARTIAL_VALUES refs=2
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:34:_PARTIAL_VALUES = 128 * 68
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:200:            num_sms * _PARTIAL_VALUES, dtype=torch.float32, device=device
+  var _SLIDING_CLUSTER_SIZES refs=2
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:37:_SLIDING_CLUSTER_SIZES = (12, 6, 3)
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:114:    for cluster_size in _SLIDING_CLUSTER_SIZES:
+  var _WIDE_MIN_KEYS_PER_CTA refs=2
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:41:_WIDE_MIN_KEYS_PER_CTA = 3072
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:148:    wide = max_context >= _WIDE_MIN_KEYS_PER_CTA * max(best[0], 1)
+  var _FULL_CLUSTER_SIZES refs=2
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:42:_FULL_CLUSTER_SIZES = (16, 8, 4, 2, 1)
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:134:    for cluster_size in _FULL_CLUSTER_SIZES:
+  var _MAX_CLUSTERS_PER_REQUEST refs=2
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:44:_MAX_CLUSTERS_PER_REQUEST = 16
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:144:            _MAX_CLUSTERS_PER_REQUEST,
+  def _qk_norm_lanes refs=2
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:96:def _qk_norm_lanes(num_requests: int, num_kv_heads: int) -> int:
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:163:    norm_lanes = _qk_norm_lanes(num_requests=num_requests, num_kv_heads=num_kv_heads)
+  def _sliding_plan refs=2
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:103:def _sliding_plan(
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:167:        kernel, num_clusters, cluster_size = _sliding_plan(
+  def _full_plan refs=2
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:125:def _full_plan(
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:174:        kernel, num_clusters, cluster_size = _full_plan(
+  def verify_attention_plan refs=2
+      sglang/kernels/ops/attention/muse_spark_verify_attention.py:153:def verify_attention_plan(
+      sglang/srt/models/muse_spark.py:488:        plan = verify_attention.verify_attention_plan(
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/kernels/ops/communication/muse_spark_all_gather.py
+  var _SM90_MAX_TOKENS refs=2
+      sglang/kernels/ops/communication/muse_spark_all_gather.py:37:_SM90_MAX_TOKENS = {4096: MAX_TOKENS, 8192: 64}
+      sglang/kernels/ops/communication/muse_spark_all_gather.py:60:            return _SM90_MAX_TOKENS[n]
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/kernels/ops/moe/__init__.py
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/kernels/ops/moe/muse_spark_expert_lending.py
+  var _NO_EXPERT refs=2
+      sglang/kernels/ops/moe/muse_spark_expert_lending.py:23:_NO_EXPERT = -2
+      sglang/kernels/ops/moe/muse_spark_expert_lending.py:28:    padded = pairs + [(_NO_EXPERT, 0)] * (count - len(pairs))
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
+  var POST_NORM_EPS refs=2
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:30:POST_NORM_EPS = 1e-8
+      sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py:67:        and post_expert_norm.eps == experts_kernel.POST_NORM_EPS
+  var _MAX_PAIRS refs=2
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:33:_MAX_PAIRS = _MAX_TOKENS_PER_LAUNCH * TOP_K
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:40:_SCRATCH_ROWS = max(_MAX_PAIRS, _MAX_ROWS_PER_LAUNCH)
+  var _LAUNCH_FILL_ROWS refs=2
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:43:_LAUNCH_FILL_ROWS = _MAX_ROWS_PER_LAUNCH - (TOP_K - 1)
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:280:    num_launches = -(-num_tokens * TOP_K // _LAUNCH_FILL_ROWS)
+  var _LAYOUT_CHUNK_TOKENS refs=2
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:44:_LAYOUT_CHUNK_TOKENS = 256  # kernel CHUNK_TOKENS (route-row layout)
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:281:    num_chunks = -(-num_tokens // _LAYOUT_CHUNK_TOKENS)
+  var _TILE_PAD_ROWS refs=2
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:48:_TILE_PAD_ROWS = (
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:57:_TILE_SCRATCH_BYTES = (_SCRATCH_ROWS + _TILE_PAD_ROWS) * 2 * HIDDEN_SIZE
+  var _CTRL_INTS refs=2
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:59:_CTRL_INTS = 1024  # the kernel's control counters
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:111:        ctrl=torch.zeros(_CTRL_INTS, dtype=torch.int32, device=device),
+  var _WIDE_PATH_MIN_TOKENS refs=2
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:61:_WIDE_PATH_MIN_TOKENS = 9
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:123:    if num_tokens < _WIDE_PATH_MIN_TOKENS:
+  var _MULTI_PASS_MAX_TOKENS refs=2
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:64:_MULTI_PASS_MAX_TOKENS = 32
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:125:    if num_tokens <= _MULTI_PASS_MAX_TOKENS:
+  var _MAX_CTAS refs=2
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:66:_MAX_CTAS = 135
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:114:            torch.cuda.get_device_properties(device).multi_processor_count, _MAX_CTAS
+  var MAX_REPLICA_TOKENS refs=2
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:73:MAX_REPLICA_TOKENS = _MAX_TOKENS_PER_LAUNCH
+      sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py:82:    while per_step * step_rows <= experts_kernel.MAX_REPLICA_TOKENS:
+  def _scale_bytes refs=2
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:156:def _scale_bytes(scale: torch.Tensor) -> torch.Tensor:
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:188:    sbytes = _scale_bytes(sf)
+  def _route_table_ints refs=2
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:278:def _route_table_ints(num_tokens: int) -> int:
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:345:            _route_table_ints(num_tokens), dtype=torch.int32, device=out.device
+  var sbytes refs=2
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:188:    sbytes = _scale_bytes(sf)
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:222:        sbytes[srow, blk]
+  var code_bytes refs=2
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:210:    code_bytes = (
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:228:    return torch.cat([code_bytes, scale_bytes], dim=-1).contiguous()
+  var lane8 refs=2
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:255:    lane8 = torch.arange(8, device=device)
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:257:    rows13 = torch.cat([8 * unit + lane8, inter + 8 * unit + lane8], dim=1)
+  var route_table refs=2
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:344:        route_table = torch.empty(
+      sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:348:            hidden_states, topk_ids, topk_weights, route_table, *operands
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/kernels/ops/moe/muse_spark_routing_jit.py
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/srt/arg_groups/field_order.py
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/srt/arg_groups/fields/parallel.py
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/srt/arg_groups/layernorm_sp_hook.py
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/srt/entrypoints/engine.py
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/srt/environ.py
+  var SGLANG_OPT_MUSE_SPARK_NVFP4_EXPERTS_KERNEL refs=2
+      sglang/srt/environ.py:1011:    SGLANG_OPT_MUSE_SPARK_NVFP4_EXPERTS_KERNEL = EnvBool(True)
+      sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py:163:            and envs.SGLANG_OPT_MUSE_SPARK_NVFP4_EXPERTS_KERNEL.get()
+  var SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION refs=2
+      sglang/srt/environ.py:1573:    SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION = EnvBool(True)
+      sglang/srt/models/muse_spark.py:407:            envs.SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION.get()
+  var SGLANG_OPT_DFLASH_SPLIT_FC refs=2
+      sglang/srt/environ.py:1578:    SGLANG_OPT_DFLASH_SPLIT_FC = EnvBool(True)
+      sglang/srt/models/dflash.py:778:            envs.SGLANG_OPT_DFLASH_SPLIT_FC.get()
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/srt/layers/communication/muse_spark_gemm_ag.py
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/srt/layers/layernorm_sp.py
+  def configure_sp refs=2
+      sglang/srt/layers/layernorm_sp.py:94:def configure_sp(
+      sglang/srt/models/muse_spark.py:1431:            layernorm_sp.configure_sp(
+  var _eager_all_gather_into refs=2
+      sglang/srt/layers/layernorm_sp.py:181:_eager_all_gather_into = eager_on_graph(capture_stub=_zero_output)(_all_gather_into)
+      sglang/srt/layers/layernorm_sp.py:199:        _eager_all_gather_into(output, hidden_states)
+  var _eager_reduce_scatter_into refs=2
+      sglang/srt/layers/layernorm_sp.py:182:_eager_reduce_scatter_into = eager_on_graph(capture_stub=_zero_output)(
+      sglang/srt/layers/layernorm_sp.py:213:        _eager_reduce_scatter_into(output, partial)
+  var _WARM_UP_SHARD_ELEMENTS refs=2
+      sglang/srt/layers/layernorm_sp.py:228:_WARM_UP_SHARD_ELEMENTS = 2048 * 8192
+      sglang/srt/layers/layernorm_sp.py:239:    for elements in (1024, _WARM_UP_SHARD_ELEMENTS):
+  def warm_up_collectives refs=2
+      sglang/srt/layers/layernorm_sp.py:231:def warm_up_collectives() -> None:
+      sglang/srt/models/muse_spark.py:1959:        layernorm_sp.warm_up_collectives()
+  def _all_to_all_matmul_into refs=2
+      sglang/srt/layers/layernorm_sp.py:309:def _all_to_all_matmul_into(
+      sglang/srt/layers/layernorm_sp.py:328:    _all_to_all_matmul_into
+  var _eager_all_to_all_matmul_into refs=2
+      sglang/srt/layers/layernorm_sp.py:327:_eager_all_to_all_matmul_into = eager_on_graph(capture_stub=_zero_output)(
+      sglang/srt/layers/layernorm_sp.py:347:    _eager_all_to_all_matmul_into(output, x, full_weight)
+  def sp_all_to_all_matmul refs=2
+      sglang/srt/layers/layernorm_sp.py:332:def sp_all_to_all_matmul(x: torch.Tensor, full_weight: torch.Tensor) -> torch.Tensor:
+      sglang/srt/models/muse_spark.py:588:            return layernorm_sp.sp_all_to_all_matmul(output, self.o_proj_full_weight)
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py
+  var _MAX_LOANS refs=2
+      sglang/srt/layers/muse_spark/muse_spark_expert_lending.py:32:_MAX_LOANS = 8
+      sglang/srt/layers/muse_spark/muse_spark_expert_lending.py:72:    for _ in range(_MAX_LOANS):
+  var _MAX_LENT_PER_RANK refs=2
+      sglang/srt/layers/muse_spark/muse_spark_expert_lending.py:35:_MAX_LENT_PER_RANK = lending_ops.MAX_LENT_EXPERTS
+      sglang/srt/layers/muse_spark/muse_spark_expert_lending.py:73:        donors = [rank for rank in range(num_ranks) if lends[rank] < _MAX_LENT_PER_RANK]
+  var _MAX_BORROWED_PER_RANK refs=2
+      sglang/srt/layers/muse_spark/muse_spark_expert_lending.py:36:_MAX_BORROWED_PER_RANK = lending_ops.MAX_BORROWED_EXPERTS
+      sglang/srt/layers/muse_spark/muse_spark_expert_lending.py:80:            if hosts[rank] < _MAX_BORROWED_PER_RANK and rank != donor
+  var _MIN_MOVED_ROUTES refs=2
+      sglang/srt/layers/muse_spark/muse_spark_expert_lending.py:40:_MIN_MOVED_ROUTES = 512
+      sglang/srt/layers/muse_spark/muse_spark_expert_lending.py:105:        if best is None or best[3] < _MIN_MOVED_ROUTES:
+  var _BORROWED_CALL_ROUTES refs=2
+      sglang/srt/layers/muse_spark/muse_spark_expert_lending.py:43:_BORROWED_CALL_ROUTES = 512
+      sglang/srt/layers/muse_spark/muse_spark_expert_lending.py:86:        charge = 0 if hosts[borrower] else _BORROWED_CALL_ROUTES
+  def plan_loans refs=2
+      sglang/srt/layers/muse_spark/muse_spark_expert_lending.py:55:def plan_loans(counts: np.ndarray, *, num_ranks: int) -> list[Loan]:
+      sglang/srt/models/muse_spark.py:1182:                loans=expert_lending.plan_loans(counts, num_ranks=self.tp_size),
+  def count_routes refs=2
+      sglang/srt/layers/muse_spark/muse_spark_expert_lending.py:164:def count_routes(topk_ids: torch.Tensor, num_experts: int) -> PendingCounts:
+      sglang/srt/models/muse_spark.py:1142:            counts=expert_lending.count_routes(
+  def _borrowed_outputs refs=2
+      sglang/srt/layers/muse_spark/muse_spark_expert_lending.py:268:def _borrowed_outputs(
+      sglang/srt/layers/muse_spark/muse_spark_expert_lending.py:340:    rows, outputs = _borrowed_outputs(
+  var own_ids refs=2
+      sglang/srt/layers/muse_spark/muse_spark_expert_lending.py:324:    own_ids = lending_ops.mask_lent_routes(topk_ids=ids, lent=lent) if lent else ids
+      sglang/srt/layers/muse_spark/muse_spark_expert_lending.py:327:        topk_ids=own_ids,
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py
+  var _TIE_SHARES refs=2
+      sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py:28:_TIE_SHARES = 840
+      sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py:142:        return busiest * (weights * (_TIE_SHARES // busiest.sum(axis=0)))
+  var _WEIGHT_SCALE refs=2
+      sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py:30:_WEIGHT_SCALE = 1 << 20
+      sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py:130:            np.full(step.shape[1], _WEIGHT_SCALE * step.shape[1] // int(busiest.sum()))
+  var SOURCE_ROWS refs=2
+      sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py:34:SOURCE_ROWS = 8192
+      sglang/srt/models/muse_spark.py:1171:                    max(0, num_tokens - expert_replicas.SOURCE_ROWS) : num_tokens
+  def _decode_steps refs=2
+      sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py:69:def _decode_steps(
+      sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py:125:    steps = _decode_steps(ids, num_experts=num_experts, step_rows=step_rows)
+  def _apply_moves refs=2
+      sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py:91:def _apply_moves(
+      sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py:173:        counts = _apply_moves(
+  def plan_replicas refs=2
+      sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py:107:def plan_replicas(
+      sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py:200:    plan = plan_replicas(
+  var open_hosts refs=2
+      sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py:155:        open_hosts = sum(slots > 0 for slots in free) - (np.array(free) > 0)
+      sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py:156:        candidate = ~chosen & (open_hosts[owner] > 0)
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py
+  def _experts_kernel_post_norm refs=2
+      sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py:59:def _experts_kernel_post_norm(post_expert_norm: Optional[nn.Module]) -> bool:
+      sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py:171:            and _experts_kernel_post_norm(post_expert_norm)
+  def experts_kernel_post_norm_weight refs=2
+      sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py:565:    def experts_kernel_post_norm_weight(
+      sglang/srt/models/muse_spark.py:1179:                post_norm_weight=self.experts.experts_kernel_post_norm_weight(
+  def _forward_experts_kernel refs=2
+      sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py:573:    def _forward_experts_kernel(
+      sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py:619:            return self._forward_experts_kernel(
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py
+  def _process_weights_for_experts_kernel refs=2
+      sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py:149:    def _process_weights_for_experts_kernel(self, layer):
+      sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py:193:                return self._process_weights_for_experts_kernel(layer)
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/srt/model_executor/runner/base_cuda_graph_runner.py
+  var gc_was_enabled refs=2
+      sglang/srt/model_executor/runner/base_cuda_graph_runner.py:55:    gc_was_enabled = gc.isenabled()
+      sglang/srt/model_executor/runner/base_cuda_graph_runner.py:65:            if gc_was_enabled:
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/srt/model_executor/runner_backend/full_cuda_graph_backend.py
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/srt/models/dflash.py
+=== /home/ubuntu/okc-work/serving/snap-X13/python/sglang/srt/models/muse_spark.py
+  var _SP_GATHERED_EXPERTS_MIN_TOKENS refs=2
+      sglang/srt/models/muse_spark.py:122:_SP_GATHERED_EXPERTS_MIN_TOKENS = 4096
+      sglang/srt/models/muse_spark.py:1433:                    _SP_GATHERED_EXPERTS_MIN_TOKENS
+  var _SP_LENDING_MIN_TOKENS refs=2
+      sglang/srt/models/muse_spark.py:126:_SP_LENDING_MIN_TOKENS = 5120
+      sglang/srt/models/muse_spark.py:1112:            and num_rows >= _SP_LENDING_MIN_TOKENS
+  def _verify_attention_inputs refs=2
+      sglang/srt/models/muse_spark.py:425:    def _verify_attention_inputs(
+      sglang/srt/models/muse_spark.py:555:        verify_inputs = self._verify_attention_inputs(
+  def _forward_sp_experts_gathered refs=2
+      sglang/srt/models/muse_spark.py:1093:            return self._forward_sp_experts_gathered(
+      sglang/srt/models/muse_spark.py:1147:    def _forward_sp_experts_gathered(
+  PARAM-UNUSED? prepare_before_cuda_graph_capture(model_runner) line 1905 uses=1
+  def _replicate_o_proj refs=2
+      sglang/srt/models/muse_spark.py:1941:    def _replicate_o_proj(self) -> None:
+      sglang/srt/models/muse_spark.py:1964:            self._replicate_o_proj()

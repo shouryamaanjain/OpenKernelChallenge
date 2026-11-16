@@ -1,0 +1,283 @@
+sources frozen 2026-11-16T03:37:57Z
+snap-V5: 40 files; regenerated patch == patch-V5.diff byte for byte (399609 B, sha256 61bd503b3e479ffb)
+snap-V6: 40 files; regenerated patch == patch-V6.diff byte for byte (399480 B, sha256 c01a3d7df44675f7)
+snap-W3: 32 files; regenerated patch == patch-W3.diff byte for byte (379828 B, sha256 41803974655f642f)
+snap-W4: 32 files; regenerated patch == patch-W4.diff byte for byte (379699 B, sha256 dd999bc493abe85e)
+snap-X3: 33 files; regenerated patch == patch-X3.diff byte for byte (398187 B, sha256 deb47fd75c5edfc1)
+replica change (X3 vs W3): 10 files: nvfp4_experts.cuh, nvfp4_experts_launch.cuh, muse_spark_nvfp4_experts.py, field_order.py, parallel.py, layernorm_sp_hook.py, muse_spark_expert_replicas.py (new), muse_spark_fp4_moe.py, muse_spark_nvfp4_moe.py, muse_spark.py
+  replicas.W3-X3.diff: 43037 B
+  snap-V5: equal to W3's in 5 of 10 replica files; others ported by hunks
+  snap-V6: equal to W3's in 5 of 10 replica files; others ported by hunks
+  snap-W4: equal to W3's in 9 of 10 replica files; others ported by hunks
+
+sanity: W3 + ported replicas == X3
+    full patch: 398187 B, sha256 deb47fd75c5edfc1
+  snap-W3 + replicas + -: patch 379828 -> 398187 B (398187 B with replicas alone; items save 0 B), change +18359 B, headroom 1813 B; diff W3+replicas.diff (43037 B) passes git apply --check/apply on a scratch copy and --cached --check on the index
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/field_order.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/parallel.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/layernorm_sp_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+
+V6 and item b:
+    full patch: 374194 B, sha256 f07d3098d7ca4d53
+  snap-V6 + b: patch 399480 -> 374194 B, change -25286 B, headroom 25806 B; diff V6+b.diff (28362 B) passes git apply --check/apply on a scratch copy and --cached --check on the index
+    python/sglang/srt/arg_groups/field_order.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/exec_.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/parallel_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/eplb_algorithms/__init__.py: py_compile ok, ruff format clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/eplb_algorithms/swap.py: deleted
+    python/sglang/srt/eplb/eplb_manager.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/expert_distribution.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/expert_location.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark_omni.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+
+V5 / V6 + replicas, and the cuts:
+  snap-V5: python/sglang/srt/arg_groups/field_order.py: differs from W3's; X3's 1 hunk(s) applied with -C1 (W-only context lines) by git apply with offsets/fuzz
+  snap-V5: python/sglang/srt/arg_groups/fields/parallel.py: differs from W3's; X3's 1 hunk(s) applied by git apply with offsets/fuzz
+  snap-V5: python/sglang/srt/arg_groups/layernorm_sp_hook.py: differs from W3's; X3's 1 hunk(s) applied by git apply
+  snap-V5: python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: differs from W3's; X3's 3 hunk(s) applied by git apply with offsets/fuzz
+  snap-V5: python/sglang/srt/models/muse_spark.py: differs from W3's; X3's 2 hunk(s) applied by git apply with offsets/fuzz
+    full patch: 417967 B, sha256 c5424894a81761d3
+  snap-V5 + replicas + -: patch 399609 -> 417967 B (417967 B with replicas alone; items save 0 B), change +18358 B, headroom -17967 B; diff V5+replicas.diff (43039 B) passes git apply --check/apply on a scratch copy and --cached --check on the index
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/field_order.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/parallel.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/layernorm_sp_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    full patch: 415717 B, sha256 d7bc4345ee4727a3
+  snap-V5 + replicas + c2: patch 399609 -> 415717 B (417967 B with replicas alone; items save 2250 B), change +16108 B, headroom -15717 B; diff V5+replicas+c2.diff (47179 B) passes git apply --check/apply on a scratch copy and --cached --check on the index
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/field_order.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/parallel.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/layernorm_sp_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/environ.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/dflash.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    full patch: 415056 B, sha256 bb72896de03d2523
+  snap-V5 + replicas+trim + c2: patch 399609 -> 415056 B (417306 B with replicas+trim alone; items save 2250 B), change +15447 B, headroom -15056 B; diff V5+replicas+trim+c2.diff (60848 B) passes git apply --check/apply on a scratch copy and --cached --check on the index
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/field_order.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/parallel.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/layernorm_sp_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/environ.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/dflash.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    full patch: 392681 B, sha256 7d77e985a293ea25
+  snap-V5 + replicas + b: patch 399609 -> 392681 B (417967 B with replicas alone; items save 25286 B), change -6928 B, headroom 7319 B; diff V5+replicas+b.diff (70666 B) passes git apply --check/apply on a scratch copy and --cached --check on the index
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/field_order.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/exec_.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/parallel.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/layernorm_sp_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/parallel_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/eplb_algorithms/__init__.py: py_compile ok, ruff format clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/eplb_algorithms/swap.py: deleted
+    python/sglang/srt/eplb/eplb_manager.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/expert_distribution.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/expert_location.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark_omni.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    full patch: 390431 B, sha256 a2f983fbd17995f5
+  snap-V5 + replicas + b+c2: patch 399609 -> 390431 B (417967 B with replicas alone; items save 27536 B), change -9178 B, headroom 9569 B; diff V5+replicas+b-c2.diff (74806 B) passes git apply --check/apply on a scratch copy and --cached --check on the index
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/field_order.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/exec_.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/parallel.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/layernorm_sp_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/parallel_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/environ.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/eplb_algorithms/__init__.py: py_compile ok, ruff format clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/eplb_algorithms/swap.py: deleted
+    python/sglang/srt/eplb/eplb_manager.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/expert_distribution.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/expert_location.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/dflash.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark_omni.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    full patch: 389770 B, sha256 cd683c8e766d0319
+  snap-V5 + replicas+trim + b+c2: patch 399609 -> 389770 B (417306 B with replicas+trim alone; items save 27536 B), change -9839 B, headroom 10230 B; diff V5+replicas+trim+b-c2.diff (88475 B) passes git apply --check/apply on a scratch copy and --cached --check on the index
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/field_order.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/exec_.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/parallel.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/layernorm_sp_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/parallel_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/environ.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/eplb_algorithms/__init__.py: py_compile ok, ruff format clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/eplb_algorithms/swap.py: deleted
+    python/sglang/srt/eplb/eplb_manager.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/expert_distribution.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/expert_location.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/dflash.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark_omni.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+  snap-V6: python/sglang/srt/arg_groups/field_order.py: differs from W3's; X3's 1 hunk(s) applied with -C1 (W-only context lines) by git apply with offsets/fuzz
+  snap-V6: python/sglang/srt/arg_groups/fields/parallel.py: differs from W3's; X3's 1 hunk(s) applied by git apply with offsets/fuzz
+  snap-V6: python/sglang/srt/arg_groups/layernorm_sp_hook.py: differs from W3's; X3's 1 hunk(s) applied by git apply
+  snap-V6: python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: differs from W3's; X3's 3 hunk(s) applied by git apply with offsets/fuzz
+  snap-V6: python/sglang/srt/models/muse_spark.py: differs from W3's; X3's 2 hunk(s) applied by git apply with offsets/fuzz
+    full patch: 417838 B, sha256 05abb236964bac91
+  snap-V6 + replicas + -: patch 399480 -> 417838 B (417838 B with replicas alone; items save 0 B), change +18358 B, headroom -17838 B; diff V6+replicas.diff (43039 B) passes git apply --check/apply on a scratch copy and --cached --check on the index
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/field_order.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/parallel.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/layernorm_sp_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    full patch: 415588 B, sha256 4526944438b9a458
+  snap-V6 + replicas + c2: patch 399480 -> 415588 B (417838 B with replicas alone; items save 2250 B), change +16108 B, headroom -15588 B; diff V6+replicas+c2.diff (47179 B) passes git apply --check/apply on a scratch copy and --cached --check on the index
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/field_order.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/parallel.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/layernorm_sp_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/environ.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/dflash.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    full patch: 414927 B, sha256 df7a25d059866f07
+  snap-V6 + replicas+trim + c2: patch 399480 -> 414927 B (417177 B with replicas+trim alone; items save 2250 B), change +15447 B, headroom -14927 B; diff V6+replicas+trim+c2.diff (60848 B) passes git apply --check/apply on a scratch copy and --cached --check on the index
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/field_order.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/parallel.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/layernorm_sp_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/environ.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/dflash.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    full patch: 392552 B, sha256 aaf5d9338d9a656d
+  snap-V6 + replicas + b: patch 399480 -> 392552 B (417838 B with replicas alone; items save 25286 B), change -6928 B, headroom 7448 B; diff V6+replicas+b.diff (70666 B) passes git apply --check/apply on a scratch copy and --cached --check on the index
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/field_order.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/exec_.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/parallel.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/layernorm_sp_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/parallel_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/eplb_algorithms/__init__.py: py_compile ok, ruff format clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/eplb_algorithms/swap.py: deleted
+    python/sglang/srt/eplb/eplb_manager.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/expert_distribution.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/expert_location.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark_omni.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    full patch: 390302 B, sha256 8f7a12d9008bbb3d
+  snap-V6 + replicas + b+c2: patch 399480 -> 390302 B (417838 B with replicas alone; items save 27536 B), change -9178 B, headroom 9698 B; diff V6+replicas+b-c2.diff (74806 B) passes git apply --check/apply on a scratch copy and --cached --check on the index
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/field_order.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/exec_.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/parallel.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/layernorm_sp_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/parallel_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/environ.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/eplb_algorithms/__init__.py: py_compile ok, ruff format clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/eplb_algorithms/swap.py: deleted
+    python/sglang/srt/eplb/eplb_manager.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/expert_distribution.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/expert_location.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/dflash.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark_omni.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    full patch: 389641 B, sha256 37536e239b7f5682
+  snap-V6 + replicas+trim + b+c2: patch 399480 -> 389641 B (417177 B with replicas+trim alone; items save 27536 B), change -9839 B, headroom 10359 B; diff V6+replicas+trim+b-c2.diff (88475 B) passes git apply --check/apply on a scratch copy and --cached --check on the index
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/field_order.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/exec_.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/parallel.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/layernorm_sp_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/parallel_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/environ.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/eplb_algorithms/__init__.py: py_compile ok, ruff format clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/eplb_algorithms/swap.py: deleted
+    python/sglang/srt/eplb/eplb_manager.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/expert_distribution.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/eplb/expert_location.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/dflash.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark_omni.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+
+W4 + replicas (reference):
+  snap-W4: python/sglang/srt/models/muse_spark.py: differs from W3's; X3's 2 hunk(s) applied by git apply
+    full patch: 398058 B, sha256 2645bdd4e8399209
+  snap-W4 + replicas + -: patch 379699 -> 398058 B (398058 B with replicas alone; items save 0 B), change +18359 B, headroom 1942 B; diff W4+replicas.diff (43037 B) passes git apply --check/apply on a scratch copy and --cached --check on the index
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh: changed (wt-m kernel change); clang-format 20.1.7 clean
+    python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/field_order.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/fields/parallel.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/arg_groups/layernorm_sp_hook.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+    python/sglang/srt/models/muse_spark.py: py_compile ok, ruff format clean, ruff F401/F821/F823/UP037 clean, no new default-rule findings, isort clean
+  trim on snap-V5+replicas+trim: nvfp4_experts.cuh: code tokens identical; clang-format clean
+  trim on snap-V5+replicas+trim: nvfp4_experts_routes.cuh: code tokens identical; clang-format clean
+  trim on snap-V6+replicas+trim: nvfp4_experts.cuh: code tokens identical; clang-format clean
+  trim on snap-V6+replicas+trim: nvfp4_experts_routes.cuh: code tokens identical; clang-format clean

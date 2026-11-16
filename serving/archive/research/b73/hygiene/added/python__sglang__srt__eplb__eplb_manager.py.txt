@@ -1,0 +1,14 @@
+144	        update_layer_ids_chunks = self._compute_update_layer_ids_chunks(
+145	            expert_location_metadata
+146	        )
+242	    def _compute_update_layer_ids_chunks(
+243	        self, new_expert_location_metadata: ExpertLocationMetadata
+244	    ) -> List[List[int]]:
+245	        # A movement-aware algorithm leaves most layers as they are.
+246	        layer_changes = (
+247	            get_global_expert_location_metadata().physical_to_logical_map_cpu
+248	            != new_expert_location_metadata.physical_to_logical_map_cpu
+249	        ).any(dim=1)
+251	            layer_id
+252	            for layer_id in self._get_model().routed_experts_weights_of_layer.keys()
+253	            if layer_changes[layer_id]

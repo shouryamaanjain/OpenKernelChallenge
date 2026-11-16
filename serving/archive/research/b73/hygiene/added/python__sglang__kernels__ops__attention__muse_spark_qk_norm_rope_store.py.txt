@@ -1,0 +1,28 @@
+129	def qk_norm_triton_config(n_rows: int) -> tuple[int, int]:
+303	    @torch.no_grad()
+304	    def warm_up(
+305	        self, *, device: torch.device, cos_sin_cache: Optional[torch.Tensor] = None
+306	    ) -> None:
+307	        """Compile and load the Triton specializations that only eager prefill
+308	        forwards (no KV store) reach: the two largest row blocks, each with a row
+309	        count divisible by 16 and one that is not (Triton specializes on it)."""
+310	        d = self._head_dim
+311	        heads = self._num_q_heads + self._num_kv_heads
+312	        width = (self._num_q_heads + 2 * self._num_kv_heads) * d
+313	        for rows in (8192, 65536):
+314	            first = -(-2 * rows // heads)
+315	            window = range(first, first + 16)
+316	            # One row count that is a multiple of 16 (always within 16 counts) and,
+317	            # unless heads is a multiple of 16, one that is not.
+318	            even = next(n for n in window if n * heads % 16 == 0)
+319	            odd = next((n for n in window if n * heads % 16), None)
+320	            for count in (even,) if odd is None else (even, odd):
+321	                qkv = torch.zeros((count, width), dtype=torch.bfloat16, device=device)
+322	                positions = (
+323	                    torch.zeros(count, dtype=torch.int64, device=device)
+324	                    if cos_sin_cache is not None
+325	                    else None
+326	                )
+327	                self._forward_triton(qkv, positions, cos_sin_cache)
+328	
+362	        block_m, num_warps = qk_norm_triton_config(n_rows)

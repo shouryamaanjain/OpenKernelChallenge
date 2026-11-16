@@ -1,0 +1,30 @@
+81	def recorder_min_tokens() -> int:
+82	    """Prefill passes below this many tokens are neither recorded nor counted
+83	    towards the rebalance interval, and nothing but prefill is; 0 records every pass."""
+84	    moe = get_exec().moe
+85	    if moe.expert_distribution_recorder_min_tokens is not None:
+86	        return moe.expert_distribution_recorder_min_tokens
+87	    if moe.enable_eplb and moe.eplb_algorithm == "swap":
+88	        from sglang.srt.eplb.eplb_algorithms.swap import DEFAULT_MIN_RECORDED_TOKENS
+89	
+90	        return DEFAULT_MIN_RECORDED_TOKENS
+91	    return 0
+92	
+93	
+94	def records_large_prefill_only() -> bool:
+95	    return recorder_min_tokens() > 0
+96	
+97	
+98	def _is_large_prefill(forward_batch: ForwardBatch) -> bool:
+99	    return (
+100	        forward_batch.forward_mode.is_extend_without_speculative()
+101	        and (forward_batch.extend_num_tokens or 0) >= recorder_min_tokens()
+102	    )
+103	
+104	
+105	# non-hip platform always return True, except with a recorder token threshold
+107	    if records_large_prefill_only():
+108	        return _is_large_prefill(forward_batch)
+129	    if records_large_prefill_only():
+130	        # Every TP rank runs the same batch.
+131	        return _is_large_prefill(forward_batch)

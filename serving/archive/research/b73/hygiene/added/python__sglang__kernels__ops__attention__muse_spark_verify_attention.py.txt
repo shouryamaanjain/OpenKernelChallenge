@@ -1,0 +1,261 @@
+1	"""Speculative-verify attention of one Muse Spark attention-TP rank as one launch per layer.
+2	
+3	For target-verify forwards of 8 tokens per request on Hopper, one kernel replaces the
+4	chain fused QK-norm (+ RoPE), FP8 KV cache write, FlashAttention-3 and RMS-norm gate.
+5	Every rounding point of that chain is kept: the query and the new cache rows are the
+6	chain's bit for bit, and the output differs from it only by fp32 summation order.
+7	"""
+8	
+9	from __future__ import annotations
+10	
+11	from typing import TYPE_CHECKING, Optional
+12	
+13	import msgspec
+14	import torch
+15	
+16	from sglang.kernels.jit.utils import cache_once, load_jit
+17	from sglang.kernels.kernel_api_logging import debug_kernel_api
+18	from sglang.kernels.ops.attention.muse_spark_qk_norm_rope_store import (
+19	    qk_norm_triton_config,
+20	)
+21	
+22	if TYPE_CHECKING:
+23	    from tvm_ffi.module import Module
+24	
+25	# Fixed by the kernels: tokens per request, head width, query heads per KV head.
+26	BLOCK_TOKENS = 8
+27	HEAD_DIM = 64
+28	Q_HEADS_PER_KV_HEAD = 8
+29	# lean8s splits exactly this window (keys a query sees, itself included) over 16 CTAs.
+30	_LEAN_WINDOW = 2048
+31	_ATTN8, _ATTN8_WIDE, _LEAN8 = 0, 1, 2
+32	# fp32 values one cluster hands to the cross-cluster merge: 128 query rows x (64 + max, sum, pad).
+33	_PARTIAL_VALUES = 128 * 68
+34	# Sliding layers take one cluster per request; larger clusters are faster while every
+35	# request's cluster still runs in the first wave. Measured on H100.
+36	_SLIDING_CLUSTER_SIZES = (12, 6, 3)
+37	# attn8w alternates key tiles between its two consumers, which pays once a CTA's share
+38	# of a full-length context is long. Measured on H100: the crossover lies between 2,200
+39	# and 3,300 keys per CTA.
+40	_WIDE_MIN_KEYS_PER_CTA = 3072
+41	_FULL_CLUSTER_SIZES = (16, 8, 4, 2, 1)
+42	# merge_global in the kernel takes at most this many clusters per request.
+43	_MAX_CLUSTERS_PER_REQUEST = 16
+44	
+45	
+46	class VerifyAttentionPlan(msgspec.Struct, frozen=True):
+47	    """Launch plan of one (requests, layer type): static, so it is CUDA-graph safe."""
+48	
+49	    kernel: int
+50	    num_clusters: int
+51	    cluster_size: int
+52	    norm_lanes: int
+53	
+54	
+55	class VerifyAttentionInputs(msgspec.Struct, frozen=True):
+56	    """One layer's arguments of `muse_spark_verify_attention` besides qkv and positions."""
+57	
+58	    cos_sin_cache: Optional[torch.Tensor]
+59	    cache_seqlens: torch.Tensor
+60	    page_table: torch.Tensor
+61	    cache_loc: torch.Tensor
+62	    k_cache: torch.Tensor
+63	    v_cache: torch.Tensor
+64	    plan: VerifyAttentionPlan
+65	    window: int
+66	    qk_scale: float
+67	    eps: float
+68	
+69	
+70	class VerifyAttentionWorkspace(msgspec.Struct, frozen=True):
+71	    """Per-device buffers shared by every layer; calls on a device must be serialized."""
+72	
+73	    partials: torch.Tensor
+74	    counters: torch.Tensor
+75	    unit_scale: torch.Tensor
+76	
+77	
+78	@cache_once
+79	def _jit_module() -> Module:
+80	    return load_jit(
+81	        "muse_spark_verify_attention",
+82	        cuda_files=["muse_spark/verify_attention.cuh"],
+83	        cuda_wrappers=[
+84	            ("forward", "muse_spark_verify_attention_forward"),
+85	            ("max_active_clusters", "muse_spark_verify_attention_max_active_clusters"),
+86	        ],
+87	    )
+88	
+89	
+90	@cache_once
+91	def _max_active_clusters(kernel: int, cluster_size: int, device: torch.device) -> int:
+92	    with torch.cuda.device(device):
+93	        return int(_jit_module().max_active_clusters(kernel, cluster_size))
+94	
+95	
+96	def _qk_norm_lanes(num_requests: int, num_kv_heads: int) -> int:
+97	    """Lanes per row of the Triton QK-norm this replaces; they fix its fp32 sum order."""
+98	    heads = (Q_HEADS_PER_KV_HEAD + 1) * num_kv_heads
+99	    block_m, num_warps = qk_norm_triton_config(BLOCK_TOKENS * num_requests * heads)
+100	    return num_warps * 32 // block_m
+101	
+102	
+103	def _sliding_plan(
+104	    num_requests: int, window: int, num_kv_heads: int, device: torch.device
+105	) -> tuple[int, int, int]:
+106	    # lean8s runs each request's window on 2 clusters of 16 small CTAs per KV head. It
+107	    # wins while they all run in the first wave (measured on H100: 5.4-10.6 us against
+108	    # attn8's 11.3 from 1 request up to the 4 that fill the device).
+109	    if window == _LEAN_WINDOW and _max_active_clusters(
+110	        kernel=_LEAN8, cluster_size=16, device=device
+111	    ) >= (2 * num_kv_heads * num_requests):
+112	        return _LEAN8, 1, 16
+113	    num_launched = num_requests * num_kv_heads // 2
+114	    for cluster_size in _SLIDING_CLUSTER_SIZES:
+115	        if (
+116	            _max_active_clusters(
+117	                kernel=_ATTN8, cluster_size=cluster_size, device=device
+118	            )
+119	            >= num_launched
+120	        ):
+121	            break
+122	    return _ATTN8, 1, cluster_size
+123	
+124	
+125	def _full_plan(
+126	    num_requests: int, num_kv_heads: int, max_context: int, device: torch.device
+127	) -> tuple[int, int, int]:
+128	    """The split with the most CTAs per request that runs in one wave: as many
+129	    clusters per request as fit, of the largest cluster size among equals."""
+130	    num_sms = torch.cuda.get_device_properties(device).multi_processor_count
+131	    num_launched = num_requests * num_kv_heads // 2
+132	    ctas_per_request = max(1, (num_sms // 8 * 8) // num_launched)
+133	    best = (0, 1, 1)
+134	    for cluster_size in _FULL_CLUSTER_SIZES:
+135	        if cluster_size > ctas_per_request:
+136	            continue
+137	        # attn8 and attn8w have the same footprint, so one occupancy query serves both.
+138	        num_clusters = min(
+139	            ctas_per_request // cluster_size,
+140	            _max_active_clusters(
+141	                kernel=_ATTN8, cluster_size=cluster_size, device=device
+142	            )
+143	            // num_launched,
+144	            _MAX_CLUSTERS_PER_REQUEST,
+145	        )
+146	        if num_clusters * cluster_size > best[0]:
+147	            best = (num_clusters * cluster_size, num_clusters, cluster_size)
+148	    wide = max_context >= _WIDE_MIN_KEYS_PER_CTA * max(best[0], 1)
+149	    return (_ATTN8_WIDE if wide else _ATTN8), best[1], best[2]
+150	
+151	
+152	@cache_once
+153	def verify_attention_plan(
+154	    num_requests: int,
+155	    window: int,
+156	    num_kv_heads: int,
+157	    max_context: int,
+158	    device: torch.device,
+159	) -> Optional[VerifyAttentionPlan]:
+160	    """Plan for a sliding layer (``window`` keys per query, itself included) or a full
+161	    layer (``window`` 0) of contexts up to ``max_context`` tokens; None when the kernels
+162	    do not cover it on this device."""
+163	    norm_lanes = _qk_norm_lanes(num_requests=num_requests, num_kv_heads=num_kv_heads)
+164	    if norm_lanes not in (16, 32):
+165	        return None
+166	    if window:
+167	        kernel, num_clusters, cluster_size = _sliding_plan(
+168	            num_requests=num_requests,
+169	            window=window,
+170	            num_kv_heads=num_kv_heads,
+171	            device=device,
+172	        )
+173	    else:
+174	        kernel, num_clusters, cluster_size = _full_plan(
+175	            num_requests=num_requests,
+176	            num_kv_heads=num_kv_heads,
+177	            max_context=max_context,
+178	            device=device,
+179	        )
+180	    if (
+181	        _max_active_clusters(kernel=kernel, cluster_size=cluster_size, device=device)
+182	        == 0
+183	    ):
+184	        return None
+185	    return VerifyAttentionPlan(
+186	        kernel=kernel,
+187	        num_clusters=num_clusters,
+188	        cluster_size=cluster_size,
+189	        norm_lanes=norm_lanes,
+190	    )
+191	
+192	
+193	@cache_once
+194	def verify_attention_workspace(device: torch.device) -> VerifyAttentionWorkspace:
+195	    """Allocate before CUDA-graph capture. A plan with several clusters per request
+196	    launches them all in one wave, so the SM count bounds every size here."""
+197	    num_sms = torch.cuda.get_device_properties(device).multi_processor_count
+198	    return VerifyAttentionWorkspace(
+199	        partials=torch.zeros(
+200	            num_sms * _PARTIAL_VALUES, dtype=torch.float32, device=device
+201	        ),
+202	        counters=torch.zeros(num_sms, dtype=torch.int32, device=device),
+203	        unit_scale=torch.ones(1, dtype=torch.float32, device=device),
+204	    )
+205	
+206	
+207	@debug_kernel_api
+208	def muse_spark_verify_attention(
+209	    *,
+210	    qkv: torch.Tensor,
+211	    positions: torch.Tensor,
+212	    cos_sin_cache: Optional[torch.Tensor],
+213	    cache_seqlens: torch.Tensor,
+214	    page_table: torch.Tensor,
+215	    cache_loc: torch.Tensor,
+216	    k_cache: torch.Tensor,
+217	    v_cache: torch.Tensor,
+218	    plan: VerifyAttentionPlan,
+219	    window: int,
+220	    qk_scale: float,
+221	    eps: float,
+222	) -> torch.Tensor:
+223	    """Gated, normed attention output ``[8 B, 8 Hkv * 64]`` bf16 of a verify block.
+224	
+225	    ``qkv`` is bf16 ``[8 B, (16 Hkv + 2 Hkv) * 64]`` (q, k, v, gate; request-major),
+226	    ``positions`` int64 ``[8 B]``, ``cos_sin_cache`` fp32 ``[max_position, 64]`` on RoPE
+227	    layers and None otherwise, ``cache_seqlens`` int32 ``[B]`` counting the block,
+228	    ``page_table`` int32 ``[B, W]`` and ``cache_loc`` int64 ``[8 B]`` with page size 1,
+229	    ``k_cache`` / ``v_cache`` fp8 e4m3 ``[rows, Hkv * 64]`` (the block's rows are
+230	    written). ``window`` is the keys a query sees including itself on a sliding layer
+231	    (RoPE on) and 0 on a full layer (RoPE off).
+232	    """
+233	    workspace = verify_attention_workspace(qkv.device)
+234	    out = torch.empty(
+235	        (qkv.shape[0], Q_HEADS_PER_KV_HEAD * k_cache.shape[1]),
+236	        dtype=qkv.dtype,
+237	        device=qkv.device,
+238	    )
+239	    _jit_module().forward(
+240	        qkv,
+241	        positions,
+242	        cos_sin_cache,
+243	        cache_seqlens,
+244	        page_table,
+245	        cache_loc,
+246	        k_cache,
+247	        v_cache,
+248	        workspace.unit_scale,
+249	        workspace.unit_scale,
+250	        workspace.partials,
+251	        workspace.counters,
+252	        out,
+253	        plan.kernel,
+254	        plan.num_clusters,
+255	        plan.cluster_size,
+256	        window,
+257	        plan.norm_lanes,
+258	        qk_scale,
+259	        eps,
+260	    )
+261	    return out

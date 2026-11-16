@@ -1,0 +1,735 @@
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -26,9 +26,7 @@
+ #define DQ_PER_CTA 6
+ #define DQ1_PER_CTA 1
+ #define STAG2 300
+-#ifndef LT_MAXR
+ #define LT_MAXR 3  // runs of at most this many token rows are warmed in L1: about 3 fit next to the ring
+-#endif
+ 
+ namespace sglang {
+ // Internal linkage: several builds of this file are loaded into one process.
+@@ -69,12 +67,9 @@
+ constexpr int NSUP = 4;
+ constexpr int W_PROD = NCW, W_RED = NCW + 1, W_LOAD = NCW + 2, W_HELP = NCW + 3;
+ constexpr int NTHREADS = (NCW + NSUP) * 32;  // + producer, reducer(s), loader and helper warps
+-#ifndef NPART_N
+-#define NPART_N 4
+-#endif
+-constexpr int NPART = NPART_N;    // partial-sum buffers (consumers -> reducer)
+-constexpr int GRAN = 1152;        // 16 rows x 128 K: 1024 B codes + 128 B scales
+-constexpr int STAGE = 32 * GRAN;  // A unit: one m-tile x full K (36 KB)
++constexpr int NPART = 4;                     // partial-sum buffers (consumers -> reducer)
++constexpr int GRAN = 1152;                   // 16 rows x 128 K: 1024 B codes + 128 B scales
++constexpr int STAGE = 32 * GRAN;             // A unit: one m-tile x full K (36 KB)
+ constexpr int ASTG = STAGE;
+ constexpr int WMT = 16;      // m-tiles per W unit of at most 64 tokens (two per consumer warp)
+ constexpr int WMT_WIDE = 8;  // ... of a wide W unit, 65-128 tokens (one per consumer warp)
+@@ -99,10 +94,7 @@
+ constexpr bool HAS_W_PATH = true;
+ constexpr int WMIN = 9;  // experts with at least this many tokens take the W path; at most 9: an A unit holds 8
+ #endif
+-#ifndef NSLOT_N
+-#define NSLOT_N 4
+-#endif
+-constexpr int NSLOT = NSLOT_N;
++constexpr int NSLOT = 4;
+ // Ring slot: an A unit, or one W stage (its weights, then its token tile); the widest W stage is the largest.
+ constexpr int SLOT = HAS_W_PATH ? wst(WMAXN) + WMAXN * 256 : STAGE;
+ #ifndef MAXM_N
+@@ -125,10 +117,10 @@
+ static_assert(NMT1 == 512 && NMT2 == 256, "NMTSH shifts assume 2^9 / 2^8 m-tiles");
+ constexpr int CA = 8;  // schedule cost of an A unit
+ // Cumulative schedule cost of the first u A units, and its inverse (the unit at cumulative cost c).
+-__device__ __forceinline__ int acost(int u, int n16u) {
++__device__ __forceinline__ int acost(int u) {
+   return u * CA;
+ }
+-__device__ __forceinline__ int aunit(int c, int n16u) {
++__device__ __forceinline__ int aunit(int c) {
+   return c / CA;
+ }
+ constexpr unsigned FULL = 0xffffffffu;
+@@ -150,26 +142,14 @@
+ constexpr int C_PREVN = 16;  // ctrl[C_PREVN + copy]: pairs (M * ROW_SLOTS) of the last call that used that copy
+ constexpr size_t CROWS = (size_t)(SCRATCH_PAIRS + 1) * HD;  // elements per copy of inter / zbuf
+ 
+-#ifndef CLR_DELAY_NS
+-#define CLR_DELAY_NS \
+-  8000  // the helper's sentinel restore starts this long after its warp starts (off the startup burst)
+-#endif
+-#ifndef WC16
++// The helper's sentinel restore starts this long after its warp starts (off the startup burst).
++constexpr int CLR_DELAY_NS = 8000;
+ // Schedule cost of a W unit by token variant, in the units of CA. Measured on H200 (unit time medians of ~19.5 /
+ // 23.5 / 27 / 32 A units, then tuned so CTAs holding W units finish with the others); re-tune with the stage loop.
+-#define WC16 152
+-#define WC32 182
+-#define WC48 208
+-#define WC64 244
+-#endif
++constexpr int WC16 = 152, WC32 = 182, WC48 = 208, WC64 = 244;
+ // Wide units (8 m-tiles): WC64 x stage cycles / 1383, stage cycles measured on H100 (920 at 96, 1088 at 128 tokens);
+ // 80 and 112 are picked by hand between them (linear: 147 and 177). Not measured on H200.
+-#ifndef WC80
+-#define WC80 145
+-#define WC96 162
+-#define WC112 173
+-#define WC128 192
+-#endif
++constexpr int WC80 = 145, WC96 = 162, WC112 = 173, WC128 = 192;
+ // The hidden-state row of a (token, slot) pair of this launch.
+ __device__ __forceinline__ int pair_token(const int* row_token, int pair) {
+   return ROUTE_ROWS ? __ldg(row_token + pair) : pair / ROW_SLOTS;
+@@ -227,22 +207,13 @@
+   int a2[2], a3[2];                   // ... second A range (phases without W units: the second expert group)
+   int w13_ack;                        // W13 completion markers processed by the reducer
+   int rready[2];                      // the A range of phase ph is set (cta_range by the reducer warp)
+-  int early, early_e, early_mt;       // slot 0's weights already requested inside build_order (A-only phase 0)
++  int early;                          // slot 0's weights already requested inside build_order (A-only phase 0)
+   int early2;                         // slot 1's weights (and its loader arrival) were requested at kernel start too
+   int stag2, stag2_e,
+       stag2_mt;  // STAG2: slot 1 left to the loader warp (bank row, m-tile), requested STAG2 ns after slot 0
+   unsigned long long stag2_t;
+-  int fastc[32];            // MPASS: warp 0's private routing counts at kernel start
+-  int fa;                   // this CTA's phase-0 item 0 is A unit blockIdx.x (phases with W units)
+-  int rr;                   // Params::rr
+   int first;                // phase 0's first A unit was issued by thread 0 right after the routing
+-  int pdone;                // warp 0's schedule (build_order, first weights, S.first) is published
+-  int p0end;                // the producer is past phase 0's static range (the handoff is a few units away)
+-  int prdone, cdone;        // pair lists built / epilogue constants copied (support warps)
+-  int lp[2];                // local pool m-tiles per A expert (before its global slice), per phase
+-  int lg[2];                // global-pool slice m-tiles per A expert (its last lg[ph] m-tiles), per phase
+   int cbase;                // this call's control counters: ctrl[cbase + C_*] (two sets, alternating by call)
+-  int n16;                  // A16 experts (9-16 tokens): the first n16 experts of the A order
+   int cpar;                 // this call's copy of inter / zbuf (the same parity as the counter set)
+   size_t coff;              // its element offset
+   int cdiff[MAX_CTAS + 1];  // cta_range scratch: W cost difference array over CTAs
+@@ -404,8 +375,6 @@
+   const int* launch_counts;  // route-row build: [launches][NEXP] rows of each local expert
+   int launch;                // route-row build: this launch's index
+   int M, local_start;
+-  int rr;      // round-robin A units when a phase has no W units
+-  int dqgrab;  // dynamic pool: A units claimed per atomic
+   const uint8_t* w1;
+   const uint8_t* w2;
+   const float* gs1;
+@@ -471,7 +440,7 @@
+   for (int d = 16; d > 0; d >>= 1)
+     tw += __shfl_xor_sync(FULL, tw, d);
+   __syncwarp();
+-  const int n16u = S.n16 * (ph == 0 ? NMT1 : NMT2), Atot = acost(nA, n16u);
++  const int Atot = acost(nA);
+   const int tau = (Atot + tw + G - 1) / G;
+   const int Gp = 0;
+   const int K = (G + 31) >> 5;
+@@ -565,11 +534,9 @@
+ #else
+   const int n_a = n_active;
+ #endif
+-  const int n16 = 0;
+-  if (lane == 0) S.n16 = n16;
+   // A-only phase 0 (no expert with WMIN+ tokens): this CTA's first A unit is known now (the two-group split below);
+   // start its weights before the rest of the schedule (cold code) is built.
+-  if (!__any_sync(FULL, n >= WMIN) && !S.rr && !S.early) {  // (it may have been requested at kernel start)
++  if (!__any_sync(FULL, n >= WMIN) && !S.early) {  // (it may have been requested at kernel start)
+     __syncwarp();
+     if (lane == 0) {
+       const int G = gridDim.x, b = blockIdx.x;
+@@ -577,9 +544,9 @@
+       const int nAll = n_a * NMT1, D = min(nAll / 4, DQ_PER_CTA * G), nA = nAll - D;
+       const int P = (n_a + 1) / 2 * NMT1;
+       const bool two = n_a >= 2 && P < nA;
+-      const int n16u = n16 * NMT1, cP = acost(P, n16u), cA = acost(nA, n16u);
+-      const int a0 = two ? aunit(b * cP / G, n16u) : aunit(b * cA / G, n16u);
+-      const int a1 = two ? aunit((b + 1) * cP / G, n16u) : aunit((b + 1) * cA / G, n16u);
++      const int cP = acost(P), cA = acost(nA);
++      const int a0 = two ? aunit(b * cP / G) : aunit(b * cA / G);
++      const int a1 = two ? aunit((b + 1) * cP / G) : aunit((b + 1) * cA / G);
+       if (a1 > a0) {
+ #ifdef MPASS
+         const int e = S.vord[a0 / NMm], mt = a0 % NMm;
+@@ -593,8 +560,6 @@
+           mbar_arrive(bars_s);  // the loader's arrival too: its first iteration runs cold, behind the in-flight weights
+ #endif
+           S.early = 1;
+-          S.early_e = e;
+-          S.early_mt = mt;
+         }
+       }
+     }
+@@ -712,21 +677,18 @@
+       S.a2[ph] = S.a3[ph] = 0;
+       const int NMT = ph == 0 ? NMT1 : NMT2;
+       const int P = (n_a - n_wexp + 1) / 2 * NMT;  // the first half of the A experts (they are A experts here)
+-      if (S.rr) {  // round robin over the A units (expert-major): each CTA takes a share of every expert in turn
+-        S.a0[ph] = 0;
+-        S.a1[ph] = (nA - b + G - 1) / G;
+-      } else if (n_a - n_wexp >= 2 && P < nA) {
++      if (n_a - n_wexp >= 2 && P < nA) {
+         // two expert groups, each split over all CTAs, the first group's share first: phase 1 starts on experts
+         // whose W13 units were all done by mid phase 0 instead of waiting at the phase boundary
+-        const int n16u = n16 * NMT, cP = acost(P, n16u), cA = acost(nA, n16u);
+-        S.a0[ph] = aunit(b * cP / G, n16u);
+-        S.a1[ph] = aunit((b + 1) * cP / G, n16u);
+-        S.a2[ph] = aunit(cP + b * (cA - cP) / G, n16u);
+-        S.a3[ph] = aunit(cP + (b + 1) * (cA - cP) / G, n16u);
++        const int cP = acost(P), cA = acost(nA);
++        S.a0[ph] = aunit(b * cP / G);
++        S.a1[ph] = aunit((b + 1) * cP / G);
++        S.a2[ph] = aunit(cP + b * (cA - cP) / G);
++        S.a3[ph] = aunit(cP + (b + 1) * (cA - cP) / G);
+       } else {
+-        const int n16u = n16 * NMT, cA = acost(nA, n16u);
+-        S.a0[ph] = aunit(b * cA / G, n16u);
+-        S.a1[ph] = aunit((b + 1) * cA / G, n16u);
++        const int cA = acost(nA);
++        S.a0[ph] = aunit(b * cA / G);
++        S.a1[ph] = aunit((b + 1) * cA / G);
+       }
+       S.rready[ph] = 1;
+     } else {
+@@ -818,11 +780,7 @@
+     d.nv = S.wnv[o];
+     d.boff = S.wqoff[o] + ps * d.nv * 8192;
+   } else {
+-#ifdef A_PATH_ONLY
+-    const int j = S.rr ? b + k * G : k < n1 ? S.a0[ph] + k : S.a2[ph] + (k - n1);
+-#else
+-    const int j = (S.rr && S.nW[ph] == 0) ? b + k * G : k < n1 ? S.a0[ph] + k : S.a2[ph] + (k - n1);
+-#endif
++    const int j = k < n1 ? S.a0[ph] + k : S.a2[ph] + (k - n1);
+     const int NMT = ph == 0 ? NMT1 : NMT2;
+     const int oa = j >> (ph == 0 ? 9 : 8);  // j / NMT as a shift: NMT1 = 2^9, NMT2 = 2^8 (static_assert above)
+     const int e = AORD(S, oa);
+@@ -1439,35 +1397,35 @@
+           }
+         }
+         mbar_arrive_lane0(bars_s + (NSLOT + slot) * 8, lane);
+-        continue;
+-      }
+-      constexpr int GS = NV >= 48 ? 2 : 4;  // k-steps per commit group: register budget with two m-tiles
++      } else {
++        constexpr int GS = NV >= 48 ? 2 : 4;  // k-steps per commit group: register budget with two m-tiles
+ #pragma unroll
+-      for (int jj = 0; jj < 2; jj++) {
+-        const uint32_t Sga = scale2(sa, 2 * jj), Sha = scale2(sa, 2 * jj + 1);
+-        const uint32_t Sgb = scale2(sb, 2 * jj), Shb = scale2(sb, 2 * jj + 1);
++        for (int jj = 0; jj < 2; jj++) {
++          const uint32_t Sga = scale2(sa, 2 * jj), Sha = scale2(sa, 2 * jj + 1);
++          const uint32_t Sgb = scale2(sb, 2 * jj), Shb = scale2(sb, 2 * jj + 1);
+ #pragma unroll
+-        for (int s0 = 0; s0 < 4; s0 += GS) {
+-          uint32_t A[GS][8];
++          for (int s0 = 0; s0 < 4; s0 += GS) {
++            uint32_t A[GS][8];
+ #pragma unroll
+-          for (int u = 0; u < GS; u++) {
+-            dequant(sel4(qa[jj], s0 + u), Sga, Sha, A[u][0], A[u][1], A[u][2], A[u][3]);
+-            dequant(sel4(qb[jj], s0 + u), Sgb, Shb, A[u][4], A[u][5], A[u][6], A[u][7]);
+-          }
+-          wg_fence();
++            for (int u = 0; u < GS; u++) {
++              dequant(sel4(qa[jj], s0 + u), Sga, Sha, A[u][0], A[u][1], A[u][2], A[u][3]);
++              dequant(sel4(qb[jj], s0 + u), Sgb, Shb, A[u][4], A[u][5], A[u][6], A[u][7]);
++            }
++            wg_fence();
+ #pragma unroll
+-          for (int u = 0; u < GS; u++) {
+-            const uint64_t desc = (d0 & 0xFFFFFFFF00000000ull) |
+-                                  (uint32_t)((uint32_t)d0 + (uint32_t)(((4 * jj + s0 + u) * (NV / 8) * 256) >> 4));
+-            wgmma<NV>(acc0, A[u][0], A[u][1], A[u][2], A[u][3], desc);
+-            wgmma<NV>(acc1, A[u][4], A[u][5], A[u][6], A[u][7], desc);
++            for (int u = 0; u < GS; u++) {
++              const uint64_t desc = (d0 & 0xFFFFFFFF00000000ull) |
++                                    (uint32_t)((uint32_t)d0 + (uint32_t)(((4 * jj + s0 + u) * (NV / 8) * 256) >> 4));
++              wgmma<NV>(acc0, A[u][0], A[u][1], A[u][2], A[u][3], desc);
++              wgmma<NV>(acc1, A[u][4], A[u][5], A[u][6], A[u][7], desc);
++            }
++            wg_commit();
++            wg_wait<1>();
+           }
+-          wg_commit();
+-          wg_wait<1>();
+         }
++        wg_wait<0>();
++        mbar_arrive_lane0(bars_s + (NSLOT + slot) * 8, lane);
+       }
+-      wg_wait<0>();
+-      mbar_arrive_lane0(bars_s + (NSLOT + slot) * 8, lane);
+     }
+   }
+   if (d.kind == 3) {
+@@ -2039,14 +1997,9 @@
+   }
+   if (tid < NEXP) S.cnt[tid] = ROUTE_ROWS ? __ldg(p.launch_counts + p.launch * NEXP + tid) : 0;
+   if (tid == 0) {
+-    S.rr = p.rr;
+     S.early = 0;
+     S.early2 = 0;
+     S.stag2 = 0;
+-    S.pdone = 0;
+-    S.p0end = 0;
+-    S.prdone = 0;
+-    S.cdone = 0;
+   }
+   Moves mv{0u, 0u, NEXP * 0x01010101u, NO_ID};
+ #ifdef A_PATH_ONLY
+@@ -2072,7 +2025,7 @@
+ #if defined(A_PATH_ONLY) && !defined(MPASS)
+   // <= 8-token build: request this CTA's first two phase-0 A units as soon as the routing ids land (idw), before the
+   // counts, the barrier and build_order's cold code; build_order and warp0_schedule then skip them (S.early, S.early2).
+-  if (p.M <= 8 && warp == 0 && !p.rr) {
++  if (p.M <= 8 && warp == 0) {
+     // build_order's order is ascending index for up to 8 tokens: the mask of all ids is enough
+     const int le = idw[0] - p.local_start, le2 = idw[1] - p.local_start;
+     const unsigned lm = (__reduce_or_sync(
+@@ -2087,9 +2040,9 @@
+       const int nAll = n_a * NMT1, D = min(nAll / 4, DQ_PER_CTA * G), nA = nAll - D;
+       const int P = (n_a + 1) / 2 * NMT1;
+       const bool two = n_a >= 2 && P < nA;
+-      const int cP = acost(P, 0), cA = acost(nA, 0);
+-      const int a0 = two ? aunit(b * cP / G, 0) : aunit(b * cA / G, 0);
+-      const int a1 = two ? aunit((b + 1) * cP / G, 0) : aunit((b + 1) * cA / G, 0);
++      const int cP = acost(P), cA = acost(nA);
++      const int a0 = two ? aunit(b * cP / G) : aunit(b * cA / G);
++      const int a1 = two ? aunit((b + 1) * cP / G) : aunit((b + 1) * cA / G);
+       if (a1 > a0) {
+         const int e = (int)__fns(lm, 0, a0 / NMT1 + 1), mt = a0 % NMT1;
+         mbar_expect_tx(bars_s, ASTG);
+@@ -2098,8 +2051,6 @@
+         mbar_arrive(bars_s);
+ #endif
+         S.early = 1;
+-        S.early_e = e;
+-        S.early_mt = mt;
+         if (a1 > a0 + 1) {  // phase 0's second item: the next A unit of the same range (A-only build: no W units)
+           const int u1 = a0 + 1, e1 = (int)__fns(lm, 0, u1 / NMT1 + 1), mt1 = u1 % NMT1;
+           S.stag2_e = alias_row(mv.ha, e1);
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh
+@@ -164,15 +164,6 @@
+ // N / 2 accumulator registers per thread.
+ // clang-format off
+ __device__ __forceinline__ void
+-wgmma_n16(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+-  asm volatile(
+-      "wgmma.mma_async.sync.aligned.m64n16k16.f32.bf16.bf16 "
+-      "{%0,%1,%2,%3,%4,%5,%6,%7}, "
+-      "{%8,%9,%10,%11}, %12, 1, 1, 1, 0;\n"
+-      : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]), "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7])
+-      : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "l"(desc));
+-}
+-__device__ __forceinline__ void
+ wgmma_n32(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+   asm volatile(
+       "wgmma.mma_async.sync.aligned.m64n32k16.f32.bf16.bf16 "
+@@ -273,9 +264,7 @@
+ // clang-format on
+ template <int N>
+ __device__ __forceinline__ void wgmma(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+-  if constexpr (N == 16)
+-    wgmma_n16(d, a0, a1, a2, a3, desc);
+-  else if constexpr (N == 32)
++  if constexpr (N == 32)
+     wgmma_n32(d, a0, a1, a2, a3, desc);
+   else if constexpr (N == 48)
+     wgmma_n48(d, a0, a1, a2, a3, desc);
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh
+@@ -95,7 +95,6 @@
+   p.xp = static_cast<uint8_t*>(ops.token_tiles.data_ptr());
+   p.ip = static_cast<uint8_t*>(ops.inter_tiles.data_ptr());
+   p.local_start = static_cast<int>(local_start);
+-  p.rr = 0;
+   p.w1 = static_cast<const uint8_t*>(ops.w13.data_ptr());
+   p.w2 = static_cast<const uint8_t*>(ops.w2.data_ptr());
+   p.gs1 = static_cast<const float*>(ops.w13_scale.data_ptr());
+@@ -176,7 +175,6 @@
+   LaunchKernel(chunks, CHUNK_TOKENS, device.unwrap())(
+       route_rows_kernel, ids, weights, layout_tokens, layout_start, table);
+   p.M = MAXM;
+-  p.dqgrab = 2;  // as the 8-slot builds above one token
+   p.x = static_cast<const __nv_bfloat16*>(hidden_states.data_ptr());
+   p.out = static_cast<__nv_bfloat16*>(out.data_ptr());
+   p.token_rows = table.token_rows;
+@@ -253,7 +251,6 @@
+       num_blocks,
+       maps);
+   p.M = static_cast<int>(total_tokens);
+-  p.dqgrab = p.M == 1 ? 1 : 2;
+   p.x = static_cast<const __nv_bfloat16*>(hidden_states.data_ptr());
+   p.ids = static_cast<const int*>(topk_ids.data_ptr());
+   p.topw = static_cast<const float*>(topk_weights.data_ptr());
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh b/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
+@@ -6,7 +6,7 @@
+ // interleaved RoPE on sliding layers); the output matches SGLang's FA3 chain up to f32 summation order:
+ //   S = Q.K^T with FP8 wgmma into f32; running max in f32; P = ex2(S*cs + (8 - m)) in f32 (FA3's FP8 offset of 8);
+ //   row sum of the unrounded f32 P; P rounded to e4m3 (satfinite) for P.V (FP8 wgmma into f32);
+-//   split partials in f32; output O * (rcp(l) * v_scale) rounded to bf16, then RMS norm x sigmoid(gate).
++//   split partials in f32; output O * rcp(l) rounded to bf16, then RMS norm x sigmoid(gate). K / V cache scales are 1.
+ //
+ // attn8_kernel (one consumer warpgroup per KV head) and attn8w_kernel (both consumers on alternating key tiles,
+ // for long per-CTA ranges): 1 producer warpgroup (cp.async row gathers, V^T transpose) + 2 consumers per CTA,
+@@ -57,12 +57,10 @@
+   const int64_t* cache_loc;  // [B*8]: cache row of each new token
+   uint8_t* k_cache;          // [rows, Hkv*64] e4m3
+   uint8_t* v_cache;
+-  const float* k_scale;  // [] f32 (1 in serving)
+-  const float* v_scale;
+   float* gpart;        // [B, ngrp, K, 128, PSTR] f32 workspace (K > 1), zero between calls
+   int* counter;        // [B, ngrp, C] int32 workspace (K > 1), zero between calls
+   __nv_bfloat16* out;  // [B*8, Hq*64] bf16
+-  int B, Hq, Hkv, qkv_stride, pt_stride, window, rope, K, ngrp, norm_lanes;
++  int Hq, Hkv, qkv_stride, pt_stride, window, rope, K, ngrp, norm_lanes;
+   float qk_scale, eps;
+ };
+ 
+@@ -413,11 +411,10 @@
+   if (last) *ctr = 0;
+   return last;
+ }
+-// One output row (token, query head), 16 threads x 4 dims: FA3's epilogue x = bf16(o * (rcp(l) * v_scale)), then the
+-// serving norm-gate: f32 sum of squares, rstd = rsqrt(ss / 64 + eps), y = (x * rstd) * (1 / (1 + exp(-g))), bf16.
+-SGL_DEVICE void
+-finalize_row(const Params& p, const Part4& a, float vs, uint2 gv, size_t tok, int qh, int d4, bool act) {
+-  const float inv = (act && a.l > 0.f) ? rcp_approx(a.l) * vs : 0.f;
++// One output row (token, query head), 16 threads x 4 dims: FA3's epilogue x = bf16(o * rcp(l)) at v_scale 1, then the
++// output norm-gate: f32 sum of squares, rstd = rsqrt(ss / 64 + eps), y = (x * rstd) * (1 / (1 + exp(-g))), bf16.
++SGL_DEVICE void finalize_row(const Params& p, const Part4& a, uint2 gv, size_t tok, int qh, int d4, bool act) {
++  const float inv = (act && a.l > 0.f) ? rcp_approx(a.l) : 0.f;
+   const float x0 = bf16r(a.o.x * inv), x1 = bf16r(a.o.y * inv), x2 = bf16r(a.o.z * inv), x3 = bf16r(a.o.w * inv);
+   float ss = fmaf(x0, x0, 0.f);
+   ss = fmaf(x1, x1, ss);
+@@ -534,7 +531,7 @@
+ // Consumer threads (ct = 0..255). Q8 gets the 128 e4m3 query rows (64B-swizzled, per KV head);
+ // if this CTA attends to the block's own keys, newkv gets its 16 K and 16 V e4m3 rows,
+ // which the CTA whose range ends at the block's last key also writes to the cache.
+-//   q, k: stock_qk -> (k only) [/ k_scale -> bf16] -> e4m3 (RN, satfinite); v: bf16 -> [/ v_scale -> bf16] -> e4m3
++//   q, k: stock_qk -> e4m3 (RN, satfinite); v: bf16 -> e4m3 (unit cache scales)
+ SGL_DEVICE void prep_rows(
+     const Params& p,
+     int ct,
+@@ -546,9 +543,7 @@
+     const float* sct,
+     const int64_t* scl,
+     uint8_t* Q8,
+-    uint8_t* newkv,
+-    float ks,
+-    float vs) {
++    uint8_t* newkv) {
+   const int row_bytes = p.Hkv * 64;
+ #pragma unroll 1
+   for (int r0 = 0; r0 < NQ + (has_new ? NKV : 0); r0 += 256 / 8) {
+@@ -581,15 +576,10 @@
+     float z[8];
+     if (kind != 2) {
+       stock_qk(x, ssum, p.eps, p.rope != 0, reinterpret_cast<const float2*>(sct) + j * 32 + 4 * u, z);
+-      if (kind == 1 && ks != 1.f) {
+-#pragma unroll
+-        for (int e = 0; e < 8; e++)
+-          z[e] = bf16r(__fdiv_rn(z[e], ks));
+-      }
+     } else {
+ #pragma unroll
+       for (int e = 0; e < 8; e++)
+-        z[e] = (vs != 1.f) ? bf16r(__fdiv_rn(x[e], vs)) : x[e];
++        z[e] = x[e];
+     }
+     uint2 w;
+     w.x = pack4_e4m3(z[0], z[1], z[2], z[3]);
+@@ -667,7 +657,6 @@
+   cluster_arrive();
+   asm volatile("griddepcontrol.wait;" ::: "memory");
+   const int s = __ldg(p.cache_seqlens + b) - L;
+-  const float ks = __ldg(p.k_scale), vs = __ldg(p.v_scale);
+   stage_inputs(p, tid, tok0, grp, rank, C, nmine, qstg, kvstg, scl, spos, gs);
+   const int* ptab = p.page_table + (size_t)b * p.pt_stride;
+   int p0, p1, ntiles;
+@@ -727,7 +716,7 @@
+       issue_idx(tl);
+   }
+   cp_commit();
+-  const float cs = p.qk_scale * ks * 1.4426950408889634f;
++  const float cs = p.qk_scale * 1.4426950408889634f;
+   const bool has_new = p1 > s && p1 > p0;
+   const bool writer = p1 == s + L && p1 > p0;
+   cp_wait<1>();
+@@ -749,7 +738,7 @@
+       }
+       named_bar(2, NT8 - 128);
+     }
+-    prep_rows(p, tid - 128, has_new, writer, grp, qstg, kvstg, sct, scl, Q8, newkv, ks, vs);
++    prep_rows(p, tid - 128, has_new, writer, grp, qstg, kvstg, sct, scl, Q8, newkv);
+   }
+   named_bar(1, NT8);
+   fence_async_smem();
+@@ -942,7 +931,7 @@
+     const int j = row >> 4, qh = grp * 16 + (row & 15);
+     if (p.K == 1) {
+       const uint2 gv = act ? *reinterpret_cast<const uint2*>(gs + ri * 128 + d4 * 8) : make_uint2(0, 0);
+-      finalize_row(p, a, vs, gv, tok0 + j, qh, d4, act);
++      finalize_row(p, a, gv, tok0 + j, qh, d4, act);
+     } else if (act) {
+       float* gp = p.gpart + ((size_t)((b * p.ngrp + grp) * p.K + kc) * ROWS + row) * PSTR;
+       reinterpret_cast<float4*>(gp)[d4] = a.o;
+@@ -968,7 +957,7 @@
+     if (act) zero_global(gp0, (size_t)ROWS * PSTR, p.K, d4);
+     const int j = row >> 4, qh = grp * 16 + (row & 15);
+     const uint2 gv = act ? *reinterpret_cast<const uint2*>(gs + ri * 128 + d4 * 8) : make_uint2(0, 0);
+-    finalize_row(p, a, vs, gv, tok0 + j, qh, d4, act);
++    finalize_row(p, a, gv, tok0 + j, qh, d4, act);
+   }
+ }
+ 
+@@ -1019,13 +1008,10 @@
+   cluster_arrive();
+   asm volatile("griddepcontrol.wait;" ::: "memory");
+   const int s = __ldg(p.cache_seqlens + b) - L;
+-  const float ks = __ldg(p.k_scale), vs = __ldg(p.v_scale);
+   stage_inputs(p, tid, tok0, grp, rank, C, nmine, qstg, kvstg, scl, spos, gs);
+   const int* ptab = p.page_table + (size_t)b * p.pt_stride;
+   int p0, p1, ntiles;
+   key_range(p, s, nparts, q, p0, p1, ntiles);
+-  const bool reordered = p.window != 0 && ntiles > 1 && p0 + TILE * (ntiles - 1) >= s;
+-  auto ptile = [&](int tl) { return reordered ? (tl == 0 ? ntiles - 1 : tl - 1) : tl; };
+   const int maxpos = p.pt_stride;
+   const uint8_t* kbase = p.k_cache + grp * (HG * 64);
+   const uint8_t* vbase = p.v_cache + grp * (HG * 64);
+@@ -1042,7 +1028,7 @@
+   auto issue_idx = [&](int tl) {
+     if (tl < ntiles && (lane & 7) < 4) {
+       const int k = lane & 7, tk = ftk + 16 * k;
+-      const int pos = p0 + ptile(tl) * TILE + tk;
++      const int pos = p0 + tl * TILE + tk;
+       const bool ok = pos < maxpos;
+       cp_async4(smem_u32(idxr + (tl % (2 * ST8)) * TILE + 4 * ftk + k), ptab + (ok ? pos : 0), ok ? 4 : 0);
+     }
+@@ -1050,10 +1036,10 @@
+   auto issue_gather = [&](int tl, bool with_new) {
+     if (tl < ntiles) {
+       const uint32_t kst = kring_u + (tl % ST8) * KSTAGE, vst = vland_u + (tl % NVL) * KSTAGE;
+-      const int ptl = ptile(tl), base = p0 + ptl * TILE;
++      const int base = p0 + tl * TILE;
+       const int4 r4 = *reinterpret_cast<const int4*>(idxr + (tl % (2 * ST8)) * TILE + 4 * ftk);
+       const uint32_t r[4] = {(uint32_t)r4.x, (uint32_t)r4.y, (uint32_t)r4.z, (uint32_t)r4.w};
+-      if (base + TILE <= min(s, maxpos) && ptl * TILE + TILE <= p1 - p0) {
++      if (base + TILE <= min(s, maxpos) && tl * TILE + TILE <= p1 - p0) {
+ #pragma unroll
+         for (int k = 0; k < 4; k++) {
+           const uint64_t off = (uint64_t)r[k] * (uint32_t)row_bytes;
+@@ -1090,7 +1076,7 @@
+       issue_idx(tl);
+   }
+   cp_commit();
+-  const float cs = p.qk_scale * ks * 1.4426950408889634f;
++  const float cs = p.qk_scale * 1.4426950408889634f;
+   const bool has_new = p1 > s && p1 > p0;
+   const bool writer = p1 == s + L && p1 > p0;
+   cp_wait<1>();
+@@ -1103,21 +1089,11 @@
+       cp_commit();
+     }
+   } else {
+-    if (p.rope) {
+-      for (int k = tid - 128; k < L * 32; k += NT8 - 128) {
+-        const int j = k >> 5, i = k & 31;
+-        const float* row = p.cos_sin + spos[j] * 64;
+-        sct[2 * k] = __ldg(row + i);
+-        sct[2 * k + 1] = __ldg(row + 32 + i);
+-      }
+-      named_bar(2, NT8 - 128);
+-    }
+-    prep_rows(p, tid - 128, has_new, writer, grp, qstg, kvstg, sct, scl, Q8, newkv, ks, vs);
++    prep_rows(p, tid - 128, has_new, writer, grp, qstg, kvstg, sct, scl, Q8, newkv);
+   }
+   named_bar(1, NT8);
+   fence_async_smem();
+   __syncthreads();
+-  const int safe_lo = p.window ? (s + L - p.window) : -2147483647;
+   const int safe_hi = min(p1, s + 1);
+   if (wg == 0) {
+     asm volatile("setmaxnreg.dec.sync.aligned.u32 56;\n" ::: "memory");
+@@ -1126,7 +1102,7 @@
+       for (int tl = 0; tl < min(ntiles, PD8); tl++) {
+ #pragma unroll
+         for (int k = 0; k < 4; k++) {
+-          const int tk = ftk + 16 * k, pos = p0 + ptile(tl) * TILE + tk;
++          const int tk = ftk + 16 * k, pos = p0 + tl * TILE + tk;
+           if (pos >= s && pos < s + L && pos < p1) {
+             *reinterpret_cast<uint4*>(kring + (tl % ST8) * KSTAGE + so[k]) =
+                 reinterpret_cast<const uint4*>(newkv + (pos - s) * 256)[fc];
+@@ -1232,15 +1208,15 @@
+     for (int it = cw; it < ntiles; it += 2) {
+       fence_f(sa);
+       fence_f(sb);
+-      const int pos0 = p0 + ptile(it) * TILE;
+-      if ((pos0 + TILE > safe_hi) || (pos0 < safe_lo)) {
++      const int pos0 = p0 + it * TILE;
++      if (pos0 + TILE > safe_hi) {
+ #pragma unroll
+         for (int i = 0; i < 8; i++)
+ #pragma unroll
+           for (int e = 0; e < 4; e++) {
+             const int kp = pos0 + 8 * i + 2 * t + (e & 1);
+             const int j = 2 * warp + (e >> 1);
+-            const bool ok = kp >= p0 && kp < p1 && kp <= s + j && (p.window == 0 || kp > s + j - p.window);
++            const bool ok = kp >= p0 && kp < p1 && kp <= s + j;
+             if (!ok) {
+               sa[4 * i + e] = -INFINITY;
+               sb[4 * i + e] = -INFINITY;
+@@ -1400,7 +1376,7 @@
+     const int j = row >> 4, qh = grp * 16 + (row & 15);
+     if (p.K == 1) {
+       const uint2 gv = act ? *reinterpret_cast<const uint2*>(gs + ri * 128 + d4 * 8) : make_uint2(0, 0);
+-      finalize_row(p, a, vs, gv, tok0 + j, qh, d4, act);
++      finalize_row(p, a, gv, tok0 + j, qh, d4, act);
+     } else if (act) {
+       float* gp = p.gpart + ((size_t)((b * p.ngrp + grp) * p.K + kc) * ROWS + row) * PSTR;
+       reinterpret_cast<float4*>(gp)[d4] = a.o;
+@@ -1426,7 +1402,7 @@
+     if (act) zero_global(gp0, (size_t)ROWS * PSTR, p.K, d4);
+     const int j = row >> 4, qh = grp * 16 + (row & 15);
+     const uint2 gv = act ? *reinterpret_cast<const uint2*>(gs + ri * 128 + d4 * 8) : make_uint2(0, 0);
+-    finalize_row(p, a, vs, gv, tok0 + j, qh, d4, act);
++    finalize_row(p, a, gv, tok0 + j, qh, d4, act);
+   }
+ }
+ 
+@@ -1511,7 +1487,6 @@
+   const __nv_bfloat16* qrow0 = p.qkv + tok0 * p.qkv_stride;
+   const int* ptab = p.page_table + (size_t)b * p.pt_stride;
+   const int P = __ldg(p.cache_seqlens + b) - L;
+-  const float ks = __ldg(p.k_scale), vs = __ldg(p.v_scale);
+   const int qr = tid >> 3, qd = (tid & 7) * 8;
+   const int qtok = 4 * th + (qr >> 3);
+   int64_t cl = 0;
+@@ -1600,15 +1575,10 @@
+     float z[8];
+     if (kind == 0) {
+       stock_qk(x, ssum, p.eps, p.rope != 0, sct + tk * 32 + ch * 4, z);
+-      if (ks != 1.f) {
+-#pragma unroll
+-        for (int e = 0; e < 8; e++)
+-          z[e] = bf16r(__fdiv_rn(z[e], ks));
+-      }
+     } else {
+ #pragma unroll
+       for (int e = 0; e < 8; e++)
+-        z[e] = (vs != 1.f) ? bf16r(__fdiv_rn(x[e], vs)) : x[e];
++        z[e] = x[e];
+     }
+     uint2 w;
+     w.x = pack4_e4m3(z[0], z[1], z[2], z[3]);
+@@ -1712,7 +1682,7 @@
+   mA = fmaxf(mA, __shfl_xor_sync(0xffffffffu, mA, 2));
+   mB = fmaxf(mB, __shfl_xor_sync(0xffffffffu, mB, 1));
+   mB = fmaxf(mB, __shfl_xor_sync(0xffffffffu, mB, 2));
+-  const float cs = p.qk_scale * ks * 1.4426950408889634f;
++  const float cs = p.qk_scale * 1.4426950408889634f;
+   const float msA = mA * cs, msB = mB * cs;  // log2 units; -inf stays -inf
+   const float nA = (mA == -INFINITY) ? 0.f : OFFSET - msA, nB = (mB == -INFINITY) ? 0.f : OFFSET - msB;
+   float o[8][4];
+@@ -1823,7 +1793,7 @@
+       a1 = fmaf(w, hv.y, a1);
+       ls = fmaf(w, ml.y, ls);
+     }
+-    const float inv = ls > 0.f ? rcp_approx(ls) * vs : 0.f;
++    const float inv = ls > 0.f ? rcp_approx(ls) : 0.f;
+     const float x0 = bf16r(a0 * inv), x1 = bf16r(a1 * inv);
+     float ss = fmaf(x1, x1, x0 * x0);
+ #pragma unroll
+@@ -1897,8 +1867,7 @@
+ /// \param cache_seqlens [B] int32 cached tokens of each request including the block's 8.
+ /// \param page_table [B, W] int32 cache row of each position (page size 1); read below `cache_seqlens - 8`.
+ /// \param cache_loc [8 B] int64 cache row of each new token.
+-/// \param k_cache, v_cache [rows, Hkv * 64] fp8 e4m3; the 8 B new rows are written.
+-/// \param k_scale, v_scale [1] fp32 cache scales.
++/// \param k_cache, v_cache [rows, Hkv * 64] fp8 e4m3 with scale 1; the 8 B new rows are written.
+ /// \param gpart fp32 workspace of at least B * Hkv / 2 * num_clusters * 128 * 68 values; zero at first use.
+ /// \param counter int32 workspace of at least B * Hkv / 2 * cluster_size values; zero at first use.
+ /// \param out [8 B, Hq * 64] bf16, every row written.
+@@ -1918,8 +1887,6 @@
+     tvm::ffi::TensorView cache_loc,
+     tvm::ffi::TensorView k_cache,
+     tvm::ffi::TensorView v_cache,
+-    tvm::ffi::TensorView k_scale,
+-    tvm::ffi::TensorView v_scale,
+     tvm::ffi::TensorView gpart,
+     tvm::ffi::TensorView counter,
+     tvm::ffi::TensorView out,
+@@ -1949,7 +1916,6 @@
+   TensorMatcher({batch}).with_dtype<int32_t>().with_device(device).verify(cache_seqlens);
+   TensorMatcher({batch, table_width}).with_dtype<int32_t>().with_device(device).verify(page_table);
+   TensorMatcher({cache_rows, kv_width}).with_dtype<fp8_e4m3_t>().with_device(device).verify(k_cache).verify(v_cache);
+-  TensorMatcher({1}).with_dtype<fp32_t>().with_device(device).verify(k_scale).verify(v_scale);
+   TensorMatcher({gpart_size}).with_dtype<fp32_t>().with_device(device).verify(gpart);
+   TensorMatcher({counter_size}).with_dtype<int32_t>().with_device(device).verify(counter);
+   if (window != 0) {
+@@ -1968,6 +1934,8 @@
+   CHECK_HOST(qkv_width.unwrap() == (2 * num_q_heads + 2 * num_kv_heads) * 64) << "qkv width " << qkv_width.unwrap();
+   CHECK_HOST(kernel >= 0 && kernel <= 2) << "kernel " << kernel;
+   CHECK_HOST(norm_lanes == 16 || norm_lanes == 32) << "norm_lanes " << norm_lanes;
++  // attn8w has no sliding-window or RoPE path.
++  CHECK_HOST(kernel != 1 || window == 0) << "attn8w takes full layers only, got window " << window;
+   if (kernel == 2) {
+     CHECK_HOST(window == 2048 && num_clusters == 1 && cluster_size == 16)
+         << "lean8s takes window 2048 in one cluster of 16, got window " << window;
+@@ -1993,12 +1961,9 @@
+   p.cache_loc = static_cast<const int64_t*>(cache_loc.data_ptr());
+   p.k_cache = static_cast<uint8_t*>(k_cache.data_ptr());
+   p.v_cache = static_cast<uint8_t*>(v_cache.data_ptr());
+-  p.k_scale = static_cast<const float*>(k_scale.data_ptr());
+-  p.v_scale = static_cast<const float*>(v_scale.data_ptr());
+   p.gpart = static_cast<float*>(gpart.data_ptr());
+   p.counter = static_cast<int*>(counter.data_ptr());
+   p.out = static_cast<__nv_bfloat16*>(out.data_ptr());
+-  p.B = static_cast<int>(num_requests);
+   p.Hq = static_cast<int>(num_q_heads);
+   p.Hkv = static_cast<int>(num_kv_heads);
+   p.qkv_stride = static_cast<int>(qkv_width.unwrap());
+diff --git a/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py b/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py
+--- a/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py
++++ b/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py
+@@ -73,7 +73,6 @@
+ 
+     partials: torch.Tensor
+     counters: torch.Tensor
+-    unit_scale: torch.Tensor
+ 
+ 
+ @cache_once
+@@ -201,7 +200,6 @@
+             num_sms * _PARTIAL_VALUES, dtype=torch.float32, device=device
+         ),
+         counters=torch.zeros(num_sms, dtype=torch.int32, device=device),
+-        unit_scale=torch.ones(1, dtype=torch.float32, device=device),
+     )
+ 
+ 
+@@ -227,8 +225,8 @@
+     ``positions`` int64 ``[8 B]``, ``cos_sin_cache`` fp32 ``[max_position, 64]`` on RoPE
+     layers and None otherwise, ``cache_seqlens`` int32 ``[B]`` counting the block,
+     ``page_table`` int32 ``[B, W]`` and ``cache_loc`` int64 ``[8 B]`` with page size 1,
+-    ``k_cache`` / ``v_cache`` fp8 e4m3 ``[rows, Hkv * 64]`` (the block's rows are
+-    written). ``window`` is the keys a query sees including itself on a sliding layer
++    ``k_cache`` / ``v_cache`` fp8 e4m3 ``[rows, Hkv * 64]`` with unit scales (the
++    block's rows are written). ``window`` is the keys a query sees including itself on a sliding layer
+     (RoPE on) and 0 on a full layer (RoPE off).
+     """
+     workspace = verify_attention_workspace(qkv.device)
+@@ -246,8 +244,6 @@
+         cache_loc,
+         k_cache,
+         v_cache,
+-        workspace.unit_scale,
+-        workspace.unit_scale,
+         workspace.partials,
+         workspace.counters,
+         out,

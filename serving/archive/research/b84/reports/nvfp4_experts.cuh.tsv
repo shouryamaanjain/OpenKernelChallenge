@@ -1,0 +1,52 @@
+1	5	372	219	// Routed NVFP4 experts of one Muse Spark expert-parallel rank as one persistent kernel.
+53	55	333	120	// One slot per row is the route-row build: every input row is one local route of a token. Launch l takes rows
+79	82	457	106	// W stage: a unit's m-tiles x one granule (128 K) of weights (one 3-D tensor-map copy), then the token tile
+107	108	176	112	// Rows per copy of the inter / zbuf scratch and of prev_routes: the same in every build, because calls of
+114	115	227	98	// Padding rows of a launch's packed W-pass tiles: at most 16 P - 1 per expert of P passes (nv rounds ceil(ne / P)
+130	131	154	120	// control words in global memory (zero between calls), offsets within a counter set: C_DQ + ph pool claims,
+134	135	207	121	// Route-row launches release the token-tile packing per block of packing rounds (set-relative ctrl words
+149	150	230	116	// Schedule cost of a W unit by token variant, in the units of CA. Measured on H200 (unit time medians of ~19.5 /
+152	155	438	119	// Wide units (8 m-tiles): WC64 x stage cycles / 1383, stage cycles measured on H100 (920 at 96, 1088 at 128 tokens);
+181	182	186	119	// The token builds take replicas. Those of at most 32 tokens decide the moves in warp 0 at kernel start, which
+307	310	451	114	// Replicas: a rank's bank can hold copies of other ranks' experts, listed for all ranks in table p.rep (count, then
+358	360	328	117	// Bytes a W13 unit of nv tokens stages for W2 (its m-tiles x 8 inter features x nv tokens, bf16): a 16-m-tile unit
+421	423	346	118	// This CTA's work in phase ph: W units i = r G + (r even ? b : G - 1 - b) (snake over CTAs, counted in build_order),
+518	519	226	115	// <= 8 token build: active experts in ascending index (a unit's cost does not depend on its <= 8 columns, so
+553	554	194	119	// A-only phase 0 (no expert with WMIN+ tokens): this CTA's first A unit is known now (the two-group split below);
+683	684	228	114	// Dynamic pool: none once a phase's W units cover the grid (measured on H200); else DQ_PER_CTA per CTA, which
+697	698	210	116	// two expert groups, each split over all CTAs, the first group's share first: phase 1 starts on experts
+716	717	183	112	// Consumer warps 1-7: per-expert pair lists in token order (deterministic, identical in every CTA), built while warp 0
+775	776	213	114	// Item k of phase ph of this CTA: its A units (a contiguous range), then its W units (snake rows). A-first keeps W2
+862	863	194	117	// descriptor first (the slot is free): the loader sees the unit before the in-flight cap releases its weights,
+867	868	209	117	// At most DEPTHF A stages in flight (issued, not landed): the SM's other fetches (B rows, counters, code) queue
+877	878	226	115	// An expert with more than 8 tokens runs as several column passes over the same weights (MPASS); its
+924	925	231	120	// Loader warp (lane 0): the token tile of every W stage, one TMA from the packed tiles (xp: written by every CTA
+950	951	221	119	// the unit's token rows into L1 (one 16-B .ca chunk per 32-B sector, up to 3 rows: L1 next to the ring),
+1009	1010	184	115	// One item of the W13 token-tile packing (xp, by the helper warps of all CTAs): (token, 64-K chunk), 128 B of x
+1087	1088	240	118	// Sentinel restore, off the critical path: record this call's routing for the next call, and reset to 0xFFFF the rows
+1103	1104	237	117	// Phase handoff: once the W13 count of the first expert of each phase-1 A range completes, pull its inter rows into
+1183	1184	180	115	// No W13 count poll: the rows' sentinels tell complete rows from unwritten ones, and at the hand-off a poll
+1281	1284	411	115	// W epilogues as rolled loops (two accumulator quads per iteration, then the register array shifts down by 8 with
+1290	1291	198	119	// feature within the W2 stage (mtl: m-tile within the 16 of that stage). A wide unit is the stage's first or second
+1339	1341	277	110	// W unit: 16 m-tiles, full K in 32 stages of one granule (128 K). Warp w = 4 wg + wi takes m-tiles 8 wg + wi and
+1384	1386	322	121	// 16 tokens: mma.sync (m16n8k16, two n-tiles) instead of RS wgmma, whose ~20 issue cycles per instruction do
+1470	1471	233	117	// Wide W unit: 8 m-tiles, full K in 32 stages; warp w takes m-tile w for all 65-128 tokens of the pass. The k order and
+1500	1501	186	113	// k-steps per commit group (measured on H100: 4 is no faster). The stage drains before its slot is released;
+1564	1565	200	112	// every lane's partial must be visible to the reducer when it sees the barrier: warp barrier, then a release
+1593	1594	184	121	// load_b fills them before first use (key_prev = -1); left undefined, ptxas keeps their registers live
+1603	1604	234	114	// W13 B fragments are the x rows of the unit's tokens: an expert with the same token columns (every expert
+1683	1684	227	118	// Reducer warp: for every A unit, in order, sum the consumer warps' partials and run the epilogue (global stores
+1689	1690	219	112	// n = -2, -1: dry passes through this loop body (an A unit of each kind with no columns: scratch-row stores, no
+1745	1746	199	115	// This thread's slice of the z row of a token's route r. row is lane r's row of the token (route rows, see
+1752	1754	326	120	// Requests this thread's slice of each local route's z of token t into stage ([route][2][32 lanes]; the caller commits)
+1786	1787	229	118	// Any 0xFFFF halfword in a lane's 32 B of z (has_sent4 of both halves, as one OR of per-word flags): a halfword h is
+1801	1804	463	121	// out[t] = sum over t's local slots of topw * z / rms(z). Token t goes to CTA t % grid; consumer warp w takes
+1810	1811	161	104	// this lane's 16 post-norm weights, in registers for the whole combine: per-route shared-memory reads would be
+1927	1928	215	102	// warp 0 at kernel start: the expert order and schedule (build_order), phase 0's cost-balanced A range when it has W
+1933	1934	154	113	// phase 0's cost-balanced A range of a CTA with W units is built here, not on the reducer warp, whose cold code
+1938	1939	171	100	// The first weights: thread 0 claims slot 0 for phase 0's first A unit and starts its TMA here, before the
+1992	1993	162	107	// A launch past the call's last token has no rows either: it leaves before taking part in the call protocol, so
+1999	2000	229	121	// control counters: two sets alternating by call (generation = exits so far / CTAs); the previous call (stream
+2062	2063	239	111	// <= 8-token build: request this CTA's first two phase-0 A units as soon as the routing ids land (idw), before the
+2125	2126	182	116	// routing ids -> shared memory once (all loads in flight together), then counts with one shared atomic per
+2197	2198	239	120	// While warp 0 builds the schedule: epilogue / combine constants to shared memory (cp.async by warps 1-7), and this

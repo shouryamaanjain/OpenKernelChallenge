@@ -1,0 +1,40 @@
+diff -ru src_w16/nvfp4_experts.cuh src_w16_b/nvfp4_experts.cuh
+--- src_w16/nvfp4_experts.cuh	2026-11-16 11:56:17.818311561 +0000
++++ src_w16_b/nvfp4_experts.cuh	2026-11-16 12:08:33.594885457 +0000
+@@ -1374,13 +1374,18 @@
+       const uint64_t d0 = bdesc(ring_s + slot * SLOT + wst(NV));
+       const unsigned char* ga = ring + slot * SLOT + m0 * GRAN;
+       const unsigned char* gb = ring + slot * SLOT + m1 * GRAN;
+-      const uint32_t sa = *reinterpret_cast<const uint32_t*>(ga + 1024 + lane * 4);
+-      const uint32_t sb = *reinterpret_cast<const uint32_t*>(gb + 1024 + lane * 4);
++      // b77 w16 (b): 80..128-token passes load the code words and the scale word per jj (below)
++      constexpr bool JJL = NV > 64;
++      uint32_t sa = 0, sb = 0;
+       uint4 qa[2], qb[2];
++      if constexpr (!JJL) {
++        sa = *reinterpret_cast<const uint32_t*>(ga + 1024 + lane * 4);
++        sb = *reinterpret_cast<const uint32_t*>(gb + 1024 + lane * 4);
+ #pragma unroll
+-      for (int jj = 0; jj < 2; jj++) {
+-        qa[jj] = *reinterpret_cast<const uint4*>(ga + jj * 512 + lane * 16);
+-        qb[jj] = *reinterpret_cast<const uint4*>(gb + jj * 512 + lane * 16);
++        for (int jj = 0; jj < 2; jj++) {
++          qa[jj] = *reinterpret_cast<const uint4*>(ga + jj * 512 + lane * 16);
++          qb[jj] = *reinterpret_cast<const uint4*>(gb + jj * 512 + lane * 16);
++        }
+       }
+       if constexpr (NV == 16) {
+         // 16 tokens: mma.sync (m16n8k16, two n-tiles) instead of RS wgmma, whose ~20 issue cycles per instruction do
+@@ -1422,6 +1427,12 @@
+         constexpr int GS = NV > 64 ? W16_GS_WIDE : NV >= 48 ? 2 : 4;  // k-steps per commit group: register budget with two m-tiles
+ #pragma unroll
+         for (int jj = 0; jj < 2; jj++) {
++          if constexpr (JJL) {
++            sa = *reinterpret_cast<const uint32_t*>(ga + 1024 + lane * 4);
++            sb = *reinterpret_cast<const uint32_t*>(gb + 1024 + lane * 4);
++            qa[jj] = *reinterpret_cast<const uint4*>(ga + jj * 512 + lane * 16);
++            qb[jj] = *reinterpret_cast<const uint4*>(gb + jj * 512 + lane * 16);
++          }
+           const uint32_t Sga = scale2(sa, 2 * jj), Sha = scale2(sa, 2 * jj + 1);
+           const uint32_t Sgb = scale2(sb, 2 * jj), Shb = scale2(sb, 2 * jj + 1);
+ #pragma unroll

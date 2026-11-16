@@ -1,0 +1,49 @@
+diff -ru src_w16/nvfp4_experts.cuh src_w16_d/nvfp4_experts.cuh
+--- src_w16/nvfp4_experts.cuh	2026-11-16 11:56:17.818311561 +0000
++++ src_w16_d/nvfp4_experts.cuh	2026-11-16 12:08:33.600156566 +0000
+@@ -1472,6 +1472,24 @@
+   }
+ }
+ 
++// b77 w16 (d): the 80..128-token W unit as a called function, so the caller's persistent state is saved around
++// the call (once per unit) instead of inside the stage loop
++template <int NV>
++__device__ __noinline__ void run_w_ni(
++    const Params& p,
++    const Sched& S,
++    const Desc& d,
++    const unsigned char* ring,
++    uint32_t ring_s,
++    uint32_t bars_s,
++    int n0,
++    int warp,
++    int lane,
++    float4* part,
++    int na) {
++  run_w<NV>(p, S, d, ring, ring_s, bars_s, n0, warp, lane, part, na);
++}
++
+ // Wide W unit: 8 m-tiles, full K in 32 stages; warp w takes m-tile w for all 65-128 tokens of the pass. The k order and
+ // arithmetic per (row, token) match run_w, so a route gets the same bits whichever of the two runs its expert.
+ template <int NV>
+@@ -1637,16 +1655,16 @@
+         break;
+       // b77 w16: 80..128-token passes through run_w (two m-tiles per warp, 16 m-tile units)
+       case 80:
+-        run_w<80>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        run_w_ni<80>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+       case 96:
+-        run_w<96>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        run_w_ni<96>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+       case 112:
+-        run_w<112>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        run_w_ni<112>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+       default:
+-        run_w<128>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        run_w_ni<128>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+     }
+ #endif

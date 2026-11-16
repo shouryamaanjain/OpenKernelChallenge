@@ -1,0 +1,358 @@
+1	"""Routed NVFP4 experts of one Muse Spark expert-parallel rank as one persistent kernel.
+2	
+3	One launch replaces the Marlin chain (align, gate/up GEMM, SiLU, down GEMM, post-expert
+4	finalize) for W4A16 on Hopper; a call above 1,024 tokens runs as launches of up to 20,480
+5	local routes. The weights stay NVFP4: `pack_muse_spark_nvfp4_experts`
+6	only permutes codes and re-encodes block scales exactly into the unit layout the kernel
+7	streams with TMA. Every BF16 rounding point of the Marlin chain is kept, so outputs differ
+8	from it only by fp32 summation order.
+9	"""
+10	
+11	from __future__ import annotations
+12	
+13	from typing import TYPE_CHECKING
+14	
+15	import msgspec
+16	import torch
+17	
+18	from sglang.kernels.jit.utils import cache_once, load_jit
+19	from sglang.kernels.jit.utils.arch import get_activation_cuda_cflags
+20	from sglang.kernels.kernel_api_logging import debug_kernel_api
+21	
+22	if TYPE_CHECKING:
+23	    from tvm_ffi.module import Module
+24	
+25	# Fixed by the kernel: one EP8 rank of Muse Spark Open.
+26	NUM_LOCAL_EXPERTS = 32
+27	HIDDEN_SIZE = 4096
+28	TOP_K = 8
+29	# The post-expert RMSNorm the kernel applies: weight first, then normalize with this eps.
+30	POST_NORM_EPS = 1e-8
+31	# Tokens per launch (kernel MAXM): the route lists must fit in shared memory.
+32	_MAX_TOKENS_PER_LAUNCH = 1024
+33	_MAX_PAIRS = _MAX_TOKENS_PER_LAUNCH * TOP_K
+34	# Rows of a route-row launch (one local route per row; MAXM of that build). Every launch
+35	# streams a pass of each expert it touches once more, so one launch should hold a whole
+36	# call: 16,384 tokens (the largest default --chunked-prefill-size) put 16,384 routes on
+37	# the mean of 8 ranks; 25% above that is arbitrary.
+38	_MAX_ROWS_PER_LAUNCH = 20480
+39	# Kernel SCRATCH_PAIRS: rows per copy of the row scratch, the same for every build.
+40	_SCRATCH_ROWS = max(_MAX_PAIRS, _MAX_ROWS_PER_LAUNCH)
+41	# Kernel LAUNCH_FILL_ROWS: a token's rows stay in one launch, so the next token opens a
+42	# new launch once this many rows are laid out.
+43	_LAUNCH_FILL_ROWS = _MAX_ROWS_PER_LAUNCH - (TOP_K - 1)
+44	_LAYOUT_CHUNK_TOKENS = 256  # kernel CHUNK_TOKENS (route-row layout)
+45	# Kernel WMAXN: routes of the widest expert pass.
+46	_MAX_ROUTES_PER_PASS = 128
+47	# Kernel TILE_PAD_ROWS: padding rows of a launch's packed operand tiles (the kernel checks the size).
+48	_TILE_PAD_ROWS = (
+49	    16
+50	    * (
+51	        (_SCRATCH_ROWS + NUM_LOCAL_EXPERTS * (_MAX_ROUTES_PER_PASS - 1))
+52	        // _MAX_ROUTES_PER_PASS
+53	    )
+54	    - NUM_LOCAL_EXPERTS
+55	)
+56	# Packed operand tiles: every route plus the padding of the expert passes.
+57	_TILE_SCRATCH_BYTES = (_SCRATCH_ROWS + _TILE_PAD_ROWS) * 2 * HIDDEN_SIZE
+58	_SENTINEL = -1  # 0xFFFF in the BF16 scratch rows: not written yet
+59	_CTRL_INTS = 1024  # the kernel's control counters
+60	# Kernel WMIN: an expert needs this many tokens to take the wide-tile path.
+61	_WIDE_PATH_MIN_TOKENS = 9
+62	# Kernel MAX_CALL_TOKENS of the multi-pass build: its 64 (expert, pass) entries hold
+63	# every routing of this many tokens.
+64	_MULTI_PASS_MAX_TOKENS = 32
+65	# Kernel MAX_CTAS: the persistent grid its schedule arrays hold (H100 and H200 have 132 SMs).
+66	_MAX_CTAS = 135
+67	_GRANULE_BYTES = 1152  # 16 rows x 128 columns: 1024 B of codes + 128 B of scales
+68	# Kernel RMAX: rows a bank can hold after the local experts, for copies of other ranks' experts.
+69	MAX_REPLICA_ROWS = 4
+70	# Kernel replica table: the entry count, then one entry per replica row of each of 8 ranks.
+71	REPLICA_TABLE_INTS = 1 + 8 * MAX_REPLICA_ROWS
+72	# Calls of more tokens run as route-row launches, which do not move experts to replicas.
+73	MAX_REPLICA_TOKENS = _MAX_TOKENS_PER_LAUNCH
+74	
+75	
+76	class MuseSparkNvfp4ExpertsScratch(msgspec.Struct, frozen=True):
+77	    """Per-device scratch shared by every layer (1.06 GB); calls on a device must be
+78	    serialized. Allocate it while the weights load: the first use may be inside a
+79	    CUDA graph capture, and the KV pool is sized from what is free after loading."""
+80	
+81	    inter: torch.Tensor
+82	    zbuf: torch.Tensor
+83	    token_tiles: torch.Tensor
+84	    inter_tiles: torch.Tensor
+85	    prev_routes: torch.Tensor
+86	    ctrl: torch.Tensor
+87	    no_replicas: torch.Tensor  # an empty replica table
+88	    num_blocks: int
+89	
+90	
+91	@cache_once
+92	def muse_spark_nvfp4_experts_scratch(
+93	    device: torch.device,
+94	) -> MuseSparkNvfp4ExpertsScratch:
+95	    rows = 2 * (_SCRATCH_ROWS + 1)
+96	
+97	    def sentinel_rows() -> torch.Tensor:
+98	        filled = torch.full(
+99	            (rows, HIDDEN_SIZE), _SENTINEL, dtype=torch.int16, device=device
+100	        )
+101	        return filled.view(torch.bfloat16)
+102	
+103	    return MuseSparkNvfp4ExpertsScratch(
+104	        inter=sentinel_rows(),
+105	        zbuf=sentinel_rows(),
+106	        token_tiles=torch.zeros(_TILE_SCRATCH_BYTES, dtype=torch.uint8, device=device),
+107	        inter_tiles=torch.zeros(_TILE_SCRATCH_BYTES, dtype=torch.uint8, device=device),
+108	        prev_routes=torch.full(
+109	            (2 * _SCRATCH_ROWS,), NUM_LOCAL_EXPERTS, dtype=torch.uint8, device=device
+110	        ),
+111	        ctrl=torch.zeros(_CTRL_INTS, dtype=torch.int32, device=device),
+112	        no_replicas=torch.zeros(REPLICA_TABLE_INTS, dtype=torch.int32, device=device),
+113	        num_blocks=min(
+114	            torch.cuda.get_device_properties(device).multi_processor_count, _MAX_CTAS
+115	        ),
+116	    )
+117	
+118	
+119	def _variant(num_tokens: int) -> tuple[str, tuple[str, ...]]:
+120	    # Batches too small for any expert to take the wide-tile path get builds without
+121	    # it: its code alone costs several percent of a call. All bounds are what the
+122	    # builds can hold, not tuning points.
+123	    if num_tokens < _WIDE_PATH_MIN_TOKENS:
+124	        return "rows8", ("-DA_PATH_ONLY", "-DEARLYARR")
+125	    if num_tokens <= _MULTI_PASS_MAX_TOKENS:
+126	        return "rows32", ("-DA_PATH_ONLY", "-DMPASS", "-DEARLYARR")
+127	    if num_tokens <= _MAX_TOKENS_PER_LAUNCH:
+128	        return "full", ()
+129	    return "route_rows", ("-DROW_SLOTS_N=1",)
+130	
+131	
+132	@cache_once
+133	def _jit_module(variant: str, flags: tuple[str, ...]) -> Module:
+134	    route_rows = variant == "route_rows"
+135	    return load_jit(
+136	        "muse_spark_nvfp4_experts",
+137	        variant,
+138	        cuda_files=["muse_spark/nvfp4_experts_launch.cuh"],
+139	        extra_cuda_cflags=[
+140	            *get_activation_cuda_cflags(),
+141	            f"-DMAXM_N={_MAX_ROWS_PER_LAUNCH if route_rows else _MAX_TOKENS_PER_LAUNCH}",
+142	            f"-DSCRATCH_PAIRS_N={_SCRATCH_ROWS}",
+143	            *flags,
+144	        ],
+145	        cuda_wrappers=[
+146	            (
+147	                "forward",
+148	                "muse_spark_nvfp4_experts_route_rows_forward"
+149	                if route_rows
+150	                else "muse_spark_nvfp4_experts_forward",
+151	            )
+152	        ],
+153	    )
+154	
+155	
+156	def _scale_bytes(scale: torch.Tensor) -> torch.Tensor:
+157	    """E4M3 block scales -> the E5M3 bytes Marlin keeps (nvfp4_marlin_process_scales).
+158	
+159	    The high byte of ``fp16(scale * 2^7) << 1``: 5 exponent bits (bias 15) and 3 mantissa
+160	    bits, exact for every finite E4M3 value; the sign is shifted out, as in Marlin.
+161	    """
+162	    half = scale.to(torch.bfloat16).to(torch.half) * 128.0
+163	    return (half.view(torch.int16) << 1).view(torch.uint8)[..., 1::2].to(torch.int64)
+164	
+165	
+166	def _place_code_bits(
+167	    cv: torch.Tensor, m: int, e0: int, e1: int, s: int
+168	) -> torch.Tensor:
+169	    return (
+170	        ((cv & 1) << m)
+171	        | (((cv >> 1) & 1) << e0)
+172	        | (((cv >> 2) & 1) << e1)
+173	        | (((cv >> 3) & 1) << s)
+174	    )
+175	
+176	
+177	def _pack_matrix(w: torch.Tensor, sf: torch.Tensor, rows: torch.Tensor) -> torch.Tensor:
+178	    """One expert's matrix: w uint8 [R, K/2], sf e4m3 [R, K/16], rows [n_mt, 16] (row of each m-tile row)
+179	    -> uint8 [n_mt, 32 granules, 1152]: granule G covers K [128 G, 128 G + 128): codes [chunk 2][lane 32][16 B]
+180	    (a lane's word holds its 8 codes of one mma k-step), then scales [lane 32][chunk 2][rows g, g + 8]."""
+181	    dev = w.device
+182	    R = w.shape[0]
+183	    K = w.shape[1] * 2
+184	    assert K == HIDDEN_SIZE
+185	    codes = torch.stack([w & 0x0F, w >> 4], dim=-1).view(R, K).to(torch.int32)
+186	    # A zero block scale makes the block zero whatever its codes are.
+187	    codes.mul_((sf.float() != 0).repeat_interleave(16, dim=1))
+188	    sbytes = _scale_bytes(sf)
+189	    n_mt = rows.shape[0]
+190	    lane = torch.arange(32, device=dev)
+191	    g, c = lane // 4, lane % 4
+192	    p = torch.arange(8, device=dev).view(8, 1, 1, 1)
+193	    j = torch.arange(8, device=dev).view(1, 8, 1, 1)
+194	    s = torch.arange(4, device=dev).view(1, 1, 1, 4)
+195	    k0 = (512 * p + 64 * j + 16 * c.view(1, 1, 32, 1) + 4 * s).view(1, 8, 8, 32, 4)
+196	    rg = rows[:, g].view(n_mt, 1, 1, 32, 1)
+197	    rh = rows[:, g + 8].view(n_mt, 1, 1, 32, 1)
+198	    # bit positions (m, e0, e1, s) per code: a0 in place, a1 / a2 rotated left by 10 / 13, a3 via the multiply spread
+199	    word = (
+200	        _place_code_bits(cv=codes[rg, k0], m=6, e0=7, e1=8, s=15)
+201	        | _place_code_bits(cv=codes[rg, k0 + 1], m=22, e0=23, e1=24, s=31)
+202	        | _place_code_bits(cv=codes[rh, k0], m=28, e0=29, e1=30, s=5)
+203	        | _place_code_bits(cv=codes[rh, k0 + 1], m=12, e0=13, e1=14, s=21)
+204	        | _place_code_bits(cv=codes[rg, k0 + 2], m=25, e0=26, e1=27, s=2)
+205	        | _place_code_bits(cv=codes[rg, k0 + 3], m=9, e0=10, e1=11, s=18)
+206	        | _place_code_bits(cv=codes[rh, k0 + 2], m=4, e0=0, e1=1, s=3)
+207	        | _place_code_bits(cv=codes[rh, k0 + 3], m=20, e0=16, e1=17, s=19)
+208	    )
+209	    # word: int32 [n_mt, 8p, 8j, 32, 4]
+210	    code_bytes = (
+211	        word.contiguous().view(torch.uint8).view(n_mt, 32, 1024)
+212	    )  # j = 2 G' + jj: granule 4p + G'
+213	    # scales: [n_mt, 8p, 32 lanes, 8j, 2 (rows g, g+8)] of block 32p + 4j + c
+214	    h = torch.arange(2, device=dev)
+215	    srow = rows[:, (g.view(32, 1) + 8 * h.view(1, 2))].view(n_mt, 1, 32, 1, 2)
+216	    blk = (
+217	        32 * torch.arange(8, device=dev).view(8, 1, 1, 1)
+218	        + 4 * torch.arange(8, device=dev).view(1, 1, 8, 1)
+219	        + c.view(1, 32, 1, 1)
+220	    ).view(1, 8, 32, 8, 1)
+221	    sc = (
+222	        sbytes[srow, blk]
+223	        .to(torch.uint8)
+224	        .view(n_mt, 8, 32, 4, 2, 2)
+225	        .permute(0, 1, 3, 2, 4, 5)
+226	    )
+227	    scale_bytes = sc.contiguous().view(n_mt, 32, 128)
+228	    return torch.cat([code_bytes, scale_bytes], dim=-1).contiguous()
+229	
+230	
+231	def kernel_global_scale(global_scale: torch.Tensor) -> torch.Tensor:
+232	    """Per-expert fp32 scale the kernel multiplies by: 2^7 x the BF16 global scale."""
+233	    return (global_scale.to(torch.bfloat16).to(torch.float32) * 128.0).contiguous()
+234	
+235	
+236	def pack_muse_spark_nvfp4_experts(
+237	    *,
+238	    w13: torch.Tensor,
+239	    w13_scale: torch.Tensor,
+240	    w2: torch.Tensor,
+241	    w2_scale: torch.Tensor,
+242	    spare_rows: int = 0,
+243	) -> tuple[torch.Tensor, torch.Tensor]:
+244	    """Pack NVFP4 expert weights into the kernel's unit layout.
+245	
+246	    ``w13`` is uint8 ``[experts, 2 * 4096, 4096 / 2]`` (two E2M1 codes per byte, gate rows
+247	    then up rows) with E4M3 block scales ``[experts, 2 * 4096, 4096 / 16]``; ``w2`` and its
+248	    scales likewise for ``[experts, 4096, ...]``. Returns uint8 ``[experts, 512, 32, 1152]``
+249	    and ``[experts, 256, 32, 1152]``: one unit per 16 output rows (8 gate + 8 up rows for
+250	    w13) holding 32 granules of 128 input columns, 1024 B of codes then 128 B of scales.
+251	    ``spare_rows`` zeroed rows follow the experts, for replicas.
+252	    """
+253	    device = w13.device
+254	    inter = w13.shape[1] // 2
+255	    lane8 = torch.arange(8, device=device)
+256	    unit = torch.arange(inter // 8, device=device).view(-1, 1)
+257	    rows13 = torch.cat([8 * unit + lane8, inter + 8 * unit + lane8], dim=1)
+258	    rows2 = 16 * torch.arange(w2.shape[1] // 16, device=device).view(
+259	        -1, 1
+260	    ) + torch.arange(16, device=device)
+261	    num_experts = w13.shape[0]
+262	    packed13 = torch.zeros(
+263	        (num_experts + spare_rows, rows13.shape[0], 32, _GRANULE_BYTES),
+264	        dtype=torch.uint8,
+265	        device=device,
+266	    )
+267	    packed2 = torch.zeros(
+268	        (num_experts + spare_rows, rows2.shape[0], 32, _GRANULE_BYTES),
+269	        dtype=torch.uint8,
+270	        device=device,
+271	    )
+272	    for e in range(num_experts):
+273	        packed13[e] = _pack_matrix(w=w13[e], sf=w13_scale[e], rows=rows13)
+274	        packed2[e] = _pack_matrix(w=w2[e], sf=w2_scale[e], rows=rows2)
+275	    return packed13, packed2
+276	
+277	
+278	def _route_table_ints(num_tokens: int) -> int:
+279	    """int32 elements of the route-row build's layout scratch (kernel RouteTable::ints)."""
+280	    num_launches = -(-num_tokens * TOP_K // _LAUNCH_FILL_ROWS)
+281	    num_chunks = -(-num_tokens // _LAYOUT_CHUNK_TOKENS)
+282	    return (
+283	        3 * num_launches * _MAX_ROWS_PER_LAUNCH
+284	        + num_tokens * (TOP_K + 1)
+285	        + (num_launches + 1)
+286	        + 2 * num_launches * NUM_LOCAL_EXPERTS
+287	        + num_chunks * (NUM_LOCAL_EXPERTS + 1)
+288	    )
+289	
+290	
+291	@debug_kernel_api
+292	def muse_spark_nvfp4_experts(
+293	    *,
+294	    hidden_states: torch.Tensor,
+295	    topk_ids: torch.Tensor,
+296	    topk_weights: torch.Tensor,
+297	    w13: torch.Tensor,
+298	    w2: torch.Tensor,
+299	    w13_scale: torch.Tensor,
+300	    w2_scale: torch.Tensor,
+301	    post_norm_weight: torch.Tensor,
+302	    local_start: int,
+303	    replica_table: torch.Tensor | None = None,
+304	) -> torch.Tensor:
+305	    """Weighted sum of the post-normed outputs of the local experts each token routes to.
+306	
+307	    ``hidden_states`` is bf16 ``[tokens, 4096]`` after the pre-expert norm, ``topk_ids``
+308	    int32 ``[tokens, 8]`` global expert ids, ``topk_weights`` fp32 ``[tokens, 8]``. The
+309	    local experts are ``local_start .. local_start + 31``; ``w13`` / ``w2`` come from
+310	    `pack_muse_spark_nvfp4_experts`, ``w13_scale`` / ``w2_scale`` are fp32 ``[32]`` holding
+311	    128 x the BF16 global scales, ``post_norm_weight`` fp32 ``[4096]``. Tokens without a
+312	    local expert get zeros.
+313	
+314	    The banks may hold up to `MAX_REPLICA_ROWS` more rows, copies of other ranks' experts
+315	    listed in ``replica_table``: int32 ``[REPLICA_TABLE_INTS]``, the entry count, then
+316	    ``id | host rank << 8 | bank row << 16`` for all ranks, most popular first. In a call
+317	    of at most 1,024 tokens a routed entry moves from its owner to its host when that
+318	    leaves the host with fewer experts than the owner had; every rank must pass the same
+319	    table, and an entry's host is never its owner.
+320	    """
+321	    num_tokens = hidden_states.shape[0]
+322	    scratch = muse_spark_nvfp4_experts_scratch(hidden_states.device)
+323	    variant, flags = _variant(num_tokens)
+324	    out = torch.empty_like(hidden_states)
+325	    operands = (
+326	        w13,
+327	        w2,
+328	        w13_scale,
+329	        w2_scale,
+330	        post_norm_weight,
+331	        scratch.inter,
+332	        scratch.zbuf,
+333	        scratch.token_tiles,
+334	        scratch.inter_tiles,
+335	        scratch.prev_routes,
+336	        scratch.ctrl,
+337	        out,
+338	        local_start,
+339	        scratch.num_blocks,
+340	    )
+341	    if num_tokens > _MAX_TOKENS_PER_LAUNCH:
+342	        # Several launches: each streams every expert its rows route to, so a launch is
+343	        # filled with local routes (_MAX_ROWS_PER_LAUNCH rows, one per route), not tokens.
+344	        route_table = torch.empty(
+345	            _route_table_ints(num_tokens), dtype=torch.int32, device=out.device
+346	        )
+347	        _jit_module(variant=variant, flags=flags).forward(
+348	            hidden_states, topk_ids, topk_weights, route_table, *operands
+349	        )
+350	    else:
+351	        _jit_module(variant=variant, flags=flags).forward(
+352	            hidden_states,
+353	            topk_ids,
+354	            topk_weights,
+355	            scratch.no_replicas if replica_table is None else replica_table,
+356	            *operands,
+357	        )
+358	    return out

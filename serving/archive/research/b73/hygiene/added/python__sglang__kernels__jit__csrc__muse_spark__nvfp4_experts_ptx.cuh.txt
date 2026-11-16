@@ -1,0 +1,361 @@
+1	// PTX and numeric primitives of the routed NVFP4 expert kernel.
+2	#pragma once
+3	
+4	#include <cstdint>
+5	#include <cuda_bf16.h>
+6	
+7	namespace sglang {
+8	namespace {
+9	
+10	__device__ __forceinline__ unsigned long long gtime() {
+11	  unsigned long long t;
+12	  asm volatile("mov.u64 %0, %globaltimer;" : "=l"(t));
+13	  return t;
+14	}
+15	__device__ __forceinline__ uint32_t smem_u32(const void* p) {
+16	  return (uint32_t)__cvta_generic_to_shared(p);
+17	}
+18	
+19	__device__ __forceinline__ void mbar_init(uint32_t bar, int count) {
+20	  asm volatile("mbarrier.init.shared::cta.b64 [%0], %1;" ::"r"(bar), "r"(count));
+21	}
+22	// relaxed arrive without a fence: every handoff through these barriers is shared-memory data (or a release of
+23	// shared-memory reads); global-memory handoffs use their own release/acquire or sentinel checks
+24	__device__ __forceinline__ void mbar_arrive(uint32_t bar) {
+25	  asm volatile("mbarrier.arrive.relaxed.cta.shared::cta.b64 _, [%0];" ::"r"(bar) : "memory");
+26	}
+27	// arrive from lane 0 only, as a predicated instruction (no divergent branch inside wgmma pipelines)
+28	__device__ __forceinline__ void mbar_arrive_lane0(uint32_t bar, int lane) {
+29	  asm volatile(
+30	      "{\n.reg .pred p;\nsetp.eq.s32 p, %1, 0;\n@p mbarrier.arrive.relaxed.cta.shared::cta.b64 _, [%0];\n}\n" ::"r"(
+31	          bar),
+32	      "r"(lane)
+33	      : "memory");
+34	}
+35	__device__ __forceinline__ void mbar_arrive_release(uint32_t bar) {
+36	  asm volatile("mbarrier.arrive.release.cta.shared::cta.b64 _, [%0];" ::"r"(bar) : "memory");
+37	}
+38	__device__ __forceinline__ void mbar_expect_tx(uint32_t bar, uint32_t bytes) {
+39	  asm volatile("mbarrier.arrive.expect_tx.shared::cta.b64 _, [%0], %1;" ::"r"(bar), "r"(bytes) : "memory");
+40	}
+41	__device__ __forceinline__ void mbar_wait(uint32_t bar, uint32_t parity) {
+42	  asm volatile(
+43	      "{\n"
+44	      ".reg .pred p;\n"
+45	      "WAIT_%=:\n"
+46	      "mbarrier.try_wait.parity.shared::cta.b64 p, [%0], %1;\n"
+47	      "@!p bra WAIT_%=;\n"
+48	      "}\n" ::"r"(bar),
+49	      "r"(parity)
+50	      : "memory");
+51	}
+52	// support warps (producer, loader, reducer): wait with a suspend-time hint so a waiting thread sleeps until the phase
+53	// completes instead of re-polling and taking issue slots from the consumer warps on its SM sub-partition
+54	__device__ __forceinline__ void mbar_wait_s(uint32_t bar, uint32_t parity) {
+55	  asm volatile(
+56	      "{\n"
+57	      ".reg .pred p;\n"
+58	      "WAITS_%=:\n"
+59	      "mbarrier.try_wait.parity.shared::cta.b64 p, [%0], %1, %2;\n"
+60	      "@!p bra WAITS_%=;\n"
+61	      "}\n" ::"r"(bar),
+62	      "r"(parity),
+63	      "n"(1000000)
+64	      : "memory");
+65	}
+66	__device__ __forceinline__ int ld_relaxed(const int* p) {
+67	  int v;
+68	  asm volatile("ld.relaxed.gpu.global.s32 %0, [%1];" : "=r"(v) : "l"(p) : "memory");
+69	  return v;
+70	}
+71	__device__ __forceinline__ int ld_acquire(const int* p) {
+72	  int v;
+73	  asm volatile("ld.acquire.gpu.global.s32 %0, [%1];" : "=r"(v) : "l"(p) : "memory");
+74	  return v;
+75	}
+76	__device__ __forceinline__ void st_release_cta(int* p, int v) {
+77	  asm volatile("st.release.cta.shared::cta.s32 [%0], %1;" ::"r"(smem_u32(p)), "r"(v) : "memory");
+78	}
+79	// weights are read once per call: stream them through L2 with evict-first so activations, packed token tiles and
+80	// intermediates stay resident
+81	__device__ __forceinline__ uint64_t l2_evict_first() {
+82	  uint64_t pol;
+83	  asm volatile("createpolicy.fractional.L2::evict_first.b64 %0, 1.0;" : "=l"(pol));
+84	  return pol;
+85	}
+86	__device__ __forceinline__ uint64_t l2_evict_normal() {
+87	  uint64_t pol;
+88	  asm volatile("createpolicy.fractional.L2::evict_normal.b64 %0, 1.0;" : "=l"(pol));
+89	  return pol;
+90	}
+91	__device__ __forceinline__ void tma_load_ef(uint32_t dst, const void* src, uint32_t bytes, uint32_t bar, uint64_t pol) {
+92	  asm volatile(
+93	      "cp.async.bulk.shared::cluster.global.mbarrier::complete_tx::bytes.L2::cache_hint [%0], [%1], %2, [%3], %4;" ::
+94	          "r"(dst),
+95	      "l"(src),
+96	      "r"(bytes),
+97	      "r"(bar),
+98	      "l"(pol)
+99	      : "memory");
+100	}
+101	__device__ __forceinline__ void
+102	tma_load3_ef(uint32_t dst, const CUtensorMap* tm, int c0, int c1, int c2, uint32_t bar, uint64_t pol) {
+103	  asm volatile(
+104	      "cp.async.bulk.tensor.3d.shared::cluster.global.mbarrier::complete_tx::bytes.L2::cache_hint [%0], [%1, {%2, %3, "
+105	      "%4}], "
+106	      "[%5], %6;" ::"r"(dst),
+107	      "l"(tm),
+108	      "r"(c0),
+109	      "r"(c1),
+110	      "r"(c2),
+111	      "r"(bar),
+112	      "l"(pol)
+113	      : "memory");
+114	}
+115	__device__ __forceinline__ void tma_load(uint32_t dst, const void* src, uint32_t bytes, uint32_t bar) {
+116	  asm volatile("cp.async.bulk.shared::cluster.global.mbarrier::complete_tx::bytes [%0], [%1], %2, [%3];" ::"r"(dst),
+117	               "l"(src),
+118	               "r"(bytes),
+119	               "r"(bar)
+120	               : "memory");
+121	}
+122	__device__ __forceinline__ void cp_async16(uint32_t dst, const void* src) {
+123	  asm volatile("cp.async.cg.shared.global [%0], [%1], 16;" ::"r"(dst), "l"(src) : "memory");
+124	}
+125	// through L1 (.ca): another warp's later loads of these sectors hit L1 (measured: ~430 vs ~2900 cycles under the
+126	// weight stream); .cg (above) bypasses L1
+127	__device__ __forceinline__ void cp_async16_ca(uint32_t dst, const void* src) {
+128	  asm volatile("cp.async.ca.shared.global [%0], [%1], 16;" ::"r"(dst), "l"(src) : "memory");
+129	}
+130	__device__ __forceinline__ void prefetch_l2(const void* p) {
+131	  asm volatile("prefetch.global.L2 [%0];" ::"l"(p));
+132	}
+133	__device__ __forceinline__ void cp_async4(uint32_t dst, const void* src) {
+134	  asm volatile("cp.async.ca.shared.global [%0], [%1], 4;" ::"r"(dst), "l"(src) : "memory");
+135	}
+136	__device__ __forceinline__ uint32_t hmul2(uint32_t a, uint32_t b) {
+137	  uint32_t d;
+138	  asm("mul.rn.bf16x2 %0, %1, %2;" : "=r"(d) : "r"(a), "r"(b));
+139	  return d;
+140	}
+141	__device__ __forceinline__ void ldsm_x4w(uint32_t addr, uint32_t& r0, uint32_t& r1, uint32_t& r2, uint32_t& r3) {
+142	  asm volatile("ldmatrix.sync.aligned.m8n8.x4.shared.b16 {%0, %1, %2, %3}, [%4];"
+143	               : "=r"(r0), "=r"(r1), "=r"(r2), "=r"(r3)
+144	               : "r"(addr));
+145	}
+146	__device__ __forceinline__ void
+147	mma16816(float* c, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t b0, uint32_t b1) {
+148	  asm("mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, "
+149	      "{%0,%1,%2,%3};"
+150	      : "+f"(c[0]), "+f"(c[1]), "+f"(c[2]), "+f"(c[3])
+151	      : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "r"(b0), "r"(b1));
+152	}
+153	__device__ __forceinline__ void wg_fence() {
+154	  asm volatile("wgmma.fence.sync.aligned;\n" ::: "memory");
+155	}
+156	__device__ __forceinline__ void wg_commit() {
+157	  asm volatile("wgmma.commit_group.sync.aligned;\n" ::: "memory");
+158	}
+159	template <int K>
+160	__device__ __forceinline__ void wg_wait() {
+161	  asm volatile("wgmma.wait_group.sync.aligned %0;\n" ::"n"(K) : "memory");
+162	}
+163	// wgmma m64nNk16, f32 += bf16 (A: 4 registers per thread, rows 16 * (warp % 4) + ...) x bf16 (B: shared memory);
+164	// N / 2 accumulator registers per thread.
+165	// clang-format off
+166	__device__ __forceinline__ void
+167	wgmma_n16(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+168	  asm volatile(
+169	      "wgmma.mma_async.sync.aligned.m64n16k16.f32.bf16.bf16 "
+170	      "{%0,%1,%2,%3,%4,%5,%6,%7}, "
+171	      "{%8,%9,%10,%11}, %12, 1, 1, 1, 0;\n"
+172	      : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]), "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7])
+173	      : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "l"(desc));
+174	}
+175	__device__ __forceinline__ void
+176	wgmma_n32(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+177	  asm volatile(
+178	      "wgmma.mma_async.sync.aligned.m64n32k16.f32.bf16.bf16 "
+179	      "{%0,%1,%2,%3,%4,%5,%6,%7,%8,%9,%10,%11,%12,%13,%14,%15}, "
+180	      "{%16,%17,%18,%19}, %20, 1, 1, 1, 0;\n"
+181	      : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]), "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7]), "+f"(d[8]),
+182	        "+f"(d[9]), "+f"(d[10]), "+f"(d[11]), "+f"(d[12]), "+f"(d[13]), "+f"(d[14]), "+f"(d[15])
+183	      : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "l"(desc));
+184	}
+185	__device__ __forceinline__ void
+186	wgmma_n48(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+187	  asm volatile(
+188	      "wgmma.mma_async.sync.aligned.m64n48k16.f32.bf16.bf16 "
+189	      "{%0,%1,%2,%3,%4,%5,%6,%7,%8,%9,%10,%11,%12,%13,%14,%15,%16,%17,%18,%19,%20,%21,%22,%23}, "
+190	      "{%24,%25,%26,%27}, %28, 1, 1, 1, 0;\n"
+191	      : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]), "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7]), "+f"(d[8]),
+192	        "+f"(d[9]), "+f"(d[10]), "+f"(d[11]), "+f"(d[12]), "+f"(d[13]), "+f"(d[14]), "+f"(d[15]), "+f"(d[16]),
+193	        "+f"(d[17]), "+f"(d[18]), "+f"(d[19]), "+f"(d[20]), "+f"(d[21]), "+f"(d[22]), "+f"(d[23])
+194	      : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "l"(desc));
+195	}
+196	__device__ __forceinline__ void
+197	wgmma_n64(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+198	  asm volatile(
+199	      "wgmma.mma_async.sync.aligned.m64n64k16.f32.bf16.bf16 "
+200	      "{%0,%1,%2,%3,%4,%5,%6,%7,%8,%9,%10,%11,%12,%13,%14,%15,%16,%17,%18,%19,%20,%21,%22,%23,%24,%25,%26,%27,"
+201	      "%28,%29,%30,%31}, "
+202	      "{%32,%33,%34,%35}, %36, 1, 1, 1, 0;\n"
+203	      : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]), "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7]), "+f"(d[8]),
+204	        "+f"(d[9]), "+f"(d[10]), "+f"(d[11]), "+f"(d[12]), "+f"(d[13]), "+f"(d[14]), "+f"(d[15]), "+f"(d[16]),
+205	        "+f"(d[17]), "+f"(d[18]), "+f"(d[19]), "+f"(d[20]), "+f"(d[21]), "+f"(d[22]), "+f"(d[23]), "+f"(d[24]),
+206	        "+f"(d[25]), "+f"(d[26]), "+f"(d[27]), "+f"(d[28]), "+f"(d[29]), "+f"(d[30]), "+f"(d[31])
+207	      : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "l"(desc));
+208	}
+209	__device__ __forceinline__ void
+210	wgmma_n80(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+211	  asm volatile(
+212	      "wgmma.mma_async.sync.aligned.m64n80k16.f32.bf16.bf16 "
+213	      "{%0,%1,%2,%3,%4,%5,%6,%7,%8,%9,%10,%11,%12,%13,%14,%15,%16,%17,%18,%19,%20,%21,%22,%23,%24,%25,%26,%27,"
+214	      "%28,%29,%30,%31,%32,%33,%34,%35,%36,%37,%38,%39}, "
+215	      "{%40,%41,%42,%43}, %44, 1, 1, 1, 0;\n"
+216	      : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]), "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7]), "+f"(d[8]),
+217	        "+f"(d[9]), "+f"(d[10]), "+f"(d[11]), "+f"(d[12]), "+f"(d[13]), "+f"(d[14]), "+f"(d[15]), "+f"(d[16]),
+218	        "+f"(d[17]), "+f"(d[18]), "+f"(d[19]), "+f"(d[20]), "+f"(d[21]), "+f"(d[22]), "+f"(d[23]), "+f"(d[24]),
+219	        "+f"(d[25]), "+f"(d[26]), "+f"(d[27]), "+f"(d[28]), "+f"(d[29]), "+f"(d[30]), "+f"(d[31]), "+f"(d[32]),
+220	        "+f"(d[33]), "+f"(d[34]), "+f"(d[35]), "+f"(d[36]), "+f"(d[37]), "+f"(d[38]), "+f"(d[39])
+221	      : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "l"(desc));
+222	}
+223	__device__ __forceinline__ void
+224	wgmma_n96(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+225	  asm volatile(
+226	      "wgmma.mma_async.sync.aligned.m64n96k16.f32.bf16.bf16 "
+227	      "{%0,%1,%2,%3,%4,%5,%6,%7,%8,%9,%10,%11,%12,%13,%14,%15,%16,%17,%18,%19,%20,%21,%22,%23,%24,%25,%26,%27,"
+228	      "%28,%29,%30,%31,%32,%33,%34,%35,%36,%37,%38,%39,%40,%41,%42,%43,%44,%45,%46,%47}, "
+229	      "{%48,%49,%50,%51}, %52, 1, 1, 1, 0;\n"
+230	      : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]), "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7]), "+f"(d[8]),
+231	        "+f"(d[9]), "+f"(d[10]), "+f"(d[11]), "+f"(d[12]), "+f"(d[13]), "+f"(d[14]), "+f"(d[15]), "+f"(d[16]),
+232	        "+f"(d[17]), "+f"(d[18]), "+f"(d[19]), "+f"(d[20]), "+f"(d[21]), "+f"(d[22]), "+f"(d[23]), "+f"(d[24]),
+233	        "+f"(d[25]), "+f"(d[26]), "+f"(d[27]), "+f"(d[28]), "+f"(d[29]), "+f"(d[30]), "+f"(d[31]), "+f"(d[32]),
+234	        "+f"(d[33]), "+f"(d[34]), "+f"(d[35]), "+f"(d[36]), "+f"(d[37]), "+f"(d[38]), "+f"(d[39]), "+f"(d[40]),
+235	        "+f"(d[41]), "+f"(d[42]), "+f"(d[43]), "+f"(d[44]), "+f"(d[45]), "+f"(d[46]), "+f"(d[47])
+236	      : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "l"(desc));
+237	}
+238	__device__ __forceinline__ void
+239	wgmma_n112(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+240	  asm volatile(
+241	      "wgmma.mma_async.sync.aligned.m64n112k16.f32.bf16.bf16 "
+242	      "{%0,%1,%2,%3,%4,%5,%6,%7,%8,%9,%10,%11,%12,%13,%14,%15,%16,%17,%18,%19,%20,%21,%22,%23,%24,%25,%26,%27,"
+243	      "%28,%29,%30,%31,%32,%33,%34,%35,%36,%37,%38,%39,%40,%41,%42,%43,%44,%45,%46,%47,%48,%49,%50,%51,%52,%53,"
+244	      "%54,%55}, "
+245	      "{%56,%57,%58,%59}, %60, 1, 1, 1, 0;\n"
+246	      : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]), "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7]), "+f"(d[8]),
+247	        "+f"(d[9]), "+f"(d[10]), "+f"(d[11]), "+f"(d[12]), "+f"(d[13]), "+f"(d[14]), "+f"(d[15]), "+f"(d[16]),
+248	        "+f"(d[17]), "+f"(d[18]), "+f"(d[19]), "+f"(d[20]), "+f"(d[21]), "+f"(d[22]), "+f"(d[23]), "+f"(d[24]),
+249	        "+f"(d[25]), "+f"(d[26]), "+f"(d[27]), "+f"(d[28]), "+f"(d[29]), "+f"(d[30]), "+f"(d[31]), "+f"(d[32]),
+250	        "+f"(d[33]), "+f"(d[34]), "+f"(d[35]), "+f"(d[36]), "+f"(d[37]), "+f"(d[38]), "+f"(d[39]), "+f"(d[40]),
+251	        "+f"(d[41]), "+f"(d[42]), "+f"(d[43]), "+f"(d[44]), "+f"(d[45]), "+f"(d[46]), "+f"(d[47]), "+f"(d[48]),
+252	        "+f"(d[49]), "+f"(d[50]), "+f"(d[51]), "+f"(d[52]), "+f"(d[53]), "+f"(d[54]), "+f"(d[55])
+253	      : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "l"(desc));
+254	}
+255	__device__ __forceinline__ void
+256	wgmma_n128(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+257	  asm volatile(
+258	      "wgmma.mma_async.sync.aligned.m64n128k16.f32.bf16.bf16 "
+259	      "{%0,%1,%2,%3,%4,%5,%6,%7,%8,%9,%10,%11,%12,%13,%14,%15,%16,%17,%18,%19,%20,%21,%22,%23,%24,%25,%26,%27,"
+260	      "%28,%29,%30,%31,%32,%33,%34,%35,%36,%37,%38,%39,%40,%41,%42,%43,%44,%45,%46,%47,%48,%49,%50,%51,%52,%53,"
+261	      "%54,%55,%56,%57,%58,%59,%60,%61,%62,%63}, "
+262	      "{%64,%65,%66,%67}, %68, 1, 1, 1, 0;\n"
+263	      : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]), "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7]), "+f"(d[8]),
+264	        "+f"(d[9]), "+f"(d[10]), "+f"(d[11]), "+f"(d[12]), "+f"(d[13]), "+f"(d[14]), "+f"(d[15]), "+f"(d[16]),
+265	        "+f"(d[17]), "+f"(d[18]), "+f"(d[19]), "+f"(d[20]), "+f"(d[21]), "+f"(d[22]), "+f"(d[23]), "+f"(d[24]),
+266	        "+f"(d[25]), "+f"(d[26]), "+f"(d[27]), "+f"(d[28]), "+f"(d[29]), "+f"(d[30]), "+f"(d[31]), "+f"(d[32]),
+267	        "+f"(d[33]), "+f"(d[34]), "+f"(d[35]), "+f"(d[36]), "+f"(d[37]), "+f"(d[38]), "+f"(d[39]), "+f"(d[40]),
+268	        "+f"(d[41]), "+f"(d[42]), "+f"(d[43]), "+f"(d[44]), "+f"(d[45]), "+f"(d[46]), "+f"(d[47]), "+f"(d[48]),
+269	        "+f"(d[49]), "+f"(d[50]), "+f"(d[51]), "+f"(d[52]), "+f"(d[53]), "+f"(d[54]), "+f"(d[55]), "+f"(d[56]),
+270	        "+f"(d[57]), "+f"(d[58]), "+f"(d[59]), "+f"(d[60]), "+f"(d[61]), "+f"(d[62]), "+f"(d[63])
+271	      : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "l"(desc));
+272	}
+273	// clang-format on
+274	template <int N>
+275	__device__ __forceinline__ void wgmma(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {
+276	  if constexpr (N == 16)
+277	    wgmma_n16(d, a0, a1, a2, a3, desc);
+278	  else if constexpr (N == 32)
+279	    wgmma_n32(d, a0, a1, a2, a3, desc);
+280	  else if constexpr (N == 48)
+281	    wgmma_n48(d, a0, a1, a2, a3, desc);
+282	  else if constexpr (N == 64)
+283	    wgmma_n64(d, a0, a1, a2, a3, desc);
+284	  else if constexpr (N == 80)
+285	    wgmma_n80(d, a0, a1, a2, a3, desc);
+286	  else if constexpr (N == 96)
+287	    wgmma_n96(d, a0, a1, a2, a3, desc);
+288	  else if constexpr (N == 112)
+289	    wgmma_n112(d, a0, a1, a2, a3, desc);
+290	  else
+291	    wgmma_n128(d, a0, a1, a2, a3, desc);
+292	}
+293	// B tile descriptor: K-major, no swizzle, core matrices of 8 tokens x 16 B; LBO (K halves) 128 B, SBO (8-token groups)
+294	// 256 B
+295	__device__ __forceinline__ uint64_t bdesc(uint32_t addr) {
+296	  return (uint64_t)((addr >> 4) & 0x3FFF) | ((uint64_t)(128 >> 4) << 16) | ((uint64_t)(256 >> 4) << 32);
+297	}
+298	
+299	// E5M3 scale byte (sf * 2^7) -> bf16x2 of sf * 2^119 in both halves (with the 2^126 code bias,
+300	// code * scale = value * 2^-7)
+301	__device__ __forceinline__ uint32_t scale2(uint32_t word, int byte) {
+302	  return __byte_perm(word, 0, 0x4440 | byte) * 0x00100010u + 0x70007000u;
+303	}
+304	__device__ __forceinline__ uint32_t sel4(const uint4& v, int i) {
+305	  return i == 0 ? v.x : i == 1 ? v.y : i == 2 ? v.z : v.w;
+306	}
+307	// inter / zbuf rows hold 0xFFFF (a bf16 NaN no computation here produces) until written; readers poll.
+308	constexpr uint32_t SENT2 = 0xFFFFFFFFu;
+309	__device__ __forceinline__ bool has_sent(uint32_t w) {
+310	  return (w & 0xFFFFu) == 0xFFFFu || (w >> 16) == 0xFFFFu;
+311	}
+312	__device__ __forceinline__ bool has_sent4(const uint4& v) {
+313	  return has_sent(v.x) | has_sent(v.y) | has_sent(v.z) | has_sent(v.w);
+314	}
+315	__device__ __forceinline__ __nv_bfloat16 to_bf16(float f) {
+316	  __nv_bfloat16 h = __float2bfloat16(f);
+317	  if (__bfloat16_as_ushort(h) == 0xFFFFu) h = __ushort_as_bfloat16(0x7FFFu);
+318	  return h;
+319	}
+320	// fp32 -> BF16 (round to nearest even) -> fp32: the rounding points of the stock GEMM write-out
+321	__device__ __forceinline__ float rb(float f) {
+322	  return __bfloat162float(__float2bfloat16(f));
+323	}
+324	
+325	// One lane's 8 codes of a k-step -> the 4 A registers (rows g, g+8, g, g+8), scaled. 8 integer ops: the codes of a1 /
+326	// a2 sit at the bf16 positions rotated by 10 / 13, and a3's (bits 0-4, 16-20 minus 2, 18) reach theirs by one
+327	// multiply: (q & 0x001B001B) * (2^2 + 2^7 + 2^12) adds three disjoint shifted copies (no carries), masked to place.
+328	__device__ __forceinline__ void
+329	dequant(uint32_t q, uint32_t Sg, uint32_t Sh, uint32_t& a0, uint32_t& a1, uint32_t& a2, uint32_t& a3) {
+330	  a0 = hmul2(q & 0x81C081C0u, Sg);
+331	  a1 = hmul2(__funnelshift_l(q, q, 10) & 0x81C081C0u, Sh);
+332	  a2 = hmul2(__funnelshift_l(q, q, 13) & 0x81C081C0u, Sg);
+333	  a3 = hmul2(((q & 0x001B001Bu) * 0x1084u) & 0x81C081C0u, Sh);
+334	}
+335	// Packed scales: one PRMT + one IMAD build both rows' scales of a k-step group in one bf16x2
+336	// (row g low, row g + 8 high);
+337	// the multiplies broadcast a half (HMUL2 .H0_H0 / .H1_H1 operand selectors): two instructions per 4 k-steps fewer.
+338	// k16 = 16 kept opaque so the multiply stays an IMAD (FMA pipe) instead of a shift + add on the ALU pipe.
+339	__device__ __forceinline__ uint32_t scale2p(uint32_t word, int byte, uint32_t k16) {
+340	  return __byte_perm(word, 0, 0x4040u | byte | ((byte + 1) << 8)) * k16 + 0x70007000u;
+341	}
+342	__device__ __forceinline__ uint32_t bmul2l(uint32_t a, uint32_t b) {
+343	  __nv_bfloat162 r =
+344	      __hmul2(*reinterpret_cast<__nv_bfloat162*>(&a), __low2bfloat162(*reinterpret_cast<__nv_bfloat162*>(&b)));
+345	  return *reinterpret_cast<uint32_t*>(&r);
+346	}
+347	__device__ __forceinline__ uint32_t bmul2h(uint32_t a, uint32_t b) {
+348	  __nv_bfloat162 r =
+349	      __hmul2(*reinterpret_cast<__nv_bfloat162*>(&a), __high2bfloat162(*reinterpret_cast<__nv_bfloat162*>(&b)));
+350	  return *reinterpret_cast<uint32_t*>(&r);
+351	}
+352	__device__ __forceinline__ void
+353	dequant_p(uint32_t q, uint32_t Sp, uint32_t& a0, uint32_t& a1, uint32_t& a2, uint32_t& a3) {
+354	  a0 = bmul2l(q & 0x81C081C0u, Sp);
+355	  a1 = bmul2h(__funnelshift_l(q, q, 10) & 0x81C081C0u, Sp);
+356	  a2 = bmul2l(__funnelshift_l(q, q, 13) & 0x81C081C0u, Sp);
+357	  a3 = bmul2h(((q & 0x001B001Bu) * 0x1084u) & 0x81C081C0u, Sp);
+358	}
+359	
+360	}  // namespace
+361	}  // namespace sglang

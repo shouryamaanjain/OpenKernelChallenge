@@ -1,0 +1,87 @@
+23	    if cfg.layernorm_sp_expert_replicas and not (
+24	        cfg.layernorm_sp_lend_experts and 0 < cfg.layernorm_sp_expert_replicas <= 4
+25	    ):
+26	        raise ValueError(
+27	            "--layernorm-sp-expert-replicas takes 1 to 4 and requires "
+28	            "--layernorm-sp-lend-experts."
+29	        )
+35	        if cfg.layernorm_sp_lend_experts:
+36	            raise ValueError(
+37	                "--layernorm-sp-lend-experts requires --enable-layernorm-sp."
+38	            )
+39	        if cfg.layernorm_sp_replicate_o_proj:
+40	            raise ValueError(
+41	                "--layernorm-sp-replicate-o-proj requires --enable-layernorm-sp."
+42	            )
+45	    if cfg.layernorm_sp_replicate_o_proj and (
+46	        not architectures
+47	        or architectures[0] != "MuseSparkForConditionalGeneration"
+48	        or cfg.moe_runner_backend != "marlin"
+49	        # One GEMM over a rank's rows of the batch is not batch invariant.
+50	        or cfg.enable_deterministic_inference
+51	        # The full weight is built on the GPU from the ranks' loaded shards.
+52	        or cfg.cpu_offload_gb
+53	        # The exchange runs on the TP group; DP attention splits o_proj differently.
+54	        or attn_dp_enabled_of(cfg)
+55	    ):
+56	        raise ValueError(
+57	            "--layernorm-sp-replicate-o-proj supports Muse Spark with the Marlin "
+58	            "runner only, and none of --enable-deterministic-inference, "
+59	            "--cpu-offload-gb and DP attention."
+60	        )
+61	    if cfg.layernorm_sp_lend_experts and (
+62	        not architectures
+63	        or architectures[0] != "MuseSparkForConditionalGeneration"
+64	        or cfg.moe_runner_backend != "marlin"
+65	        or cfg.enable_eplb
+66	        # A lent route joins another rank's partial sum, so its rounding
+67	        # depends on the batch's routing.
+68	        or cfg.enable_deterministic_inference
+69	        # Borrowers read the owners' weights in place on the GPU.
+70	        or cfg.cpu_offload_gb
+71	        or cfg.enable_memory_saver
+72	    ):
+73	        raise ValueError(
+74	            "--layernorm-sp-lend-experts supports Muse Spark with the Marlin runner "
+75	            "only, and none of --enable-eplb, --enable-deterministic-inference, "
+76	            "--cpu-offload-gb and --enable-memory-saver."
+77	        )
+90	    if cfg.layernorm_sp_lend_experts:
+91	        from sglang.kernels.ops.moe.muse_spark_nvfp4_experts import NUM_LOCAL_EXPERTS
+92	
+93	        # Lending and the replicas run inside the NVFP4 expert kernel, which takes
+94	        # ranks of NUM_LOCAL_EXPERTS experts; without it the flags would do nothing.
+95	        num_experts = model_config_of(server_args).hf_text_config.num_local_experts
+96	        if num_experts != NUM_LOCAL_EXPERTS * cfg.ep_size:
+97	            raise ValueError(
+98	                "--layernorm-sp-lend-experts needs "
+99	                f"{NUM_LOCAL_EXPERTS} routed experts per expert-parallel rank; got "
+100	                f"{num_experts} experts over EP{cfg.ep_size}."
+101	            )
+161	        if cfg.moe_runner_backend == "marlin":
+162	            from sglang.srt.model_executor.cuda_graph_config import Backend
+163	
+164	            if cfg.cuda_graph_config.prefill.backend == Backend.FULL:
+165	                raise ValueError(
+166	                    "Muse Spark --enable-layernorm-sp with Marlin experts picks SP "
+167	                    "per forward from its row count, which the full prefill CUDA "
+168	                    "graph pads only inside the captured body; use the breakable "
+169	                    "prefill backend."
+170	                )
+171	            return
+172	
+228	        # Marlin experts stay on their rank: SP all-gathers their input and
+229	        # reduce-scatters their output, with no A2A dispatch.
+230	        marlin_experts = (
+231	            moe_runner_backend == "marlin" and not enable_megamoe_for_layernorm_sp
+232	        )
+239	        elif marlin_experts:
+240	            if moe_a2a_backend != "none":
+241	                raise ValueError(
+242	                    "Muse Spark --enable-layernorm-sp with --moe-runner-backend "
+243	                    "marlin requires --moe-a2a-backend none."
+244	                )
+250	        if moe_runner_backend != "flashinfer_trtllm" and not marlin_experts:
+252	                "Muse Spark --enable-layernorm-sp requires --moe-runner-backend "
+253	                "flashinfer_trtllm, or marlin without "
+254	                "--enable-megamoe-for-layernorm-sp."

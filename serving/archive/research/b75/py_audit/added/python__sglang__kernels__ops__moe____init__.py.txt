@@ -1,0 +1,21 @@
+345	for _name in ("mask_lent_routes", "pack_borrowed_rows"):
+346	    register_kernel(
+347	        KernelSpec(
+348	            op=f"moe.muse_spark_expert_lending.{_name}",
+349	            backend=KernelBackend.JIT,
+350	            target=f"sglang.kernels.ops.moe.muse_spark_expert_lending:{_name}",
+351	            capabilities=CUDA_ONLY,
+352	        )
+353	    )
+354	del _name
+355	register_kernel(
+356	    KernelSpec(
+357	        op="moe.muse_spark_nvfp4_experts",
+358	        backend=KernelBackend.JIT,
+359	        target="sglang.kernels.ops.moe.muse_spark_nvfp4_experts:muse_spark_nvfp4_experts",
+360	        # BF16 wgmma with TMA weight streams: Hopper only.
+361	        capabilities=frozenset(
+362	            {CapabilityRequirement.cuda(min_sm=(9, 0), max_sm=(9, 0))}
+363	        ),
+364	    )
+365	)

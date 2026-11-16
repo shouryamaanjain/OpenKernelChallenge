@@ -1,0 +1,48 @@
+no replicas: 7.37 14.03 21.03 23.84
+[v2] conv 0 40s checked 360 mismatches 0
+[v2] conv 1 56s checked 720 mismatches 0
+[v2] conv 2 72s checked 1080 mismatches 0
+[v2] conv 3 88s checked 1440 mismatches 0
+[v2] conv 4 104s checked 1800 mismatches 0
+[v2] conv 5 120s checked 2160 mismatches 0
+[v2] conv 6 136s checked 2520 mismatches 0
+[v2] conv 7 151s checked 2880 mismatches 0
+[v2] conv 8 167s checked 3240 mismatches 0
+[v2] conv 9 183s checked 3600 mismatches 0
+[v2] conv 10 199s checked 3960 mismatches 0
+[v2] conv 11 217s checked 4320 mismatches 0
+[v2] conv 12 235s checked 4680 mismatches 0
+[v2] conv 13 252s checked 5040 mismatches 0
+[v2] conv 14 274s checked 5400 mismatches 0
+[v2] conv 15 294s checked 5760 mismatches 0
+[v2] conv 16 315s checked 6120 mismatches 0
+[v2] conv 17 331s checked 6480 mismatches 0
+[v2] conv 18 347s checked 6840 mismatches 0
+[v2] conv 19 371s checked 7200 mismatches 0
+[v2] conv 20 389s checked 7560 mismatches 0
+[v2] conv 21 404s checked 7920 mismatches 0
+[v2] conv 22 421s checked 8280 mismatches 0
+[v2] conv 23 439s checked 8640 mismatches 0
+[v2] conv 24 455s checked 9000 mismatches 0
+
+CPU TEST: numpy plan == numba reference in 9000 / 9000 builds -> PASS
+numpy build R=2, 8192 source rows: median 8.1 ms, p95 10.9 ms, max 116.9 ms per layer (3000 layers)
+numpy build R=2, 16384 source rows: median 14.2 ms, p95 18.5 ms, max 24.1 ms per layer (1500 layers)
+numpy build R=4, 8192 source rows: median 15.2 ms, p95 20.9 ms, max 115.8 ms per layer (3000 layers)
+numpy build R=4, 16384 source rows: median 25.8 ms, p95 33.9 ms, max 40.2 ms per layer (1500 layers)
+
+-- R=2: busiest-rank experts per verify step, B = 1 / 4 / 16 / 32 (mean over 25 conversations; (x - v1) ± paired SE; wins vs v1)
+none       7.37   14.03   21.03   23.84
+v1         6.27 (+0.000±0.000  0/25)   12.49 (+0.000±0.000  0/25)   19.44 (+0.000±0.000  0/25)   22.32 (+0.000±0.000  0/25)
+p1last8k   6.18 (-0.097±0.001 23/25)   12.20 (-0.288±0.001 25/25)   19.07 (-0.373±0.001 25/25)   21.97 (-0.347±0.001 25/25)
+pass2      6.21 (-0.066±0.001 22/25)   12.23 (-0.263±0.001 25/25)   19.08 (-0.364±0.001 25/25)   21.98 (-0.344±0.001 25/25)
+pass2_8k   6.25 (-0.022±0.001 17/25)   12.28 (-0.214±0.001 25/25)   19.11 (-0.333±0.001 25/25)   22.00 (-0.320±0.001 25/25)
+
+-- R=4: busiest-rank experts per verify step, B = 1 / 4 / 16 / 32 (mean over 25 conversations; (x - v1) ± paired SE; wins vs v1)
+none       7.37   14.03   21.03   23.84
+v1         5.78 (+0.000±0.000  0/25)   11.64 (+0.000±0.000  0/25)   18.41 (+0.000±0.000  0/25)   21.30 (+0.000±0.000  0/25)
+p1last8k   5.71 (-0.069±0.001 22/25)   11.46 (-0.173±0.001 25/25)   18.20 (-0.206±0.001 25/25)   21.13 (-0.174±0.001 25/25)
+pass2      5.74 (-0.040±0.001 21/25)   11.48 (-0.154±0.001 25/25)   18.21 (-0.202±0.001 25/25)   21.12 (-0.177±0.001 25/25)
+pass2_8k   5.78 (+0.000±0.001 13/25)   11.53 (-0.110±0.001 22/25)   18.24 (-0.174±0.001 25/25)   21.14 (-0.156±0.001 25/25)
+
+total 455s

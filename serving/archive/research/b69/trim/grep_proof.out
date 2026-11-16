@@ -1,0 +1,194 @@
+################ snap-V7
+== 1. every way the module is reached from outside it (import forms)
+snap-V7/python/sglang/srt/arg_groups/layernorm_sp_hook.py:156:    from sglang.srt.layers.layernorm_sp import (
+snap-V7/python/sglang/srt/distributed/bootstrap.py:31:from sglang.srt.layers.layernorm_sp import initialize_layernorm_sp
+snap-V7/python/sglang/srt/layers/linear.py:29:from sglang.srt.layers import layernorm_sp
+snap-V7/python/sglang/srt/layers/layer_boundary/stage.py:21:from sglang.srt.layers import layernorm_sp
+snap-V7/python/sglang/srt/layers/layer_boundary/factories.py:15:from sglang.srt.layers import layernorm_sp
+snap-V7/python/sglang/srt/layers/logits_processor.py:40:from sglang.srt.layers import layernorm_sp
+snap-V7/python/sglang/srt/models/nemotron_h_utils.py:48:    from sglang.srt.layers import layernorm_sp
+snap-V7/python/sglang/srt/models/muse_spark.py:61:from sglang.srt.layers import layernorm_sp
+snap-V7/python/sglang/test/boundary_fixtures.py:8:from sglang.srt.layers import layernorm_sp
+== 2. attribute uses layernorm_sp.<name> outside the module (count name)
+      1 layernorm_sp.column_parallel_g_matmul
+      1 layernorm_sp.configure_sp
+      4 layernorm_sp.layernorm_sp_enabled
+      1 layernorm_sp.maybe_exit_gather
+      1 layernorm_sp.row_parallel_gbar_matmul
+      3 layernorm_sp.runs_sp
+      2 layernorm_sp.sp_entry_scatter
+      3 layernorm_sp.sp_exit_gather
+      2 layernorm_sp.sp_gather_shards
+      1 layernorm_sp.sp_num_tokens
+      1 layernorm_sp.sp_reduce_scatter_shards
+      1 layernorm_sp.warm_up_collectives
+== 3. from-imports out of the module (names imported)
+snap-V7/python/sglang/srt/arg_groups/layernorm_sp_hook.py:156:    from sglang.srt.layers.layernorm_sp import (
+snap-V7/python/sglang/srt/arg_groups/layernorm_sp_hook.py-157-        SP_SUPPORTED_ARCHITECTURES,
+snap-V7/python/sglang/srt/arg_groups/layernorm_sp_hook.py-158-        is_muse_spark_architecture,
+snap-V7/python/sglang/srt/arg_groups/layernorm_sp_hook.py-159-    )
+snap-V7/python/sglang/srt/arg_groups/layernorm_sp_hook.py-160-
+--
+snap-V7/python/sglang/srt/distributed/bootstrap.py:31:from sglang.srt.layers.layernorm_sp import initialize_layernorm_sp
+snap-V7/python/sglang/srt/distributed/bootstrap.py-32-from sglang.srt.platforms import current_platform
+snap-V7/python/sglang/srt/distributed/bootstrap.py-33-from sglang.srt.runtime_context import (
+snap-V7/python/sglang/srt/distributed/bootstrap.py-34-    get_device,
+snap-V7/python/sglang/srt/distributed/bootstrap.py-35-    get_disagg,
+== 4. dynamic access (getattr/setattr/patch/vars on the module)
+snap-V7/python/sglang/test/boundary_fixtures.py:254:        patch.object(layernorm_sp, "layernorm_sp_enabled", lambda: sp),
+== 5. removed/changed names, word match, all files outside the module (expect none)
+   (end of 5)
+== 6. configure_sp call sites (keywords passed)
+snap-V7/python/sglang/srt/models/muse_spark.py:1480:            layernorm_sp.configure_sp(
+snap-V7/python/sglang/srt/models/muse_spark.py-1481-                min_tokens=(
+snap-V7/python/sglang/srt/models/muse_spark.py-1482-                    _SP_GATHERED_EXPERTS_MIN_TOKENS
+snap-V7/python/sglang/srt/models/muse_spark.py-1483-                    if min_tokens is None
+snap-V7/python/sglang/srt/models/muse_spark.py-1484-                    else min_tokens
+snap-V7/python/sglang/srt/models/muse_spark.py-1485-                ),
+snap-V7/python/sglang/srt/models/muse_spark.py-1486-                fused_collectives=False,
+snap-V7/python/sglang/srt/models/muse_spark.py-1487-                eager_collectives=True,
+snap-V7/python/sglang/srt/models/muse_spark.py-1488-            )
+snap-V7/python/sglang/srt/models/muse_spark.py-1489-            for layer in self.layers:
+snap-V7/python/sglang/srt/models/muse_spark.py-1490-                if layer.is_moe_layer:
+== 7. inside the module: line numbers of each removed/changed name
+   functools                          38 404 
+   envs                               44 171 
+   pipelined_row_bytes                93 104 106 112 173 
+   _PIPELINE_MIN_PART_BYTES           163 189 
+   _PIPELINE_MAX_PARTS                164 178 188 
+   _pipelined_row_bytes               167 178 185 
+   _padding_multiple                  176 208 528 
+   _sp_parts                          181 214 292 300 401 510 556 
+   _gather                            262 293 307 
+   _scatter                           274 300 312 
+   _is_plain_half_linear              380 383 401 
+   _pipelines                         400 507 554 
+   _collective_stream                 325 405 422 446 
+   _gather_matmul_into                411 465 
+   _matmul_reduce_scatter_into        439 468 
+   _eager_gather_matmul_into          464 510 
+   _eager_matmul_reduce_scatter_into  467 556 
+   _all_gather_into                   220 237 256 270 
+   _reduce_scatter_into               233 258 282 
+   _eager_all_gather_into             256 268 
+   _eager_reduce_scatter_into         257 280 
+   _zero_output                       248 256 257 464 467 
+   _SPModelConfig                     82 96 108 
+   _sp_config                         96 107 108 130 173 267 279 319 376 
+   apply_into                         436 
+== 8. layout wording in the files snap-V7 changes vs base, outside the module
+   (34 changed files scanned)
+   sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh:1:// The route-row layout kernels: one local route per row, launches of whole tokens, a launch's rows grouped by expert.
+   sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh:17:// The route-row layout of one call, in one int32 scratch buffer.
+   sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:43:_LAYOUT_CHUNK_TOKENS = 256  # kernel CHUNK_TOKENS (route-row layout)
+   sglang/srt/models/muse_spark.py:138:    """A sequence-parallel pass's routing on every rank's rows, shard order."""
+   sglang/srt/models/muse_spark.py:1209:        stay in shard order, which the experts do not depend on."""
+== 9. apply_into: definitions and uses
+snap-V7/python/sglang/srt/layers/linear.py:1790:                apply_into = getattr(self.quant_method, "apply_into", None)
+snap-V7/python/sglang/srt/layers/linear.py:1791:                if apply_into is None:
+snap-V7/python/sglang/srt/layers/linear.py:1796:                output_parallel = apply_into(
+snap-V7/python/sglang/srt/layers/layernorm_sp.py:436:        linear.quant_method.apply_into(linear, gathered[span], output[span])
+snap-V7/python/sglang/srt/layers/quantization/unquant.py:635:    def apply_into(
+snap-V7/python/sglang/srt/models/kimi_k3.py:371:    """Whether o_proj can write into caller-owned storage. ``apply_into`` is an
+snap-V7/python/sglang/srt/models/kimi_k3.py:373:    return getattr(o_proj.quant_method, "apply_into", None) is not None
+################ snap-W5
+== 1. every way the module is reached from outside it (import forms)
+snap-W5/python/sglang/srt/arg_groups/layernorm_sp_hook.py:176:    from sglang.srt.layers.layernorm_sp import (
+snap-W5/python/sglang/srt/distributed/bootstrap.py:31:from sglang.srt.layers.layernorm_sp import initialize_layernorm_sp
+snap-W5/python/sglang/srt/layers/linear.py:29:from sglang.srt.layers import layernorm_sp
+snap-W5/python/sglang/srt/layers/layer_boundary/stage.py:21:from sglang.srt.layers import layernorm_sp
+snap-W5/python/sglang/srt/layers/layer_boundary/factories.py:15:from sglang.srt.layers import layernorm_sp
+snap-W5/python/sglang/srt/layers/logits_processor.py:40:from sglang.srt.layers import layernorm_sp
+snap-W5/python/sglang/srt/models/nemotron_h_utils.py:48:    from sglang.srt.layers import layernorm_sp
+snap-W5/python/sglang/srt/models/muse_spark.py:52:from sglang.srt.layers import layernorm_sp
+snap-W5/python/sglang/test/boundary_fixtures.py:8:from sglang.srt.layers import layernorm_sp
+== 2. attribute uses layernorm_sp.<name> outside the module (count name)
+      1 layernorm_sp.column_parallel_g_matmul
+      1 layernorm_sp.configure_sp
+      4 layernorm_sp.layernorm_sp_enabled
+      1 layernorm_sp.maybe_exit_gather
+      1 layernorm_sp.row_parallel_gbar_matmul
+      3 layernorm_sp.runs_sp
+      1 layernorm_sp.sp_all_to_all_matmul
+      2 layernorm_sp.sp_entry_scatter
+      3 layernorm_sp.sp_exit_gather
+      2 layernorm_sp.sp_gather_shards
+      1 layernorm_sp.sp_num_tokens
+      1 layernorm_sp.sp_reduce_scatter_shards
+      1 layernorm_sp.warm_up_collectives
+== 3. from-imports out of the module (names imported)
+snap-W5/python/sglang/srt/arg_groups/layernorm_sp_hook.py:176:    from sglang.srt.layers.layernorm_sp import (
+snap-W5/python/sglang/srt/arg_groups/layernorm_sp_hook.py-177-        SP_SUPPORTED_ARCHITECTURES,
+snap-W5/python/sglang/srt/arg_groups/layernorm_sp_hook.py-178-        is_muse_spark_architecture,
+snap-W5/python/sglang/srt/arg_groups/layernorm_sp_hook.py-179-    )
+snap-W5/python/sglang/srt/arg_groups/layernorm_sp_hook.py-180-
+--
+snap-W5/python/sglang/srt/distributed/bootstrap.py:31:from sglang.srt.layers.layernorm_sp import initialize_layernorm_sp
+snap-W5/python/sglang/srt/distributed/bootstrap.py-32-from sglang.srt.platforms import current_platform
+snap-W5/python/sglang/srt/distributed/bootstrap.py-33-from sglang.srt.runtime_context import (
+snap-W5/python/sglang/srt/distributed/bootstrap.py-34-    get_device,
+snap-W5/python/sglang/srt/distributed/bootstrap.py-35-    get_disagg,
+== 4. dynamic access (getattr/setattr/patch/vars on the module)
+snap-W5/python/sglang/test/boundary_fixtures.py:254:        patch.object(layernorm_sp, "layernorm_sp_enabled", lambda: sp),
+== 5. removed/changed names, word match, all files outside the module (expect none)
+   (end of 5)
+== 6. configure_sp call sites (keywords passed)
+snap-W5/python/sglang/srt/models/muse_spark.py:1419:            layernorm_sp.configure_sp(
+snap-W5/python/sglang/srt/models/muse_spark.py-1420-                min_tokens=(
+snap-W5/python/sglang/srt/models/muse_spark.py-1421-                    _SP_GATHERED_EXPERTS_MIN_TOKENS
+snap-W5/python/sglang/srt/models/muse_spark.py-1422-                    if min_tokens is None
+snap-W5/python/sglang/srt/models/muse_spark.py-1423-                    else min_tokens
+snap-W5/python/sglang/srt/models/muse_spark.py-1424-                ),
+snap-W5/python/sglang/srt/models/muse_spark.py-1425-                fused_collectives=False,
+snap-W5/python/sglang/srt/models/muse_spark.py-1426-                eager_collectives=True,
+snap-W5/python/sglang/srt/models/muse_spark.py-1427-            )
+snap-W5/python/sglang/srt/models/muse_spark.py-1428-            for layer in self.layers:
+snap-W5/python/sglang/srt/models/muse_spark.py-1429-                if layer.is_moe_layer:
+== 7. inside the module: line numbers of each removed/changed name
+   functools                          38 404 
+   envs                               44 171 
+   pipelined_row_bytes                93 104 106 112 173 
+   _PIPELINE_MIN_PART_BYTES           163 189 
+   _PIPELINE_MAX_PARTS                164 178 188 
+   _pipelined_row_bytes               167 178 185 
+   _padding_multiple                  176 208 509 573 
+   _sp_parts                          181 214 292 300 401 513 555 601 
+   _gather                            262 293 307 
+   _scatter                           274 300 312 
+   _is_plain_half_linear              380 383 401 
+   _pipelines                         400 552 599 
+   _collective_stream                 325 405 422 446 
+   _gather_matmul_into                411 465 
+   _matmul_reduce_scatter_into        439 468 
+   _eager_gather_matmul_into          464 555 
+   _eager_matmul_reduce_scatter_into  467 601 
+   _all_gather_into                   220 237 256 270 
+   _reduce_scatter_into               233 258 282 
+   _eager_all_gather_into             256 268 
+   _eager_reduce_scatter_into         257 280 
+   _zero_output                       248 256 257 464 467 493 
+   _SPModelConfig                     82 96 108 
+   _sp_config                         96 107 108 130 173 267 279 319 376 505 
+   apply_into                         436 
+== 8. layout wording in the files snap-W5 changes vs base, outside the module
+   (26 changed files scanned)
+   sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh:1:// The route-row layout kernels: one local route per row, launches of whole tokens, a launch's rows grouped by expert.
+   sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh:17:// The route-row layout of one call, in one int32 scratch buffer.
+   sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py:43:_LAYOUT_CHUNK_TOKENS = 256  # kernel CHUNK_TOKENS (route-row layout)
+   sglang/srt/models/muse_spark.py:129:    """A sequence-parallel pass's routing on every rank's rows, shard order."""
+   sglang/srt/models/muse_spark.py:1149:        stay in shard order, which the experts do not depend on."""
+== 9. apply_into: definitions and uses
+snap-W5/python/sglang/srt/layers/linear.py:1790:                apply_into = getattr(self.quant_method, "apply_into", None)
+snap-W5/python/sglang/srt/layers/linear.py:1791:                if apply_into is None:
+snap-W5/python/sglang/srt/layers/linear.py:1796:                output_parallel = apply_into(
+snap-W5/python/sglang/srt/layers/layernorm_sp.py:436:        linear.quant_method.apply_into(linear, gathered[span], output[span])
+snap-W5/python/sglang/srt/layers/quantization/unquant.py:635:    def apply_into(
+snap-W5/python/sglang/srt/models/kimi_k3.py:371:    """Whether o_proj can write into caller-owned storage. ``apply_into`` is an
+snap-W5/python/sglang/srt/models/kimi_k3.py:373:    return getattr(o_proj.quant_method, "apply_into", None) is not None
+################ base: apply_into already exists upstream
+rig/upstream/base-wt/python/sglang/srt/layers/linear.py:1790:                apply_into = getattr(self.quant_method, "apply_into", None)
+rig/upstream/base-wt/python/sglang/srt/layers/linear.py:1791:                if apply_into is None:
+rig/upstream/base-wt/python/sglang/srt/layers/linear.py:1796:                output_parallel = apply_into(
+rig/upstream/base-wt/python/sglang/srt/layers/quantization/unquant.py:635:    def apply_into(
+rig/upstream/base-wt/python/sglang/srt/models/kimi_k3.py:371:    """Whether o_proj can write into caller-owned storage. ``apply_into`` is an
+rig/upstream/base-wt/python/sglang/srt/models/kimi_k3.py:373:    return getattr(o_proj.quant_method, "apply_into", None) is not None

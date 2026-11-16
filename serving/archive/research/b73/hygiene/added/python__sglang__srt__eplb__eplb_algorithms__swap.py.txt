@@ -1,0 +1,183 @@
+1	"""Movement-aware expert placement: swap single experts instead of packing anew.
+2	
+3	The packing algorithms build a placement from the load statistics alone, so one
+4	rebalance moves most experts of every layer. This one starts from the placement in
+5	force and, per layer, swaps one expert of the busiest rank with one expert of
+6	another rank while that lowers the busiest rank's load summed over the recorded
+7	passes; every pass waits for its busiest rank. It needs no redundant experts, and a
+8	balanced layer is left alone.
+9	"""
+10	
+11	from typing import Optional, Tuple
+12	
+13	import torch
+14	
+15	# Default of --expert-distribution-recorder-min-tokens with this algorithm: large
+16	# prefill passes carry most of the expert load, and one of them routes to every expert
+17	# often enough to estimate its load. Arbitrary; no evidence this is the right threshold.
+18	DEFAULT_MIN_RECORDED_TOKENS = 4096
+19	# A swap moves two experts between ranks, so it must lower the layer's busiest/mean
+20	# rank load by this much. Measured on routing recordings of long prompts: half the
+21	# threshold doubled the moved bytes for 0.01 less imbalance; re-tune when moves get cheaper.
+22	_MIN_GAIN_PERMILLE = 20
+23	# Arbitrary cap on one layer's swaps per rebalance.
+24	_MAX_SWAPS_PER_LAYER = 16
+25	# Passes scored at once; bounds the [passes, layers, local experts, experts] workspace.
+26	_PASS_BLOCK = 16
+27	
+28	
+29	def _inverse(permutations: torch.Tensor) -> torch.Tensor:
+30	    inverse = torch.empty_like(permutations)
+31	    inverse.scatter_(
+32	        1,
+33	        permutations,
+34	        torch.arange(permutations.shape[1], device=permutations.device).expand_as(
+35	            permutations
+36	        ),
+37	    )
+38	    return inverse
+39	
+40	
+41	def _rank_loads(
+42	    *, counts: torch.Tensor, rank_of: torch.Tensor, num_ranks: int
+43	) -> torch.Tensor:
+44	    """counts [passes, layers, experts], rank_of [layers, experts] -> [passes, layers, ranks]"""
+45	    loads = counts.new_zeros((*counts.shape[:2], num_ranks))
+46	    return loads.scatter_add_(2, rank_of.expand_as(counts), counts)
+47	
+48	
+49	def _busiest_ranks(loads: torch.Tensor) -> torch.Tensor:
+50	    """The rank that is busiest in most passes, per layer; ties go to the lowest rank."""
+51	    num_passes, num_layers, num_ranks = loads.shape
+52	    votes = loads.new_zeros((num_layers, num_ranks))
+53	    votes.scatter_add_(
+54	        1, loads.argmax(-1).t(), votes.new_ones((num_layers, num_passes))
+55	    )
+56	    rank_ids = torch.arange(num_ranks, device=loads.device)
+57	    return (votes * num_ranks + (num_ranks - 1 - rank_ids)).argmax(-1)
+58	
+59	
+60	def _busiest_load_after_swaps(
+61	    *,
+62	    counts: torch.Tensor,
+63	    loads: torch.Tensor,
+64	    rank_of: torch.Tensor,
+65	    busiest: torch.Tensor,
+66	    members: torch.Tensor,
+67	) -> torch.Tensor:
+68	    """Busiest rank's load, summed over passes, after swapping `members[layer, i]`
+69	    (an expert of the layer's busiest rank) with expert j. [layers, local experts, experts]"""
+70	    num_passes, num_layers, num_ranks = loads.shape
+71	    partner = rank_of.expand_as(counts)
+72	    # Load the swap adds to the busiest rank and takes from the partner rank.
+73	    moved = counts[:, :, None, :] - counts.gather(
+74	        2, members.expand(num_passes, -1, -1)
+75	    ).unsqueeze(-1)
+76	    busiest_index = busiest.view(1, num_layers, 1).expand(num_passes, -1, -1)
+77	    top = loads.topk(min(3, num_ranks), dim=-1)
+78	    rank_ids = torch.arange(num_ranks, device=loads.device).view(1, 1, num_ranks)
+79	    # Busiest load among the ranks the swap leaves alone, per partner rank.
+80	    untouched = loads.new_zeros(loads.shape)
+81	    for k in reversed(range(top.values.shape[-1])):
+82	        is_free = (top.indices[:, :, k : k + 1] != busiest_index) & (
+83	            top.indices[:, :, k : k + 1] != rank_ids
+84	        )
+85	        untouched = torch.where(is_free, top.values[:, :, k : k + 1], untouched)
+86	    after = torch.maximum(
+87	        loads.gather(2, busiest_index).unsqueeze(-1) + moved,
+88	        loads.gather(2, partner).unsqueeze(2) - moved,
+89	    )
+90	    after = torch.maximum(after, untouched.gather(2, partner).unsqueeze(2))
+91	    return after.sum(0)
+92	
+93	
+94	def _best_swaps(
+95	    *, counts: torch.Tensor, rank_of: torch.Tensor, num_ranks: int
+96	) -> Optional[Tuple[torch.Tensor, torch.Tensor, torch.Tensor]]:
+97	    """One swap for every layer that gains enough: (layers, experts, experts)."""
+98	    num_layers, num_experts = rank_of.shape
+99	    num_local = num_experts // num_ranks
+100	    device = counts.device
+101	    expert_ids = torch.arange(num_experts, device=device)
+102	    loads = _rank_loads(counts=counts, rank_of=rank_of, num_ranks=num_ranks)
+103	    busiest = _busiest_ranks(loads)
+104	    members = torch.sort(rank_of * num_experts + expert_ids, dim=1).indices.view(
+105	        num_layers, num_ranks, num_local
+106	    )[torch.arange(num_layers, device=device), busiest]
+107	    after = counts.new_zeros((num_layers, num_local, num_experts))
+108	    for start in range(0, counts.shape[0], _PASS_BLOCK):
+109	        block = slice(start, start + _PASS_BLOCK)
+110	        after += _busiest_load_after_swaps(
+111	            counts=counts[block],
+112	            loads=loads[block],
+113	            rank_of=rank_of,
+114	            busiest=busiest,
+115	            members=members,
+116	        )
+117	    # No swap inside the busiest rank. The filler leaves room for the key below.
+118	    after.masked_fill_(
+119	        (rank_of == busiest[:, None])[:, None, :], torch.iinfo(torch.int64).max >> 24
+120	    )
+121	    # Unique keys, so every rank picks the same swap from the same counts.
+122	    pairs = num_local * num_experts
+123	    best = (
+124	        after.view(num_layers, pairs) * pairs + torch.arange(pairs, device=device)
+125	    ).argmin(-1)
+126	    gain = loads.max(-1).values.sum(0) - after.view(num_layers, pairs).gather(
+127	        1, best[:, None]
+128	    ).squeeze(1)
+129	    # gain / (mean rank load) >= _MIN_GAIN_PERMILLE / 1000, in integers.
+130	    enough = (gain > 0) & (
+131	        gain * 1000 * num_ranks >= _MIN_GAIN_PERMILLE * loads.sum((0, 2))
+132	    )
+133	    if not bool(enough.any()):
+134	        return None
+135	    layers = torch.arange(num_layers, device=device)[enough]
+136	    return (
+137	        layers,
+138	        members[layers, best[enough] // num_experts],
+139	        best[enough] % num_experts,
+140	    )
+141	
+142	
+143	def rebalance_experts(
+144	    *,
+145	    tokens_per_expert: torch.Tensor,
+146	    physical_to_logical_map: Optional[torch.Tensor],
+147	    num_physical_experts: int,
+148	    num_local_physical_experts: int,
+149	) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+150	    """tokens_per_expert [passes, layers, experts] and the placement in force
+151	    (physical_to_logical_map [layers, experts]; None is the trivial one) ->
+152	    physical_to_logical_map, logical_to_physical_map [layers, experts, 1] and the
+153	    copies per expert [layers, experts], the layout of the packing algorithms."""
+154	    counts = tokens_per_expert.to(torch.int64)
+155	    num_layers, num_experts = counts.shape[1:]
+156	    if num_physical_experts != num_experts:
+157	        raise ValueError("The swap EPLB algorithm does not place redundant experts")
+158	    if physical_to_logical_map is None:
+159	        physical_to_logical_map = torch.arange(num_experts).expand(num_layers, -1)
+160	    physical_of = _inverse(physical_to_logical_map.to(counts.device, torch.int64))
+161	    num_ranks = num_experts // num_local_physical_experts
+162	    for _ in range(_MAX_SWAPS_PER_LAYER):
+163	        swaps = _best_swaps(
+164	            counts=counts,
+165	            rank_of=physical_of // num_local_physical_experts,
+166	            num_ranks=num_ranks,
+167	        )
+168	        if swaps is None:
+169	            break
+170	        layers, experts_a, experts_b = swaps
+171	        slots_a, slots_b = (
+172	            physical_of[layers, experts_a],
+173	            physical_of[layers, experts_b],
+174	        )
+175	        physical_of[layers, experts_a], physical_of[layers, experts_b] = (
+176	            slots_b,
+177	            slots_a,
+178	        )
+179	    return (
+180	        _inverse(physical_of),
+181	        physical_of.unsqueeze(-1),
+182	        torch.ones_like(physical_of),
+183	    )

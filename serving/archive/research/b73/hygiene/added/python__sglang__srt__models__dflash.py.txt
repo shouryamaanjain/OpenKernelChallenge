@@ -1,0 +1,41 @@
+20	from sglang.srt.distributed.device_communicators.triton_symm_mem_ag import (
+21	    MultimemAllGatherer,
+22	    recommended_max_tokens,
+23	)
+24	from sglang.srt.environ import envs
+767	        self._fc_gatherer: Optional[MultimemAllGatherer] = None
+777	        elif (
+778	            envs.SGLANG_OPT_DFLASH_SPLIT_FC.get()
+779	            and get_parallel().tp_group.world_size > 1
+780	            and type(self).project_target_hidden
+781	            is DFlashDraftModel.project_target_hidden
+782	        ):
+783	            # Each rank projects its hidden columns; the gather rebuilds the row. The draft's
+784	            # TP ranks share token rows (SINGLE_GROUP), as the gather needs.
+785	            self.fc = ColumnParallelLinear(
+786	                self.num_context_features * hidden_size,
+787	                hidden_size,
+788	                bias=False,
+789	                gather_output=False,
+790	                prefix=f"{prefix}.fc" if prefix else "fc",
+791	            )
+792	            # Rows are the injected target tokens, up to a prefill chunk.
+793	            self._fc_gatherer = MultimemAllGatherer(
+794	                max_tokens=recommended_max_tokens(include_prefill=True, floor=512)
+795	            )
+857	        expected = int(
+858	            self.fc.in_features
+859	            if isinstance(self.fc, nn.Linear)
+860	            else self.fc.input_size
+861	        )
+872	        if self._fc_gatherer is not None:
+873	            projected = self._fc_gatherer(projected[0])
+874	        elif self.quantizable:
+994	                    elif self._fc_gatherer is not None:
+995	                        # This rank holds a row block; the weight_loader shards the full tensor.
+996	                        expected_shape = (
+997	                            int(self.config.hidden_size),
+998	                            int(self.num_context_features * self.config.hidden_size),
+999	                        )
+1000	                        loaded_shape = tuple(loaded_weight.shape)
+1001	                        shape_matches = loaded_shape == expected_shape

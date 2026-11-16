@@ -1,0 +1,34 @@
+249	        "TP4/EP4 or TP8/EP8 on NVLink/NVSwitch, with the FlashInfer TRT-LLM MoE "
+250	        "runner and FlashInfer A2A or MegaMoE, or with the Marlin runner.",
+252	    layernorm_sp_min_tokens: A[
+253	        Optional[int],
+254	        "Muse Spark with --enable-layernorm-sp and the Marlin MoE runner: prefill "
+255	        "forwards of fewer tokens run replicated, without SP. Default: 4096. Other "
+256	        "SP configurations run every prefill forward with SP.",
+257	    ] = None
+258	    layernorm_sp_replicate_o_proj: A[
+259	        bool,
+260	        "Muse Spark with --enable-layernorm-sp and the Marlin MoE runner: every rank "
+261	        "also holds the full o_proj weight (tp_size times its shard), and SP "
+262	        "prefill forwards send each rank's head outputs to the rows' owners for one "
+263	        "GEMM there in place of the reduce-scatter of the partial products. Not "
+264	        "compatible with --enable-deterministic-inference, --cpu-offload-gb or DP "
+265	        "attention.",
+266	    ] = False
+267	    layernorm_sp_lend_experts: A[
+268	        bool,
+269	        "Muse Spark with --enable-layernorm-sp and the Marlin MoE runner, on the "
+270	        "Hopper NVFP4 expert kernel: in SP prefill forwards of 5,120 or more tokens, "
+271	        "each MoE layer's busiest ranks lend experts to its least loaded ranks, which "
+272	        "read the weights over CUDA IPC. Every route is still computed once; only the "
+273	        "rank whose partial sum it joins changes. Not compatible with --enable-eplb, "
+274	        "--enable-deterministic-inference, --cpu-offload-gb or --enable-memory-saver.",
+275	    ] = False
+276	    layernorm_sp_expert_replicas: A[
+277	        int,
+278	        "With --layernorm-sp-lend-experts: expert slots per rank and MoE layer (1-4, "
+279	        "28 MB each) holding copies of other ranks' experts, chosen from the routing "
+280	        "of the layer's first lending forward. In forwards of up to 1,024 tokens a "
+281	        "routed expert then runs on the rank holding its copy when that leaves the "
+282	        "rank with fewer routed experts than the owner had. 0 disables.",
+283	    ] = 0

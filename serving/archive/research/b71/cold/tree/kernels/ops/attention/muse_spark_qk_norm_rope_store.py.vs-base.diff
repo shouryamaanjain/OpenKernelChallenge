@@ -1,0 +1,51 @@
+--- a/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py
++++ b/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py
+@@ -126,7 +126,7 @@
+     tl.store(K_OUT + k_dst[:, None] + cols[None, :], x, mask=mask & is_k[:, None])
+ 
+ 
+-def _triton_config(n_rows: int) -> tuple[int, int]:
++def qk_norm_triton_config(n_rows: int) -> tuple[int, int]:
+     """``(block_m, num_warps)``, swept on B300 (bf16, head_dim 64).
+ 
+     num_warps was flat at 4 across the sweep.
+@@ -300,6 +300,30 @@
+             and self._head_dim % 2 == 0
+         )
+ 
++    @torch.no_grad()
++    def warm_up(
++        self, *, device: torch.device, cos_sin_cache: Optional[torch.Tensor] = None
++    ) -> None:
++        """Compile and load the Triton specializations that only eager prefill
++        forwards (no KV store) reach: the two largest row blocks, each with a row
++        count divisible by 16 and one that is not (Triton specializes on it)."""
++        d = self._head_dim
++        heads = self._num_q_heads + self._num_kv_heads
++        width = (self._num_q_heads + 2 * self._num_kv_heads) * d
++        for rows in (8192, 65536):
++            tokens = -(-2 * rows // heads)
++            for extra in range(16):
++                if (tokens + extra) * heads % 16 != 0:
++                    break
++            for count in sorted({tokens, tokens + extra}):
++                qkv = torch.zeros((count, width), dtype=torch.bfloat16, device=device)
++                positions = (
++                    torch.zeros(count, dtype=torch.int64, device=device)
++                    if cos_sin_cache is not None
++                    else None
++                )
++                self._forward_triton(qkv, positions, cos_sin_cache)
++
+     def forward_triton(
+         self,
+         qkv: torch.Tensor,
+@@ -333,7 +357,7 @@
+         has_kv = kv_store is not None
+         heads = self._num_q_heads + self._num_kv_heads * (2 if has_kv else 1)
+         n_rows = tokens * heads
+-        block_m, num_warps = _triton_config(n_rows)
++        block_m, num_warps = qk_norm_triton_config(n_rows)
+         has_rope = positions is not None
+         pdl = {"USE_PDL": True, "launch_pdl": True} if is_arch_support_pdl() else {}
+         if has_rope:

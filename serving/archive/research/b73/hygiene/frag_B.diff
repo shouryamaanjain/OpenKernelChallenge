@@ -1,0 +1,138 @@
+diff -ru a/python/sglang/kernels/jit/csrc/muse_spark/expert_lending.cuh b/python/sglang/kernels/jit/csrc/muse_spark/expert_lending.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/expert_lending.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/expert_lending.cuh
+@@ -1,6 +1,5 @@
+ // Route bookkeeping of per-pass expert lending: a rank that lends an expert stops running part of its routes,
+-// and the borrower runs exactly those. A lent expert's routes are split by row index: rows with
+-// row % SPLIT_UNITS < split go to the borrower.
++// and the borrower runs exactly those, the routes of rows with row % kSplitUnits < split.
+ #pragma once
+ 
+ #include <sgl_kernel/ffi.h>
+@@ -20,7 +19,7 @@
+ namespace device::expert_lending {
+ 
+ inline constexpr int32_t kTopK = 8;
+-// Mirrored in srt/layers/muse_spark/muse_spark_expert_lending.py.
++// Mirrored in kernels/ops/moe/muse_spark_expert_lending.py.
+ inline constexpr int32_t kSplitUnits = 8;
+ inline constexpr int32_t kNotLocal = -1;
+ // Mirrored in kernels/ops/moe/muse_spark_expert_lending.py.
+diff -ru a/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh b/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
+@@ -1,22 +1,17 @@
+-// Speculative-verify attention for one Muse Spark attention-TP rank (8 query tokens per request, 8 query heads per KV
+-// head,
+-// head dim 64, paged FP8 E4M3 KV cache with page size 1 (one 128-byte K row and one V row per token and KV head).
++// Speculative-verify attention of one Muse Spark attention-TP rank, from the fused QKV projection to the output
++// projection: 8 query tokens per request, 8 query heads per KV head, head dim 64,
++// FP8 E4M3 paged KV cache with page size 1 (64 bytes of K and 64 of V per token and KV head).
+ //
+-// One launch per layer call does everything between the fused QKV projection and the output projection:
+-//   QK-norm of the block's queries and keys (+ interleaved RoPE on sliding layers) with the stock chain's rounding
+-//   points, FP8 E4M3 query, new K/V rows written to the cache (bit-identical to the stock chain), attention over the
+-//   sliding window or the whole context, merges across CTAs in f32, then RMS norm x sigmoid(gate) of the output.
+-//
+-// Numerics (same precision class as SGLang's FA3 chain; differences only from summation order):
++// The query and the new K/V cache rows are bit-identical to the stock chain (QK-norm, FP8 cache write,
++// interleaved RoPE on sliding layers); the output matches SGLang's FA3 chain up to f32 summation order:
+ //   S = Q.K^T with FP8 wgmma into f32; running max in f32; P = ex2(S*cs + (8 - m)) in f32 (FA3's FP8 offset of 8);
+-//   row sum of the unrounded f32 P; P rounded to e4m3 (satfinite) for P.V (FP8 wgmma into f32); split partials in
+-//   f32; output O * (rcp(l) * v_scale) rounded to bf16, then the serving norm-gate arithmetic.
++//   row sum of the unrounded f32 P; P rounded to e4m3 (satfinite) for P.V (FP8 wgmma into f32);
++//   split partials in f32; output O * (rcp(l) * v_scale) rounded to bf16, then RMS norm x sigmoid(gate).
+ //
+-// Kernels: attn8_kernel (two consumer warpgroups, one per KV head) and attn8w_kernel (two consumer warpgroups on
+-// alternating key tiles, both heads each; for long per-CTA ranges). Each CTA: 1 producer warpgroup (cp.async row
+-// gathers, V^T transpose) + 2 consumer warpgroups. Grid (C, K * B): K clusters of C CTAs per request; the split of
+-// each request's keys is computed on the device from cache_seqlens, so the launch plan depends only on B and the layer
+-// type.
++// attn8_kernel (one consumer warpgroup per KV head) and attn8w_kernel (both consumers on alternating key tiles,
++// for long per-CTA ranges): 1 producer warpgroup (cp.async row gathers, V^T transpose) + 2 consumers per CTA,
++// grid (C, K * Hkv / 2 * B), K clusters of C CTAs per request and KV head pair. lean8s_kernel: 2048-key windows only.
++// Key splits are computed on the device from cache_seqlens, so a launch plan does not depend on sequence lengths.
+ 
+ #pragma once
+ 
+@@ -449,10 +444,9 @@
+ }
+ 
+ // ---------------------------------------------------------------- prologue (shared by both kernels)
+-// Stock QK-norm sum of squares (SGLang's Triton _qk_rms_norm_fwd_kernel, 4 warps): one row is spread over 32 lanes x 2
+-// columns (BLOCK_M 4: partial fma(x0, x0, x1*x1), butterfly xor 16, 8, 4, 2, 1) or 16 lanes x 4 columns (BLOCK_M 8:
+-// fma(x0, x0, x1*x1) + fma(x2, x2, x3*x3), butterfly xor 8, 4, 2, 1). Here 8 lanes hold 8 columns each (lane u: cols
+-// 8u..8u+7); the same additions are done in the same tree, so the f32 sum is bit-identical.
++// Bit-identical f32 sum of squares of the Triton _qk_rms_norm_fwd_kernel (4 warps): lane u holds columns 8u..8u+7
++// and replays its add tree, for a row over 32 lanes x 2 columns (BLOCK_M 4: fma(x0, x0, x1*x1), xor 16, 8, 4, 2, 1)
++// or over 16 lanes x 4 columns (BLOCK_M 8: fma(x0, x0, x1*x1) + fma(x2, x2, x3*x3), xor 8, 4, 2, 1).
+ SGL_DEVICE float stock_sumsq(const float (&x)[8], int norm_lanes) {
+   if (norm_lanes == 32) {
+     float t[4];
+@@ -537,12 +531,10 @@
+   cp_commit();
+ }
+ 
+-// Consumer threads (ct = 0..255): the stock chain's QK-norm (+ RoPE) of the 128 query rows and, when this CTA attends
+-// to the block's own keys, of the 16 new key rows; FP8 E4M3 Q into Q8 (64B-swizzled, per KV head), new K/V e4m3 rows
+-// into newkv, and to the cache by the CTA whose range ends at the block's last key.
+-//   q, k: x -> x * rsqrt(div.full(sumsq, 64) + eps) -> bf16 -> [RoPE: fma(xe, c, -(xo*s)), fma(xo, c, xe*s) -> bf16]
+-//         -> k: [/ k_scale -> bf16] -> e4m3 (RN, satfinite)
+-//   v:    bf16 -> [/ v_scale -> bf16] -> e4m3
++// Consumer threads (ct = 0..255). Q8 gets the 128 e4m3 query rows (64B-swizzled, per KV head);
++// if this CTA attends to the block's own keys, newkv gets its 16 K and 16 V e4m3 rows,
++// which the CTA whose range ends at the block's last key also writes to the cache.
++//   q, k: stock_qk -> (k only) [/ k_scale -> bf16] -> e4m3 (RN, satfinite); v: bf16 -> [/ v_scale -> bf16] -> e4m3
+ SGL_DEVICE void prep_rows(
+     const Params& p,
+     int ct,
+@@ -680,8 +672,8 @@
+   const int* ptab = p.page_table + (size_t)b * p.pt_stride;
+   int p0, p1, ntiles;
+   key_range(p, s, nparts, q, p0, p1, ntiles);
+-  const bool reord = p.window != 0 && ntiles > 1 && p0 + TILE * (ntiles - 1) >= s;
+-  auto ptile = [&](int tl) { return reord ? (tl == 0 ? ntiles - 1 : tl - 1) : tl; };
++  const bool reordered = p.window != 0 && ntiles > 1 && p0 + TILE * (ntiles - 1) >= s;
++  auto ptile = [&](int tl) { return reordered ? (tl == 0 ? ntiles - 1 : tl - 1) : tl; };
+   const int maxpos = p.pt_stride;
+   const uint8_t* kbase = p.k_cache + grp * (HG * 64);
+   const uint8_t* vbase = p.v_cache + grp * (HG * 64);
+@@ -1032,8 +1024,8 @@
+   const int* ptab = p.page_table + (size_t)b * p.pt_stride;
+   int p0, p1, ntiles;
+   key_range(p, s, nparts, q, p0, p1, ntiles);
+-  const bool reord = p.window != 0 && ntiles > 1 && p0 + TILE * (ntiles - 1) >= s;
+-  auto ptile = [&](int tl) { return reord ? (tl == 0 ? ntiles - 1 : tl - 1) : tl; };
++  const bool reordered = p.window != 0 && ntiles > 1 && p0 + TILE * (ntiles - 1) >= s;
++  auto ptile = [&](int tl) { return reordered ? (tl == 0 ? ntiles - 1 : tl - 1) : tl; };
+   const int maxpos = p.pt_stride;
+   const uint8_t* kbase = p.k_cache + grp * (HG * 64);
+   const uint8_t* vbase = p.v_cache + grp * (HG * 64);
+@@ -1438,11 +1430,11 @@
+   }
+ }
+ 
+-// ---------------------------------------------------------------- lean8s: sliding window (2,048 keys), latency form
+-// Grid (16, 2 * Hkv * B), cluster 16, 256 threads, ~89 KB smem. Per (request, KV head, query half th = tokens
+-// 4th..4th+3): 16 CTAs x 128 window keys (the last CTA also the block's 8 new keys); 32 query rows (4 tokens x 8 heads)
+-// per CTA. Q, K, V are e4m3 values converted exactly to f16 for mma.sync (f32 accumulate); 8 warps = 2 row groups x 4
+-// key quarters, merged in shared memory (f32), then each row merged over the cluster on its owner CTA (f32 over DSMEM).
++// ---------------------------------------------------------------- lean8s: sliding window of exactly 2048 keys
++// One cluster of 16 CTAs per (request, KV head, query half th = tokens 4th..4th+3, 32 query rows);
++// each CTA takes 128 window keys, the last one also the block's 8 new keys.
++// e4m3 Q, K, V convert exactly to f16 for mma.sync; 8 warps = 2 row groups x 4 key quarters,
++// merged in shared memory, then each row over the cluster on its owner CTA, all in f32.
+ constexpr int LV_KS = 144;  // K16 / V16 rows: 128 window keys + 8 new keys + 8 zero rows
+ constexpr int LV_NT = 256;
+ constexpr int LV_SMEM = 2 * LV_KS * 128 + 32 * 128 + 16 * 2 * 64 * 4 + 32 * 8 + 2 * 4 * 32 * 36 * 4 + 256 * 8 +
+@@ -1593,8 +1585,8 @@
+     fp8x4_to_f16(pack4_e4m3(z[4], z[5], z[6], z[7]), hc.z, hc.w);
+     *reinterpret_cast<uint4*>(Q16 + lv_swz(qr, qd >> 3)) = hc;
+   }
+-  if (last &&
+-      tid < 128) {  // the block's new keys / values: stock rounding -> e4m3 -> cache (th 0) and f16 rows 128..135
++  // The block's new keys / values: stock rounding -> e4m3 -> cache (th 0) and f16 rows 128..135.
++  if (last && tid < 128) {
+     const int tk = tid >> 4, kind = (tid >> 3) & 1, ch = tid & 7;
+     float x[8];
+     const __nv_bfloat162* hv = reinterpret_cast<const __nv_bfloat162*>(nkv + tid * 16);

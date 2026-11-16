@@ -1,0 +1,351 @@
+1	"""Per-pass expert lending for sequence-parallel prefill with rank-local experts.
+2	
+3	In a large SP prefill pass every rank runs its own experts over the whole
+4	sequence, and the layer waits for the rank that the routing loads most. Before a
+5	layer's experts run, every rank already holds the layer's routes, so the busiest
+6	ranks lend packed experts to the idlest ones for this layer only: the borrower
+7	copies the lent expert's weights out of its owner's tables, and the expert's
+8	routes are split between owner and borrower by row index. Every route is still
+9	computed once, by the same kernel on the same weights; only the rank whose
+10	partial sum it joins changes.
+11	Nothing is fitted and no placement changes: the plan comes from the pass's own
+12	route counts, which are identical on every rank.
+13	"""
+14	
+15	from __future__ import annotations
+16	
+17	import functools
+18	from typing import Optional
+19	
+20	import msgspec
+21	import numpy as np
+22	import torch
+23	
+24	from sglang.kernels.ops.communication.all_reduce import IPCManager
+25	from sglang.kernels.ops.moe import muse_spark_expert_lending as lending_ops
+26	from sglang.kernels.ops.moe import muse_spark_nvfp4_experts as experts_kernel
+27	from sglang.srt.runtime_context import get_parallel
+28	from sglang.srt.utils.cuda_vmm_utils import is_vmm_pointer, tensor_from_pointer
+29	
+30	_SPLIT_UNITS = lending_ops.SPLIT_UNITS
+31	# Arbitrary; twice what one donor may lend.
+32	_MAX_LOANS = 8
+33	# One mask call drops a donor's lent routes, and one extra kernel call runs a
+34	# borrower's borrowed experts.
+35	_MAX_LENT_PER_RANK = lending_ops.MAX_LENT_EXPERTS
+36	_MAX_BORROWED_PER_RANK = lending_ops.MAX_BORROWED_EXPERTS
+37	# A loan copies an expert's weights and adds a kernel call on the borrower: not
+38	# for a few routes. 512 is four of the kernel's 128-route passes; a time model on
+39	# recorded routing put 256 and 512 within 1%.
+40	_MIN_MOVED_ROUTES = 512
+41	# The borrowed call's fixed cost (about 0.1 ms on an H100), in routes of expert
+42	# work; a borrower pays it once however many experts it hosts.
+43	_BORROWED_CALL_ROUTES = 512
+44	
+45	
+46	class Loan(msgspec.Struct, frozen=True):
+47	    expert: int  # physical expert id
+48	    donor: int  # rank that owns it
+49	    borrower: int  # rank that takes over part of its routes
+50	    # Rows with index % _SPLIT_UNITS below this go to the borrower.
+51	    split: int
+52	    routes: int  # routes the borrower takes over
+53	
+54	
+55	def plan_loans(counts: np.ndarray, *, num_ranks: int) -> list[Loan]:
+56	    """Loans for one layer from its routes per physical expert and row unit
+57	    (``[num_experts, _SPLIT_UNITS]``).
+58	
+59	    Greedy, in integers so every rank derives the same plan: the busiest rank that
+60	    may still lend gives the idlest rank that may still borrow the expert whose
+61	    split comes closest to evening the two out. A loan never moves load uphill.
+62	    """
+63	    # Plain ints: this runs on the host while the expert inputs are in flight.
+64	    # taken[rank][local][split - 1]: the routes a split moves to the borrower.
+65	    taken = counts.reshape(num_ranks, -1, _SPLIT_UNITS).cumsum(axis=2).tolist()
+66	    experts_per_rank = len(taken[0])
+67	    load = [sum(expert[-1] for expert in rank) for rank in taken]
+68	    lends = [0] * num_ranks
+69	    hosts = [0] * num_ranks
+70	    lent: set[int] = set()
+71	    loans: list[Loan] = []
+72	    for _ in range(_MAX_LOANS):
+73	        donors = [rank for rank in range(num_ranks) if lends[rank] < _MAX_LENT_PER_RANK]
+74	        if not donors:
+75	            break
+76	        donor = max(donors, key=lambda rank: (load[rank], -rank))
+77	        borrowers = [
+78	            rank
+79	            for rank in range(num_ranks)
+80	            if hosts[rank] < _MAX_BORROWED_PER_RANK and rank != donor
+81	        ]
+82	        if not borrowers:
+83	            break
+84	        borrower = min(borrowers, key=lambda rank: (load[rank], rank))
+85	        # Twice the routes to move, once the borrower has paid for its extra call.
+86	        charge = 0 if hosts[borrower] else _BORROWED_CALL_ROUTES
+87	        gap = load[donor] - load[borrower] - charge
+88	        best: Optional[tuple[int, int, int, int]] = None
+89	        for local, by_split in enumerate(taken[donor]):
+90	            expert = donor * experts_per_rank + local
+91	            count = by_split[-1]
+92	            if count == 0 or expert in lent:
+93	                continue
+94	            # The split that fits evenly spread routes; its exact routes decide.
+95	            split = min(_SPLIT_UNITS, (_SPLIT_UNITS * gap + count) // (2 * count))
+96	            if split <= 0:
+97	                continue
+98	            moved = by_split[split - 1]
+99	            # Unevenly spread routes can exceed the gap: that loan would move load uphill.
+100	            if moved > gap:
+101	                continue
+102	            error = abs(gap - 2 * moved)
+103	            if best is None or error < best[0]:
+104	                best = (error, expert, split, moved)
+105	        if best is None or best[3] < _MIN_MOVED_ROUTES:
+106	            break
+107	        _, expert, split, moved = best
+108	        loans.append(
+109	            Loan(
+110	                expert=expert,
+111	                donor=donor,
+112	                borrower=borrower,
+113	                split=split,
+114	                routes=moved,
+115	            )
+116	        )
+117	        lent.add(expert)
+118	        lends[donor] += 1
+119	        hosts[borrower] += 1
+120	        load[donor] -= moved
+121	        load[borrower] += moved + charge
+122	    return loans
+123	
+124	
+125	class _Scratch(msgspec.Struct):
+126	    # Tables in the experts' own layout; the first slots hold the borrowed experts.
+127	    w13: torch.Tensor
+128	    w2: torch.Tensor
+129	    w13_scale: torch.Tensor
+130	    w2_scale: torch.Tensor
+131	    # Reads the route counts back without waiting for later main-stream work.
+132	    readback: torch.cuda.Stream
+133	    # Copies a borrowed expert in while the main stream runs this rank's own.
+134	    pull: torch.cuda.Stream
+135	
+136	
+137	@functools.cache
+138	def _scratch(device_index: int, w13_shape: tuple[int, ...], w2_shape: tuple[int, ...]):
+139	    device = torch.device("cuda", device_index)
+140	    slots = w13_shape[0]
+141	    return _Scratch(
+142	        w13=torch.empty(w13_shape, dtype=torch.uint8, device=device),
+143	        w2=torch.empty(w2_shape, dtype=torch.uint8, device=device),
+144	        w13_scale=torch.ones(slots, dtype=torch.float32, device=device),
+145	        w2_scale=torch.ones(slots, dtype=torch.float32, device=device),
+146	        readback=torch.cuda.Stream(device=device),
+147	        pull=torch.cuda.Stream(device=device),
+148	    )
+149	
+150	
+151	def scratch_for(experts) -> _Scratch:
+152	    return _scratch(
+153	        device_index=experts.experts_w13.device.index,
+154	        w13_shape=tuple(experts.experts_w13.shape),
+155	        w2_shape=tuple(experts.experts_w2.shape),
+156	    )
+157	
+158	
+159	class PendingCounts(msgspec.Struct):
+160	    counts: torch.Tensor
+161	    ready: torch.cuda.Event
+162	
+163	
+164	def count_routes(topk_ids: torch.Tensor, num_experts: int) -> PendingCounts:
+165	    """Start counting a layer's routes (``topk_ids`` int32 ``[rows, 8]``) per
+166	    physical expert and row unit; `read_counts` fetches them. Work issued on the
+167	    calling stream in between does not delay the fetch."""
+168	    counts = lending_ops.route_histogram(topk_ids, num_experts=num_experts)
+169	    return PendingCounts(
+170	        counts=counts, ready=torch.cuda.current_stream().record_event()
+171	    )
+172	
+173	
+174	def read_counts(pending: PendingCounts, readback: torch.cuda.Stream) -> np.ndarray:
+175	    readback.wait_event(pending.ready)
+176	    with torch.cuda.stream(readback):
+177	        return pending.counts.cpu().numpy()
+178	
+179	
+180	@functools.cache
+181	def _ipc_manager() -> IPCManager:
+182	    # Destroying it unmaps every peer's tables, so it lives as long as the process.
+183	    return IPCManager()
+184	
+185	
+186	@torch.no_grad()
+187	def prepare(experts) -> None:
+188	    """Give this rank what borrowing any expert of this layer takes: every rank's
+189	    per-expert scales, by physical expert id, and every rank's packed tables,
+190	    the peers' read in place through CUDA IPC mappings. A collective call; it
+191	    runs while the weights load, so the scratch is there before the KV pool is
+192	    sized."""
+193	    tp_group = get_parallel().tp_group
+194	    tables = [experts.experts_w13.data, experts.experts_w2.data]
+195	    pointers = [table.data_ptr() for table in tables]
+196	    if any(is_vmm_pointer(pointer) for pointer in pointers):
+197	        raise RuntimeError(
+198	            "--layernorm-sp-lend-experts reads the peers' expert weights through "
+199	            "CUDA IPC, which expandable_segments allocations do not support"
+200	        )
+201	    manager = _ipc_manager()
+202	    local = (
+203	        [
+204	            (list(handle), int(offset))
+205	            for handle, offset in manager.batch_get_handles(pointers)
+206	        ],
+207	        experts.experts_w13_scale.tolist(),
+208	        experts.experts_w2_scale.tolist(),
+209	    )
+210	    gathered = [None] * tp_group.world_size
+211	    torch.distributed.all_gather_object(gathered, local, group=tp_group.cpu_group)
+212	    peers = []
+213	    for rank, (handles, _, _) in enumerate(gathered):
+214	        if rank == tp_group.rank_in_group:
+215	            peers.append(tables)
+216	            continue
+217	        peers.append(
+218	            [
+219	                tensor_from_pointer(
+220	                    pointer=pointer,
+221	                    nbytes=table.numel() * table.element_size(),
+222	                    shape=tuple(table.shape),
+223	                    dtype=table.dtype,
+224	                    device_id=table.device.index,
+225	                )
+226	                for pointer, table in zip(manager.batch_open_handles(handles), tables)
+227	            ]
+228	        )
+229	    experts.experts_w13_peers = [w13 for w13, _ in peers]
+230	    experts.experts_w2_peers = [w2 for _, w2 in peers]
+231	    scale = experts.experts_w13_scale
+232	    experts.experts_w13_scale_all = scale.new_tensor(
+233	        [value for _, w13_scale, _ in gathered for value in w13_scale]
+234	    )
+235	    experts.experts_w2_scale_all = scale.new_tensor(
+236	        [value for _, _, w2_scale in gathered for value in w2_scale]
+237	    )
+238	    scratch = scratch_for(experts)
+239	    # Read every peer table once: peer access to a mapping is set up at its first
+240	    # use, which is otherwise the first loan from that rank.
+241	    for rank, (w13, w2) in enumerate(peers):
+242	        if rank != tp_group.rank_in_group:
+243	            scratch.w13[0, 0, 0].copy_(w13[0, 0, 0])
+244	            scratch.w2[0, 0, 0].copy_(w2[0, 0, 0])
+245	    lending_ops.load_kernels()
+246	
+247	
+248	def _pull(borrowed: list[Loan], *, experts, scratch: _Scratch) -> torch.cuda.Event:
+249	    """Start copying the borrowed experts' packed weights from their owners' tables
+250	    into the first slots of the scratch tables, loan ``j`` into slot ``j``, beside
+251	    the calling stream's work. Returns the event that marks them there."""
+252	    experts_per_rank = experts.experts_w13.shape[0]
+253	    # Behind everything issued so far: the last borrowed call no longer reads the
+254	    # tables, and the copies do not share the links with the expert-input gather.
+255	    scratch.pull.wait_stream(torch.cuda.current_stream())
+256	    with torch.cuda.stream(scratch.pull):
+257	        for slot, loan in enumerate(borrowed):
+258	            local = loan.expert - loan.donor * experts_per_rank
+259	            scratch.w13[slot].copy_(experts.experts_w13_peers[loan.donor][local])
+260	            scratch.w2[slot].copy_(experts.experts_w2_peers[loan.donor][local])
+261	        arrived = scratch.pull.record_event()
+262	    for slot, loan in enumerate(borrowed):
+263	        scratch.w13_scale[slot] = experts.experts_w13_scale_all[loan.expert]
+264	        scratch.w2_scale[slot] = experts.experts_w2_scale_all[loan.expert]
+265	    return arrived
+266	
+267	
+268	def _borrowed_outputs(
+269	    *,
+270	    hidden_states: torch.Tensor,
+271	    topk_ids: torch.Tensor,
+272	    topk_weights: torch.Tensor,
+273	    borrowed: list[Loan],
+274	    num_slots: int,
+275	    scratch: _Scratch,
+276	    post_norm_weight: torch.Tensor,
+277	) -> tuple[torch.Tensor, torch.Tensor]:
+278	    """The borrowed experts' outputs for the rows with a route this rank took over.
+279	
+280	    The rows are packed into ``num_slots`` slots, a host-known bound on their
+281	    number, so no size is read back: returns the slots' row indices and their
+282	    outputs, zeros in the slots past the last taken row.
+283	    """
+284	    rows, ids, weights = lending_ops.pack_borrowed_rows(
+285	        topk_ids=topk_ids,
+286	        topk_weights=topk_weights,
+287	        borrowed=[(loan.expert, loan.split) for loan in borrowed],
+288	        num_slots=num_slots,
+289	    )
+290	    outputs = experts_kernel.muse_spark_nvfp4_experts(
+291	        hidden_states=hidden_states.index_select(0, rows),
+292	        topk_ids=ids,
+293	        topk_weights=weights,
+294	        w13=scratch.w13,
+295	        w2=scratch.w2,
+296	        w13_scale=scratch.w13_scale,
+297	        w2_scale=scratch.w2_scale,
+298	        post_norm_weight=post_norm_weight,
+299	        local_start=0,
+300	    )
+301	    return rows, outputs
+302	
+303	
+304	def run_experts(
+305	    *,
+306	    experts,
+307	    hidden_states: torch.Tensor,
+308	    topk_scores: torch.Tensor,
+309	    topk_ids: torch.Tensor,
+310	    post_norm_weight: torch.Tensor,
+311	    loans: list[Loan],
+312	) -> torch.Tensor:
+313	    """This rank's partial sums over ``hidden_states`` ``[rows, hidden]`` with the
+314	    loans applied: its own experts minus the routes it lent, plus the routes it
+315	    took over on borrowed experts."""
+316	    rank = get_parallel().tp_group.rank_in_group
+317	    scratch = scratch_for(experts)
+318	    borrowed = [loan for loan in loans if loan.borrower == rank]
+319	    arrived = _pull(borrowed, experts=experts, scratch=scratch) if borrowed else None
+320	    hidden_states = hidden_states.contiguous()
+321	    topk_weights = topk_scores.to(torch.float32).contiguous()
+322	    ids = topk_ids.to(torch.int32).contiguous()
+323	    lent = [(loan.expert, loan.split) for loan in loans if loan.donor == rank]
+324	    own_ids = lending_ops.mask_lent_routes(topk_ids=ids, lent=lent) if lent else ids
+325	    partial = experts_kernel.muse_spark_nvfp4_experts(
+326	        hidden_states=hidden_states,
+327	        topk_ids=own_ids,
+328	        topk_weights=topk_weights,
+329	        w13=experts.experts_w13,
+330	        w2=experts.experts_w2,
+331	        w13_scale=experts.experts_w13_scale,
+332	        w2_scale=experts.experts_w2_scale,
+333	        post_norm_weight=post_norm_weight,
+334	        local_start=experts.local_expert_offset,
+335	    )
+336	    if not borrowed:
+337	        return partial
+338	    main = torch.cuda.current_stream()
+339	    main.wait_event(arrived)
+340	    rows, outputs = _borrowed_outputs(
+341	        hidden_states=hidden_states,
+342	        topk_ids=ids,
+343	        topk_weights=topk_weights,
+344	        borrowed=borrowed,
+345	        # Exact with one loan; rows holding both borrowed experts take one slot.
+346	        num_slots=sum(loan.routes for loan in borrowed),
+347	        scratch=scratch,
+348	        post_norm_weight=post_norm_weight,
+349	    )
+350	    # Slots past the last taken row add zeros.
+351	    return partial.index_add_(0, rows, outputs)

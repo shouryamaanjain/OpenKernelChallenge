@@ -1,0 +1,803 @@
+# 2026-11-16T20:58:47+00:00 tree=/work/serving/snap-PL5/python tp=4 layers=5 target=/work/serving/rig/models/muse-L5-e128h64
+# sglang imported from: /work/serving/snap-PL5/python/sglang
+# env CUDA_HOME=/usr/local/cuda
+# env CUDA_MODULE_LOADING=LAZY
+# env CUDA_VERSION=13.0.3
+# env NCCL_BUFFSIZE=1048576
+# env NCCL_MAX_NCHANNELS=2
+# env NCCL_VERSION=2.28.3-1
+# env PYTHONPATH=/work/serving/rig/shim:/work/serving/snap-PL5/python
+# env RIG_LAZY=1
+# env RIG_LEND_MIN_ROUTES=1
+# env RIG_LOG_LENDING=1
+# env RIG_LOG_PIPELINE=1
+# env RIG_SHARED_GPU=1
+# env RIG_SHARE_EXPERTS=1
+# env RIG_STOCK_EXT_DIR=/sgl-workspace/sglang/python
+# env SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN=1
+# env SGLANG_BUILD_COMMIT=297e54fd105e974cdf401e5b4d20253a22c16f90
+# env SGLANG_BUILD_URL=https://github.com/sgl-project/sglang/actions/runs/40978390987
+# env SGLANG_ENABLE_GRAPH_POOL_PRECARVE=0
+# env SGLANG_IMAGE_TAG=lmsysorg/sglang:v0.5.23
+# env SGLANG_RUST_BUILD_MODE=never
+# env SGLANG_SIMULATE_ACC_LEN=4.05
+# env SGLANG_SIMULATE_ACC_TOKEN_MODE=fixed
+# env SGLANG_TIMEOUT_KEEP_ALIVE=1800
+# python -m sglang.launch_server --model-path /work/serving/rig/models/muse-L5-e128h64 --speculative-draft-model-path /work/serving/rig/models/dflash-L5 --tp-size 4 --ep-size 4 --quantization modelopt_fp4 --moe-runner-backend marlin --mem-fraction-static 0.85 --speculative-algorithm DFLASH --speculative-num-draft-tokens 8 --speculative-draft-attention-backend fa4 --mm-feature-transport cpu --chunked-prefill-size 32768 --context-length 131072 --enable-cache-report --incremental-streaming-output --random-seed 1234 --max-running-requests 32 --cuda-graph-max-bs-decode 32 --host 127.0.0.1 --port 30000 --load-format dummy --enable-hierarchical-cache --hicache-size 2 --gpu-id-step 0 --cuda-graph-max-bs-prefill 640 --max-total-tokens 50000 --enable-layernorm-sp --min-free-slots-delay 12 --cuda-graph-max-bs-decode 8 --max-prefill-tokens 32768 --layernorm-sp-lend-experts --layernorm-sp-pipeline-min-tokens 16384 --layernorm-sp-pipeline-pull
+[rig-shim pid=665123] source-patched sglang.srt.arg_groups.validation_hook (1 edit(s))
+/work/serving/snap-PL5/python/sglang/launch_server.py:71: UserWarning: 'python -m sglang.launch_server' is still supported, but 'sglang serve' is the recommended entrypoint.
+  Example: sglang serve --model-path <model> [options]
+  warnings.warn(
+[2026-11-16 20:59:02] MuseSparkForConditionalGeneration environment defaults: SGLANG_ENABLE_CUDA_GRAPH_DEDUP=True SGLANG_ENABLE_GRAPH_POOL_BORROW=True SGLANG_ENABLE_POST_CAPTURE_KV_SIZING=True SGLANG_OPT_UNIFIED_CACHE_FREE_OUT_OF_WINDOW_SLOTS=False SGLANG_FLASHINFER_NVFP4_PER_TOKEN_ACTIVATION=True
+[2026-11-16 20:59:02] Hybrid SWA model detected. architectures=['MuseSparkForConditionalGeneration']
+[2026-11-16 20:59:02] Enable TF32 matmul by default for Muse Spark
+[2026-11-16 20:59:02] Use fp8_e4m3 KV cache by default for Muse Spark
+[2026-11-16 20:59:02] Attention backend not specified. Use fa3 backend by default.
+[rig-shim pid=665123] source-patched sglang.srt.distributed.device_communicators.triton_symm_mem_ag (1 edit(s))
+[2026-11-16 20:59:05] Defaulting --reasoning-parser to 'muse' for model architecture 'MuseSparkForConditionalGeneration'
+[2026-11-16 20:59:05] Defaulting --tool-call-parser to 'muse' for model architecture 'MuseSparkForConditionalGeneration'
+[2026-11-16 20:59:05] Defaulting --chat-template to '/work/serving/rig/models/muse-L5-e128h64/chat_template.jinja' for MuseSparkForConditionalGeneration.
+[2026-11-16 20:59:05] server_args={'model_path': '/work/serving/rig/models/muse-L5-e128h64', 'tokenizer_path': '/work/serving/rig/models/muse-L5-e128h64', 'tokenizer_mode': 'auto', 'tokenizer_backend': 'huggingface', 'tokenizer_worker_num': 1, 'detokenizer_worker_num': 1, 'skip_tokenizer_init': False, 'load_format': 'dummy', 'model_loader_extra_config': '{}', 'trust_remote_code': False, 'context_length': 131072, 'is_embedding': False, 'enable_multimodal': None, 'revision': None, 'model_impl': 'auto', 'model_config_parser': 'auto', 'json_model_override_args': '{}', 'dtype': 'auto', 'quantization': 'modelopt_fp4', 'quantization_param_path': None, 'kv_cache_dtype': 'fp8_e4m3', 'enable_fp32_lm_head': False, 'modelopt_quant': None, 'modelopt_checkpoint_restore_path': None, 'modelopt_checkpoint_save_path': None, 'modelopt_export_path': None, 'quantize_and_serve': False, 'rl_quant_profile': None, 'enable_tf32_matmul': True, 'mem_fraction_static': 0.85, 'max_running_requests': 32, 'max_queued_requests': None, 'max_total_tokens': 50000, 'chunked_prefill_size': 32768, 'prefill_decode_interval': 0, 'enable_dynamic_chunking': False, 'max_prefill_tokens': 32768, 'prefill_max_requests': None, 'schedule_policy': 'fcfs', 'enable_priority_scheduling': False, 'disable_priority_preemption': False, 'default_priority_value': None, 'abort_on_priority_when_disabled': False, 'schedule_low_priority_values_first': False, 'priority_scheduling_preemption_threshold': 10, 'retraction_policy': 'length', 'schedule_conservativeness': 1.0, 'page_size': 1, 'c128_page_size': 16, 'swa_full_tokens_ratio': 0.8, 'disable_hybrid_swa_memory': False, 'radix_eviction_policy': 'lru', 'radix_eviction_policy_config': None, 'prefill_only_disable_kv_cache': False, 'disable_radix_cache': False, 'enable_page_major_kv_layout': False, 'enable_unified_memory': False, 'disable_chunked_prefix_cache': False, 'disable_overlap_schedule': False, 'num_continuous_decode_steps': 1, 'scheduler_recv_interval': 1, 'enable_mixed_chunk': False, 'nccl_port': None, 'dist_timeout': None, 'dist_init_addr': None, 'gated_launch_port': None, 'nnodes': 1, 'node_rank': 0, 'tp_size': 4, 'dcp_size': 1, 'pp_size': 1, 'pp_max_micro_batch_size': None, 'pp_async_batch_depth': 0, 'dp_size': 1, 'attn_dp_size': 1, 'load_balance_method': 'round_robin', 'attn_cp_size': 1, 'moe_dp_size': 1, 'dwdp_size': 1, 'dcp_comm_backend': 'ag_rs', 'dcp_replicate_q_proj': None, 'enable_prefill_cp': False, 'cp_strategy': None, 'enable_dsa_cache_layer_split': False, 'enable_cp_decode_attn_tp': False, 'enable_kv_cache_sharding': False, 'enable_dp_attention': False, 'enable_dp_attention_local_control_broadcast': False, 'enable_dp_lm_head': False, 'enable_tp_lm_head_all_to_all': False, 'enable_attn_tp_input_scattered': False, 'enable_shared_experts_attn_tp': False, 'shared_experts_tp_size': None, 'enable_dense_mlp_attn_tp': False, 'enable_layernorm_sp': True, 'disable_attn_tp_gather': False, 'enable_p2p_check': False, 'device': 'cuda', 'base_gpu_id': 0, 'gpu_id_step': 0, 'random_seed': 1234, 'mlx_enable_sampling': False, 'watchdog_timeout': 300, 'soft_watchdog_timeout': None, 'sleep_on_idle': False, 'use_ray': False, 'custom_sigquit_handler': None, 'numa_node': None, 'gc_threshold': None, 'host': '127.0.0.1', 'port': 30000, 'fastapi_root_path': '', 'smg_grpc_mode': False, 'grpc_mode': False, 'grpc_port': None, 'grpc_worker_threads': 4, 'sidecar': None, 'sidecar_args': None, 'skip_server_warmup': False, 'warmups': None, 'enable_http2': False, 'http2_max_concurrent_streams': 200, 'http2_initial_connection_window_size': 1048576, 'ssl_keyfile': None, 'ssl_certfile': None, 'ssl_ca_certs': None, 'ssl_keyfile_password': None, 'enable_ssl_refresh': False, 'api_key': None, 'admin_api_key': None, 'served_model_name': '/work/serving/rig/models/muse-L5-e128h64', 'weight_version': 'default', 'chat_template': '/work/serving/rig/models/muse-L5-e128h64/chat_template.jinja', 'trust_request_chat_template': False, 'hf_chat_template_name': None, 'completion_template': None, 'file_storage_path': None, 'enable_cache_report': True, 'return_input_ids': False, 'return_output_ids': False, 'reasoning_parser': 'muse', 'default_chat_template_kwargs': None, 'strip_thinking_cache': False, 'enable_strict_thinking': False, 'tool_call_parser': 'muse', 'tool_server': None, 'sampling_defaults': 'model', 'asr_max_buffer_seconds': 60, 'asr_max_concurrent_sessions': 32, 'preferred_sampling_params': None, 'allow_auto_truncate': False, 'stream_interval': 1, 'batch_notify_size': 16, 'stream_response_default_include_usage': False, 'incremental_streaming_output': True, 'enable_streaming_session': False, 'enable_session_radix_cache': False, 'log_level': 'info', 'log_level_http': None, 'log_requests': False, 'log_requests_level': 2, 'log_requests_format': 'text', 'log_requests_target': None, 'uvicorn_access_log_exclude_prefixes': [], 'crash_dump_folder': None, 'show_time_cost': False, 'enable_metrics': False, 'smg_http_sidecar_port': None, 'enable_mfu_metrics': False, 'enable_metrics_for_all_schedulers': False, 'load_snapshot_publish_interval': 15, 'tokenizer_metrics_custom_labels_header': 'x-custom-labels', 'tokenizer_metrics_allowed_custom_labels': None, 'extra_metric_labels': None, 'bucket_time_to_first_token': None, 'bucket_inter_token_latency': None, 'bucket_e2e_request_latency': None, 'prompt_tokens_buckets': None, 'generation_tokens_buckets': None, 'gc_warning_threshold_secs': 0.0, 'decode_log_interval': 40, 'enable_request_time_stats_logging': False, 'kv_events_config': None, 'load_publish_endpoint': None, 'enable_forward_pass_metrics': False, 'forward_pass_metrics_worker_id': '', 'forward_pass_metrics_ipc_name': None, 'enable_trace': False, 'trace_modules': 'request', 'otlp_traces_endpoint': 'localhost:4317', 'export_metrics_to_file': False, 'export_metrics_to_file_dir': None, 'stat_loggers': None, 'constrained_json_whitespace_pattern': None, 'constrained_json_disable_any_whitespace': False, 'constrained_json_max_whitespace_cnt': None, 'attention_backend': 'fa3', 'decode_attention_backend': None, 'enable_lean_attention': None, 'prefill_attention_backend': None, 'sampling_backend': 'flashinfer', 'grammar_backend': 'xgrammar', 'radix_cache_backend': None, 'mm_attention_backend': None, 'fp8_gemm_runner_backend': 'auto', 'fp4_gemm_runner_backend': 'auto', 'bf16_gemm_backend': 'auto', 'dsa_prefill_backend': None, 'dsv4_prefill_backend': 'auto', 'dsa_decode_backend': None, 'dsa_paged_mqa_logits_backend': 'auto', 'dsa_topk_backend': 'sgl-kernel', 'disable_flashinfer_autotune': False, 'flashinfer_autotune_skip_ops': None, 'mamba_backend': 'triton', 'cuda_graph_config': {'decode': {'backend': 'full', 'max_bs': 8, 'bs': [1, 2, 3, 4, 5, 6, 7, 8], 'tc_compiler': 'eager', 'max_context_size': None, 'full_prefill_max_req': None, 'full_prefill_prefix_chunk_tokens': None, 'max_seq_len': None}, 'prefill': {'backend': 'breakable', 'max_bs': 640, 'bs': [4, 8, 12, 16, 20, 24, 28, 32, 48, 64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240, 256, 288, 320, 352, 384, 416, 448, 480, 512, 576, 640], 'tc_compiler': 'eager', 'max_context_size': None, 'full_prefill_max_req': None, 'full_prefill_prefix_chunk_tokens': None, 'max_seq_len': None}}, 'cuda_graph_backend_decode': None, 'cuda_graph_backend_prefill': None, 'cuda_graph_max_bs_decode': 8, 'cuda_graph_max_bs_prefill': 640, 'cuda_graph_bs_decode': None, 'cuda_graph_bs_prefill': None, 'cuda_graph_prefill_max_context': None, 'disable_prefill_cuda_graph': False, 'disable_decode_cuda_graph': False, 'disable_cuda_graph': False, 'disable_cuda_graph_padding': False, 'enable_profile_cuda_graph': False, 'enable_cudagraph_gc': False, 'debug_cuda_graph': False, 'enable_layerwise_nvtx_marker': False, 'enable_nccl_nvls': False, 'enable_symm_mem': False, 'triton_attention_reduce_in_fp32': False, 'triton_attention_num_kv_splits': 8, 'triton_attention_split_tile_size': None, 'flashinfer_mla_disable_ragged': False, 'enable_fused_qk_norm_rope': None, 'enable_precise_embedding_interpolation': False, 'enable_fused_moe_sum_all_reduce': False, 'enable_deepseek_v4_fp4_indexer': False, 'disable_custom_all_reduce': False, 'enable_mscclpp': False, 'enable_torch_symm_mem': False, 'enable_scattered_sconv': False, 'pre_warm_nccl': False, 'boundary_reduction': 'rs+rsv', 'enable_quant_communications': False, 'enable_flashinfer_allreduce_fusion': False, 'enforce_disable_flashinfer_allreduce_fusion': False, 'flashinfer_allreduce_fusion_backend': None, 'enable_aiter_allreduce_fusion': False, 'enable_torch_compile': False, 'enable_torch_compile_debug_mode': False, 'torch_compile_max_bs': 32, 'speculative_algorithm': 'DFLASH', 'uno_lora_path': None, 'speculative_draft_model_path': '/work/serving/rig/models/dflash-L5', 'speculative_draft_model_revision': 'main', 'speculative_draft_load_format': None, 'speculative_num_steps': 1, 'speculative_eagle_topk': 1, 'speculative_num_draft_tokens': 8, 'speculative_dflash_block_size': None, 'speculative_dspark_block_size': None, 'speculative_dspark_sps_table_path': None, 'speculative_dspark_confidence_sts_path': None, 'speculative_dspark_align_verify_tokens_to_graph_tier': False, 'speculative_accept_threshold_single': 1.0, 'speculative_accept_threshold_acc': 1.0, 'speculative_use_rejection_sampling': False, 'speculative_token_map': None, 'speculative_attention_mode': 'prefill', 'speculative_draft_attention_backend': 'fa4', 'speculative_dsa_topk_backend': 'sgl-kernel', 'speculative_draft_kv_cache_dtype': None, 'speculative_draft_window_size': None, 'speculative_moe_runner_backend': 'marlin', 'speculative_moe_a2a_backend': None, 'speculative_enable_w4a4_mxfp4_megamoe': None, 'speculative_draft_model_quantization': 'modelopt_fp4', '_speculative_draft_quantization_explicitly_set': False, 'enable_multi_layer_eagle': False, 'speculative_adaptive': False, 'speculative_adaptive_config': None, 'decoupled_spec_bind_endpoint': None, 'decoupled_spec_connect_endpoints': None, 'decoupled_spec_rank': None, 'decoupled_spec_role': 'null', 'spec_trace_dir': None, 'speculative_ngram_min_bfs_breadth': 1, 'speculative_ngram_max_bfs_breadth': 10, 'speculative_ngram_match_type': 'BFS', 'speculative_ngram_max_trie_depth': 18, 'speculative_ngram_capacity': 10000000, 'speculative_ngram_external_corpus_path': None, 'speculative_ngram_external_sam_budget': 0, 'speculative_ngram_external_corpus_max_tokens': 10000000, 'ep_size': 4, 'moe_a2a_backend': 'none', 'enable_w4a4_mxfp4_megamoe': False, 'deepep_v2_mode': 'direct', 'moe_runner_backend': 'marlin', 'flashinfer_mxfp4_moe_precision': 'default', 'deepep_mode': 'auto', 'fuseep_mode': 2, 'deepep_dispatcher_output_dtype': 'auto', 'ep_num_redundant_experts': 0, 'ep_dispatch_algorithm': None, 'init_expert_location': 'trivial', 'enable_eplb': False, 'eplb_algorithm': 'auto', 'eplb_rebalance_num_iterations': 1000, 'eplb_rebalance_layers_per_chunk': None, 'eplb_min_rebalancing_utilization_threshold': 1.0, 'expert_distribution_recorder_mode': None, 'expert_distribution_recorder_buffer_size': 1000, 'expert_balancedness_report_mode': 'off', 'deepep_config': None, 'moe_dense_tp_size': None, 'elastic_ep_backend': None, 'enable_elastic_expert_backup': False, 'mooncake_ib_device': None, 'enable_waterfill': False, 'ep_join_mode': None, 'ep_join_rank_offset': 0, 'elastic_ep_initial_size': None, 'max_ep_size': None, 'elastic_ep_scale_timeout': 600, 'disable_flashinfer_cutlass_moe_fp4_allgather': False, 'disable_shared_experts_fusion': False, 'enforce_shared_experts_fusion': False, 'max_mamba_cache_size': None, 'mamba_ssm_dtype': None, 'mamba_max_states_per_path': -1, 'enable_mamba_cache_stochastic_rounding': False, 'mamba_cache_philox_rounds': 0, 'mamba_full_memory_ratio': 0.9, 'mamba_radix_cache_strategy': 'auto', 'uses_mamba_radix_cache': False, 'mamba_track_interval': 256, 'enable_int8_mamba_checkpoint': False, 'int8_mamba_ckpt_size': None, 'linear_attn_backend': 'triton', 'linear_attn_decode_backend': None, 'linear_attn_prefill_backend': None, 'linear_attn_verify_backend': None, 'enable_linear_replayssm': False, 'linear_replayssm_cache_len': 16, 'enable_linear_replayssm_spec': False, 'enable_hierarchical_cache': True, 'hicache_host_memory_mode': 'cache', 'hicache_ratio': 2.0, 'hicache_size': 2, 'hicache_write_policy': 'write_through', 'hicache_io_backend': 'kernel', 'hicache_mem_layout': 'page_first', 'hicache_storage_backend': None, 'hicache_storage_prefetch_policy': 'timeout', 'hicache_storage_backend_extra_config': None, 'hicache_storage_prefetch_retry_poll_interval': 8, 'hicache_storage_prefetch_retry_max_attempts': 8, 'enable_unified_cache_external_linker': False, 'unified_cache_external_linker_backend': 'mooncake', 'enable_hisparse': False, 'hisparse_config': None, 'enable_broadcast_mm_inputs_process': False, 'enable_prefix_mm_cache': False, 'mm_enable_dp_encoder': False, 'mm_process_config': {}, 'mm_processor_worker_num': 0, 'mm_io_worker_num': 0, 'allowed_media_domains': [], 'media_url_max_file_size_mb': 64, 'mm_preprocess_cache_size_mb': None, 'trust_mm_content_hashes': False, 'limit_mm_data_per_request': None, 'enable_mm_global_cache': False, 'image_processor_backend': 'auto', 'mm_global_cache_backend': 'mooncake', 'disable_fast_image_processor': False, 'mm_feature_transport': 'cpu', 'enable_lora': None, 'enable_lora_overlap_loading': None, 'max_lora_rank': None, 'lora_target_modules': None, 'lora_paths': None, 'max_loaded_loras': None, 'max_loras_per_batch': 8, 'lora_eviction_policy': 'lru', 'lora_backend': 'csgmv', 'max_lora_chunk_size': 16, 'experts_shared_outer_loras': None, 'lora_use_virtual_experts': False, 'lora_strict_loading': False, 'lora_drain_wait_threshold': 0.0, 'enable_two_batch_overlap': False, 'enable_single_batch_overlap': False, 'tbo_token_distribution_threshold': 0.48, 'cpu_offload_gb': 0, 'offload_group_size': -1, 'offload_num_in_group': 1, 'offload_prefetch_step': 1, 'offload_mode': 'cpu', 'enable_lmcache': False, 'lmcache_config_file': None, 'enable_flexkv': False, 'flexkv_config_file': None, 'kt_weight_path': None, 'kt_method': 'AMXINT4', 'kt_cpuinfer': None, 'kt_threadpool_count': 2, 'kt_num_gpu_experts': None, 'kt_max_deferred_experts_per_token': None, 'dllm_algorithm': None, 'dllm_algorithm_config': None, 'dllm_fdfo': True, 'disaggregation_mode': 'null', 'disaggregation_transfer_backend': 'mooncake', 'disaggregation_bootstrap_port': 8998, 'disaggregation_ib_device': None, 'disaggregation_decode_enable_radix_cache': False, 'disaggregation_decode_enable_offload_kvcache': False, 'disaggregation_decode_retraction_backup': None, 'num_reserved_decode_tokens': 512, 'disaggregation_decode_extra_slots': None, 'disaggregation_decode_polling_interval': 1, 'optimistic_prefill_attempts': 0, 'encoder_only': False, 'language_only': False, 'language_model_only': False, 'encoder_transfer_backend': 'zmq_to_scheduler', 'encoder_urls': [], 'encoder_bootstrap_port': 8997, 'encoder_register_urls': [], 'enable_adaptive_dispatch_to_encoder': False, 'enable_pdmux': False, 'pdmux_config_path': None, 'sm_group_num': 8, 'startup_weight_load_mode': 'serial', 'custom_weight_loader': [], 'weight_loader_disable_mmap': False, 'weight_loader_prefetch_checkpoints': False, 'weight_loader_prefetch_num_threads': 4, 'weight_loader_drop_cache_after_load': False, 'remote_instance_weight_loader_seed_instance_ip': None, 'remote_instance_weight_loader_seed_instance_service_port': None, 'remote_instance_weight_loader_send_weights_group_ports': None, 'remote_instance_weight_loader_backend': 'nccl', 'remote_instance_weight_loader_start_seed_via_transfer_engine': False, 'engine_info_bootstrap_port': 6789, 'modelexpress_config': None, 'download_dir': None, 'model_checksum': None, 'delete_ckpt_after_loading': False, 'decrypted_config_file': None, 'decrypted_draft_config_file': None, 'checkpoint_engine_wait_weights_before_ready': False, 'enable_prefill_delayer': False, 'prefill_delayer_max_delay_passes': 30, 'prefill_delayer_token_usage_low_watermark': None, 'prefill_delayer_forward_passes_buckets': None, 'prefill_delayer_wait_seconds_buckets': None, 'prefill_delayer_queue_min_ratio': None, 'prefill_delayer_max_delay_ms': None, 'min_free_slots_delay': 12, 'enable_deterministic_inference': False, 'rl_on_policy_target': None, 'kv_canary': 'none', 'kv_canary_real_data': 'none', 'kv_canary_sweep_interval': 0, 'enable_dynamic_batch_tokenizer': False, 'dynamic_batch_tokenizer_batch_size': 32, 'dynamic_batch_tokenizer_batch_timeout': 0.002, 'enable_tokenizer_batch_encode': False, 'disable_tokenizer_batch_decode': False, 'debug_tensor_dump_output_folder': None, 'debug_tensor_dump_layers': None, 'debug_tensor_dump_input_file': None, 'enable_memory_saver': False, 'enable_weights_cpu_backup': False, 'enable_draft_weights_cpu_backup': False, 'enable_custom_logit_processor': False, 'enable_return_hidden_states': False, 'return_hidden_states_mode': None, 'enable_return_routed_experts': False, 'enable_return_indexer_topk': False, 'sampling_mask_max_tokens': 4096, 'disable_outlines_disk_cache': False, 'enable_mis': False, 'weight_cache_mode': 'off', 'weight_cache_socket': None, 'weight_cache_timeout': 1800, 'forward_hooks': None, 'msprobe_dump_config': None, 'ple_offload_embedding': None, 'ple_offload_backend': 'pinned', 'ple_offload_dir': None, 'disaggregation_enable_kv_checksum': False, 'enable_pd_role_switch': False, 'speculative_domino_candidate_pool_size': 2048, 'flashinfer_a2a_dispatch_type': None, 'cuda_graph_max_seq_len_prefill': None, 'prefill_kv_cache_dequant_dtype': 'auto', 'dsv4_attn_backend': 'auto', 'otlp_service_name': None, '_radix_eviction_policy_explicitly_set': False, 'hicache_host_memory_fraction': None, 'enable_linker_mla_dedup': False, '_swa_full_tokens_ratio_explicitly_set': False, 'swa_prefix_tails': None, 'enable_encoder_swa_bounded_replay': False, 'enable_decoder_swa_bounded_replay': None, 'enable_response_store': False, 'disaggregation_decode_host_receive_threshold': 1.0, 'qsa_indexer_dtype': 'auto', 'disaggregation_decode_allocation_policy': 'early', 'speculative_boundary_reduction': 'ar', 'speculative_use_block_verification': False, 'speculative_draft_sink_size': None, 'disable_aiter_allreduce_fusion_in_prefill': False, 'disable_aiter_allreduce_fusion_in_decode': False, 'enable_amd_monokernel': False, 'dsa_triton_union': 0, 'enable_dsa_fused_indexer': None, 'enable_cp_tp_group_sharing': False, 'enable_watermark': False, 'watermark_config': '<redacted>', 'watermark_key': '<redacted>', 'watermark_key_b': '<redacted>', 'watermark_context_window': 4, 'watermark_mixing_probability': 0.5, 'watermark_max_probability': 1.0, 'watermark_default_enabled': False, 'watermark_enforce_all': False, 'grpc_response_timeout_secs': 300, 'enable_paged_experts': False, 'paged_experts_num_resident': None, 'enable_nvidia_megakernel': False, 'enable_megamoe_for_layernorm_sp': False, 'layernorm_sp_min_tokens': None, 'layernorm_sp_replicate_o_proj': False, 'layernorm_sp_pipeline_min_tokens': 16384, 'layernorm_sp_pipeline_pull': True, 'layernorm_sp_lend_experts': True, 'enable_http_worker_reuseport': False, 'prefill_decode_interval_min_bs': 0, 'unified_cache_external_linker_config': None, 'enable_return_aux_hidden_states': False, 'aux_hidden_state_capture': None, 'return_aux_hidden_state_layer_ids': None}
+[rig-shim pid=665123] source-patched sglang.srt.layers.muse_spark.muse_spark_expert_lending (4 edit(s))
+[2026-11-16 20:59:10] Processor tokenizer for /work/serving/rig/models/muse-L5-e128h64 is TokenizersBackend, reloading via get_tokenizer
+[rig-shim pid=665166] source-patched sglang.srt.arg_groups.validation_hook (1 edit(s))
+[rig-shim pid=665168] source-patched sglang.srt.arg_groups.validation_hook (1 edit(s))
+[rig-shim pid=665164] source-patched sglang.srt.arg_groups.validation_hook (1 edit(s))
+[rig-shim pid=665165] source-patched sglang.srt.arg_groups.validation_hook (1 edit(s))
+[rig-shim pid=665167] source-patched sglang.srt.arg_groups.validation_hook (1 edit(s))
+[rig-shim pid=665166] source-patched sglang.srt.distributed.device_communicators.triton_symm_mem_ag (1 edit(s))
+[rig-shim pid=665168] source-patched sglang.srt.distributed.device_communicators.triton_symm_mem_ag (1 edit(s))
+[rig-shim pid=665164] source-patched sglang.srt.distributed.device_communicators.triton_symm_mem_ag (1 edit(s))
+[rig-shim pid=665165] source-patched sglang.srt.distributed.device_communicators.triton_symm_mem_ag (1 edit(s))
+[rig-shim pid=665167] source-patched sglang.srt.distributed.device_communicators.triton_symm_mem_ag (1 edit(s))
+[2026-11-16 20:59:17 TP2 EP2] Init parallel begin.
+[2026-11-16 20:59:17] Multimodal preprocess cache enabled for MuseSpark1xOmniMultimodalProcessor: 256 MiB total (256 MiB per tokenizer worker), at most 8192 entries; caller content hashes are verified.
+[rig-shim pid=665166] NCCL_HOSTID=rig-shared-gpu-rank2
+[2026-11-16 20:59:17 TP0 EP0] Init parallel begin.
+[2026-11-16 20:59:17 TP1 EP1] Init parallel begin.
+[rig-shim pid=665164] NCCL_HOSTID=rig-shared-gpu-rank0
+[rig-shim pid=665165] NCCL_HOSTID=rig-shared-gpu-rank1
+[2026-11-16 20:59:18 TP3 EP3] Init parallel begin.
+[rig-shim pid=665167] NCCL_HOSTID=rig-shared-gpu-rank3
+[2026-11-16 20:59:18 TP0 EP0] sglang is using nccl==2.30.7
+[2026-11-16 20:59:18] Multimodal processor concurrency enabled with 2 isolated worker threads (auto).
+[2026-11-16 20:59:18] Loading chat template from argument: /work/serving/rig/models/muse-L5-e128h64/chat_template.jinja
+[2026-11-16 20:59:18] Detected user specified Jinja chat template with content format: openai
+[2026-11-16 20:59:19 TP0 EP0] CustomAllReduceV2 is disabled because it's not supported on more than two PCIe-only GPUs. To silence this warning, specify disable_custom_all_reduce=True explicitly.
+[2026-11-16 20:59:19 TP3 EP3] CustomAllReduceV2 is disabled because it's not supported on more than two PCIe-only GPUs. To silence this warning, specify disable_custom_all_reduce=True explicitly.
+[2026-11-16 20:59:19 TP1 EP1] CustomAllReduceV2 is disabled because it's not supported on more than two PCIe-only GPUs. To silence this warning, specify disable_custom_all_reduce=True explicitly.
+[2026-11-16 20:59:19 TP2 EP2] CustomAllReduceV2 is disabled because it's not supported on more than two PCIe-only GPUs. To silence this warning, specify disable_custom_all_reduce=True explicitly.
+[2026-11-16 20:59:19 TP1 EP1] CustomAllreduce is disabled because it's not supported on more than two PCIe-only GPUs. To silence this warning, specify disable_custom_all_reduce=True explicitly.
+[2026-11-16 20:59:19 TP0 EP0] CustomAllreduce is disabled because it's not supported on more than two PCIe-only GPUs. To silence this warning, specify disable_custom_all_reduce=True explicitly.
+[2026-11-16 20:59:19 TP2 EP2] CustomAllreduce is disabled because it's not supported on more than two PCIe-only GPUs. To silence this warning, specify disable_custom_all_reduce=True explicitly.
+[2026-11-16 20:59:19 TP3 EP3] CustomAllreduce is disabled because it's not supported on more than two PCIe-only GPUs. To silence this warning, specify disable_custom_all_reduce=True explicitly.
+[2026-11-16 20:59:19 TP3 EP3] Init parallel ends. elapsed=1.07 s
+[2026-11-16 20:59:19 TP2 EP2] Init parallel ends. elapsed=1.57 s
+[2026-11-16 20:59:19 TP1 EP1] Init parallel ends. elapsed=1.41 s
+[2026-11-16 20:59:19 TP0 EP0] Init parallel ends. elapsed=1.42 s
+[2026-11-16 20:59:21 TP3 EP3] Processor tokenizer for /work/serving/rig/models/muse-L5-e128h64 is TokenizersBackend, reloading via get_tokenizer
+[2026-11-16 20:59:21 TP2 EP2] Processor tokenizer for /work/serving/rig/models/muse-L5-e128h64 is TokenizersBackend, reloading via get_tokenizer
+[2026-11-16 20:59:21 TP0 EP0] Processor tokenizer for /work/serving/rig/models/muse-L5-e128h64 is TokenizersBackend, reloading via get_tokenizer
+[2026-11-16 20:59:21 TP1 EP1] Processor tokenizer for /work/serving/rig/models/muse-L5-e128h64 is TokenizersBackend, reloading via get_tokenizer
+[rig-shim pid=665167] source-patched sglang.srt.layers.muse_spark.muse_spark_expert_lending (4 edit(s))
+[rig-shim pid=665164] source-patched sglang.srt.layers.muse_spark.muse_spark_expert_lending (4 edit(s))
+[2026-11-16 20:59:31 TP3 EP3] Multimodal preprocess cache enabled for MuseSpark1xOmniMultimodalProcessor: 256 MiB total (256 MiB per tokenizer worker), at most 8192 entries; caller content hashes are verified.
+[rig-shim pid=665166] source-patched sglang.srt.layers.muse_spark.muse_spark_expert_lending (4 edit(s))
+[rig-shim pid=665165] source-patched sglang.srt.layers.muse_spark.muse_spark_expert_lending (4 edit(s))
+[2026-11-16 20:59:31 TP0 EP0] Multimodal preprocess cache enabled for MuseSpark1xOmniMultimodalProcessor: 256 MiB total (256 MiB per tokenizer worker), at most 8192 entries; caller content hashes are verified.
+[2026-11-16 20:59:31 TP2 EP2] Multimodal preprocess cache enabled for MuseSpark1xOmniMultimodalProcessor: 256 MiB total (256 MiB per tokenizer worker), at most 8192 entries; caller content hashes are verified.
+[2026-11-16 20:59:31 TP1 EP1] Multimodal preprocess cache enabled for MuseSpark1xOmniMultimodalProcessor: 256 MiB total (256 MiB per tokenizer worker), at most 8192 entries; caller content hashes are verified.
+[2026-11-16 20:59:31 TP1 EP1] Memory baseline taken. mem usage=0.00 GB
+[2026-11-16 20:59:31 TP2 EP2] Memory baseline taken. mem usage=-0.00 GB
+[2026-11-16 20:59:31 TP0 EP0] Memory baseline taken. mem usage=-0.00 GB
+[2026-11-16 20:59:31 TP3 EP3] Memory baseline taken. mem usage=-0.01 GB
+[2026-11-16 20:59:32 TP1 EP1] Load weight begin. avail mem=75.22 GB
+[2026-11-16 20:59:32 TP0 EP0] Load weight begin. avail mem=75.22 GB
+[2026-11-16 20:59:32 TP1 EP1] Detected nvfp4 checkpoint.
+[2026-11-16 20:59:32 TP0 EP0] Detected nvfp4 checkpoint.
+[2026-11-16 20:59:32 TP3 EP3] Load weight begin. avail mem=73.57 GB
+[2026-11-16 20:59:32 TP2 EP2] Load weight begin. avail mem=73.57 GB
+[2026-11-16 20:59:32 TP3 EP3] Detected nvfp4 checkpoint.
+[2026-11-16 20:59:32 TP2 EP2] Detected nvfp4 checkpoint.
+[2026-11-16 20:59:32 TP1 EP1] Finalize AR fusion unavailable: requires Blackwell TP4/EP4 or TP8/EP8 without DP attention. Using separate finalize and AR.
+[2026-11-16 20:59:32 TP0 EP0] Finalize AR fusion unavailable: requires Blackwell TP4/EP4 or TP8/EP8 without DP attention. Using separate finalize and AR.
+[2026-11-16 20:59:32 TP0 EP0] Multimodal attention backend not set. Use fa3.
+[2026-11-16 20:59:32 TP0 EP0] Using fa3 as multimodal attention backend.
+[2026-11-16 20:59:32 TP1 EP1] Multimodal attention backend not set. Use fa3.
+[2026-11-16 20:59:32 TP1 EP1] Using fa3 as multimodal attention backend.
+[2026-11-16 20:59:32 TP2 EP2] Finalize AR fusion unavailable: requires Blackwell TP4/EP4 or TP8/EP8 without DP attention. Using separate finalize and AR.
+[2026-11-16 20:59:32 TP3 EP3] Finalize AR fusion unavailable: requires Blackwell TP4/EP4 or TP8/EP8 without DP attention. Using separate finalize and AR.
+[2026-11-16 20:59:32 TP2 EP2] Multimodal attention backend not set. Use fa3.
+[2026-11-16 20:59:32 TP2 EP2] Using fa3 as multimodal attention backend.
+[2026-11-16 20:59:32 TP3 EP3] Multimodal attention backend not set. Use fa3.
+[2026-11-16 20:59:32 TP3 EP3] Using fa3 as multimodal attention backend.
+[2026-11-16 20:59:32 TP1 EP1] SP collectives of 2048 B per rank, connected: all-gather 11.815 ms, reduce-scatter 13.907 ms, all-reduce 25.010 ms (least of 4 ranks)
+[2026-11-16 20:59:32 TP2 EP2] SP collectives of 2048 B per rank, connected: all-gather 11.815 ms, reduce-scatter 13.907 ms, all-reduce 25.010 ms (least of 4 ranks)
+[2026-11-16 20:59:32 TP3 EP3] SP collectives of 2048 B per rank, connected: all-gather 11.815 ms, reduce-scatter 13.907 ms, all-reduce 25.010 ms (least of 4 ranks)
+[2026-11-16 20:59:32 TP0 EP0] SP collectives of 2048 B per rank, connected: all-gather 11.815 ms, reduce-scatter 13.907 ms, all-reduce 25.010 ms (least of 4 ranks)
+[2026-11-16 20:59:34 TP0 EP0] SP collectives of 33554432 B per rank, connected: all-gather 435.610 ms, reduce-scatter 435.284 ms, all-reduce 218.359 ms (least of 4 ranks)
+[2026-11-16 20:59:34 TP3 EP3] SP collectives of 33554432 B per rank, connected: all-gather 435.610 ms, reduce-scatter 435.284 ms, all-reduce 218.359 ms (least of 4 ranks)
+[2026-11-16 20:59:34 TP2 EP2] SP collectives of 33554432 B per rank, connected: all-gather 435.610 ms, reduce-scatter 435.284 ms, all-reduce 218.359 ms (least of 4 ranks)
+[2026-11-16 20:59:34 TP1 EP1] SP collectives of 33554432 B per rank, connected: all-gather 435.610 ms, reduce-scatter 435.284 ms, all-reduce 218.359 ms (least of 4 ranks)
+[2026-11-16 20:59:34 TP3 EP3] SP pipeline exchange over CUDA IPC: 134217728 B from each peer in 1.433 ms, one byte from each in 0.691 ms (least of 4 ranks)
+[2026-11-16 20:59:34 TP2 EP2] SP pipeline exchange over CUDA IPC: 134217728 B from each peer in 1.433 ms, one byte from each in 0.691 ms (least of 4 ranks)
+[2026-11-16 20:59:34 TP0 EP0] SP pipeline exchange over CUDA IPC: 134217728 B from each peer in 1.433 ms, one byte from each in 0.691 ms (least of 4 ranks)
+[2026-11-16 20:59:34 TP1 EP1] SP pipeline exchange over CUDA IPC: 134217728 B from each peer in 1.433 ms, one byte from each in 0.691 ms (least of 4 ranks)
+[rig-shim pid=665164] RIG_SHARE_EXPERTS: aliased 3.38 GiB of expert tensors onto 1 reference layer(s)
+[rig-shim pid=665166] RIG_SHARE_EXPERTS: aliased 3.38 GiB of expert tensors onto 1 reference layer(s)
+[rig-shim pid=665165] RIG_SHARE_EXPERTS: aliased 3.38 GiB of expert tensors onto 1 reference layer(s)
+[rig-shim pid=665167] RIG_SHARE_EXPERTS: aliased 3.38 GiB of expert tensors onto 1 reference layer(s)
+[2026-11-16 20:59:38 TP2 EP2] Using FP8 KV cache but no scaling factors provided. Defaulting to scaling factors of 1.0.
+[2026-11-16 20:59:38 TP0 EP0] Using FP8 KV cache but no scaling factors provided. Defaulting to scaling factors of 1.0.
+[2026-11-16 20:59:38 TP1 EP1] Using FP8 KV cache but no scaling factors provided. Defaulting to scaling factors of 1.0.
+[2026-11-16 20:59:38 TP0 EP0] Load weight end. elapsed=5.91 s, type=MuseSparkForConditionalGeneration, quant=modelopt_fp4, quant_algo=NVFP4, avail mem=32.89 GB, mem usage=42.32 GB.
+[2026-11-16 20:59:38 TP2 EP2] Load weight end. elapsed=5.90 s, type=MuseSparkForConditionalGeneration, quant=modelopt_fp4, quant_algo=NVFP4, avail mem=32.89 GB, mem usage=40.68 GB.
+[2026-11-16 20:59:38 TP1 EP1] Load weight end. elapsed=5.91 s, type=MuseSparkForConditionalGeneration, quant=modelopt_fp4, quant_algo=NVFP4, avail mem=32.89 GB, mem usage=42.32 GB.
+[2026-11-16 20:59:38 TP3 EP3] Using FP8 KV cache but no scaling factors provided. Defaulting to scaling factors of 1.0.
+[2026-11-16 20:59:38 TP3 EP3] Load weight end. elapsed=5.91 s, type=MuseSparkForConditionalGeneration, quant=modelopt_fp4, quant_algo=NVFP4, avail mem=32.89 GB, mem usage=40.68 GB.
+[2026-11-16 20:59:39 TP2 EP2] Processor tokenizer for /work/serving/rig/models/muse-L5-e128h64 is TokenizersBackend, reloading via get_tokenizer
+[2026-11-16 20:59:39 TP1 EP1] Processor tokenizer for /work/serving/rig/models/muse-L5-e128h64 is TokenizersBackend, reloading via get_tokenizer
+[2026-11-16 20:59:40 TP3 EP3] Processor tokenizer for /work/serving/rig/models/muse-L5-e128h64 is TokenizersBackend, reloading via get_tokenizer
+[2026-11-16 20:59:40 TP0 EP0] Processor tokenizer for /work/serving/rig/models/muse-L5-e128h64 is TokenizersBackend, reloading via get_tokenizer
+[2026-11-16 20:59:47 TP2 EP2] Memory baseline taken. mem usage=0.00 GB
+[2026-11-16 20:59:47 TP2 EP2] Load weight begin. avail mem=32.89 GB
+[rig-shim pid=665166] RIG_SHARE_EXPERTS: aliased 0.00 GiB of expert tensors onto 0 reference layer(s)
+[2026-11-16 20:59:47 TP2 EP2] Using FP8 KV cache but no scaling factors provided. Defaulting to scaling factors of 1.0.
+[2026-11-16 20:59:47 TP2 EP2] Load weight end. elapsed=0.02 s, type=DFlash2DraftModel, avail mem=29.86 GB, mem usage=3.03 GB.
+[2026-11-16 20:59:47 TP0 EP0] Memory baseline taken. mem usage=0.00 GB
+[2026-11-16 20:59:47 TP3 EP3] Memory baseline taken. mem usage=0.00 GB
+[2026-11-16 20:59:47 TP1 EP1] Memory baseline taken. mem usage=0.00 GB
+[2026-11-16 20:59:47 TP0 EP0] Load weight begin. avail mem=29.86 GB
+[2026-11-16 20:59:47 TP3 EP3] Load weight begin. avail mem=29.86 GB
+[2026-11-16 20:59:47 TP1 EP1] Load weight begin. avail mem=29.86 GB
+[rig-shim pid=665164] RIG_SHARE_EXPERTS: aliased 0.00 GiB of expert tensors onto 0 reference layer(s)
+[2026-11-16 20:59:47 TP0 EP0] Using FP8 KV cache but no scaling factors provided. Defaulting to scaling factors of 1.0.
+[2026-11-16 20:59:47 TP0 EP0] Load weight end. elapsed=0.02 s, type=DFlash2DraftModel, avail mem=20.76 GB, mem usage=9.10 GB.
+[rig-shim pid=665167] RIG_SHARE_EXPERTS: aliased 0.00 GiB of expert tensors onto 0 reference layer(s)
+[rig-shim pid=665165] RIG_SHARE_EXPERTS: aliased 0.00 GiB of expert tensors onto 0 reference layer(s)
+[2026-11-16 20:59:47 TP3 EP3] Using FP8 KV cache but no scaling factors provided. Defaulting to scaling factors of 1.0.
+[2026-11-16 20:59:47 TP1 EP1] Using FP8 KV cache but no scaling factors provided. Defaulting to scaling factors of 1.0.
+[2026-11-16 20:59:47 TP3 EP3] Load weight end. elapsed=0.02 s, type=DFlash2DraftModel, avail mem=20.76 GB, mem usage=9.10 GB.
+[2026-11-16 20:59:47 TP1 EP1] Load weight end. elapsed=0.02 s, type=DFlash2DraftModel, avail mem=20.76 GB, mem usage=9.10 GB.
+[2026-11-16 20:59:47 TP1 EP1] DFLASH fa4 draft: overriding KV cache dtype torch.float8_e4m3fn -> torch.bfloat16 (fa4 needs K.dtype == Q.dtype; cannot read the target's quantized KV).
+[2026-11-16 20:59:47 TP0 EP0] DFLASH fa4 draft: overriding KV cache dtype torch.float8_e4m3fn -> torch.bfloat16 (fa4 needs K.dtype == Q.dtype; cannot read the target's quantized KV).
+[2026-11-16 20:59:47 TP3 EP3] DFLASH fa4 draft: overriding KV cache dtype torch.float8_e4m3fn -> torch.bfloat16 (fa4 needs K.dtype == Q.dtype; cannot read the target's quantized KV).
+[2026-11-16 20:59:47 TP2 EP2] DFLASH fa4 draft: overriding KV cache dtype torch.float8_e4m3fn -> torch.bfloat16 (fa4 needs K.dtype == Q.dtype; cannot read the target's quantized KV).
+[2026-11-16 20:59:48 TP0 EP0] Initialized DFLASH draft runner. attention_backend=fa4, model=DFlash2DraftModel, block_size=8, draft_window_size=None, compact_cache=False
+[2026-11-16 20:59:48 TP0 EP0] DFLASH draft runner ready. mask_token=<|MASK|>, mask_token_id=200002, mask_token_id_override=200002, noise_embed_scale=1.0
+[2026-11-16 20:59:48 TP2 EP2] DFLASH fa4 draft: overriding KV cache dtype torch.float8_e4m3fn -> torch.bfloat16 (fa4 needs K.dtype == Q.dtype; cannot read the target's quantized KV).
+[2026-11-16 20:59:48 TP3 EP3] DFLASH fa4 draft: overriding KV cache dtype torch.float8_e4m3fn -> torch.bfloat16 (fa4 needs K.dtype == Q.dtype; cannot read the target's quantized KV).
+[2026-11-16 20:59:48 TP0 EP0] DFLASH fused KV materialization enabled. n_layers=5, num_kv_heads=2, head_dim=128
+[2026-11-16 20:59:48 TP0 EP0] DFLASH fa4 draft: overriding KV cache dtype torch.float8_e4m3fn -> torch.bfloat16 (fa4 needs K.dtype == Q.dtype; cannot read the target's quantized KV).
+[2026-11-16 20:59:48 TP1 EP1] DFLASH fa4 draft: overriding KV cache dtype torch.float8_e4m3fn -> torch.bfloat16 (fa4 needs K.dtype == Q.dtype; cannot read the target's quantized KV).
+[2026-11-16 20:59:48 TP0 EP0] Reserving 0.10 GB of the KV budget for post-sizing multimodal allocations (feature-transport pools + embedding cache).
+[2026-11-16 20:59:48 TP3 EP3] Reserving 0.10 GB of the KV budget for post-sizing multimodal allocations (feature-transport pools + embedding cache).
+[2026-11-16 20:59:48 TP2 EP2] Reserving 0.10 GB of the KV budget for post-sizing multimodal allocations (feature-transport pools + embedding cache).
+[2026-11-16 20:59:48 TP1 EP1] Reserving 0.10 GB of the KV budget for post-sizing multimodal allocations (feature-transport pools + embedding cache).
+[2026-11-16 20:59:48 TP3 EP3] Use sliding window memory pool. full_layer_tokens=1578520, swa_layer_tokens=1262816
+[2026-11-16 20:59:48 TP0 EP0] Use sliding window memory pool. full_layer_tokens=1578520, swa_layer_tokens=1262816
+[2026-11-16 20:59:48 TP3 EP3] Use sliding window memory pool. full_layer_tokens=50000, swa_layer_tokens=40000
+[2026-11-16 20:59:48 TP2 EP2] Use sliding window memory pool. full_layer_tokens=1578520, swa_layer_tokens=1262816
+[2026-11-16 20:59:48 TP0 EP0] Use sliding window memory pool. full_layer_tokens=50000, swa_layer_tokens=40000
+[2026-11-16 20:59:48 TP1 EP1] Use sliding window memory pool. full_layer_tokens=1578520, swa_layer_tokens=1262816
+[2026-11-16 20:59:48 TP2 EP2] Use sliding window memory pool. full_layer_tokens=50000, swa_layer_tokens=40000
+[2026-11-16 20:59:48 TP1 EP1] Use sliding window memory pool. full_layer_tokens=50000, swa_layer_tokens=40000
+[2026-11-16 20:59:49 TP2 EP2] Full KV Cache is allocated. dtype: torch.float8_e4m3fn, #tokens: 50000, K size: 0.01 GB, V size: 0.01 GB
+[2026-11-16 20:59:49 TP1 EP1] Full KV Cache is allocated. dtype: torch.float8_e4m3fn, #tokens: 50000, K size: 0.01 GB, V size: 0.01 GB
+[2026-11-16 20:59:49 TP3 EP3] Full KV Cache is allocated. dtype: torch.float8_e4m3fn, #tokens: 50000, K size: 0.01 GB, V size: 0.01 GB
+[2026-11-16 20:59:49 TP0 EP0] Full KV Cache is allocated. dtype: torch.float8_e4m3fn, #tokens: 50000, K size: 0.01 GB, V size: 0.01 GB
+[2026-11-16 20:59:49 TP2 EP2] SWA KV Cache is allocated. dtype: torch.float8_e4m3fn, #tokens: 40000, K size: 0.02 GB, V size: 0.02 GB
+[2026-11-16 20:59:49 TP2 EP2] SWAKVPool mem usage: 0.05 GB, swa size: 40000, full size: 50000
+[2026-11-16 20:59:49 TP1 EP1] SWA KV Cache is allocated. dtype: torch.float8_e4m3fn, #tokens: 40000, K size: 0.02 GB, V size: 0.02 GB
+[2026-11-16 20:59:49 TP3 EP3] SWA KV Cache is allocated. dtype: torch.float8_e4m3fn, #tokens: 40000, K size: 0.02 GB, V size: 0.02 GB
+[2026-11-16 20:59:49 TP1 EP1] SWAKVPool mem usage: 0.05 GB, swa size: 40000, full size: 50000
+[2026-11-16 20:59:49 TP0 EP0] SWA KV Cache is allocated. dtype: torch.float8_e4m3fn, #tokens: 40000, K size: 0.02 GB, V size: 0.02 GB
+[2026-11-16 20:59:49 TP3 EP3] SWAKVPool mem usage: 0.05 GB, swa size: 40000, full size: 50000
+[2026-11-16 20:59:49 TP0 EP0] SWAKVPool mem usage: 0.05 GB, swa size: 40000, full size: 50000
+[2026-11-16 20:59:49 TP2 EP2] Memory pool end. avail mem=20.39 GB
+[2026-11-16 20:59:49 TP0 EP0] Memory pool end. avail mem=20.39 GB
+[2026-11-16 20:59:49 TP1 EP1] Memory pool end. avail mem=20.39 GB
+[2026-11-16 20:59:49 TP3 EP3] Memory pool end. avail mem=20.39 GB
+[2026-11-16 20:59:49 TP2 EP2] KV Cache is allocated. dtype: torch.bfloat16, #tokens: 50000, K size: 0.12 GB, V size: 0.12 GB
+[2026-11-16 20:59:49 TP2 EP2] Memory pool end. avail mem=19.41 GB
+[2026-11-16 20:59:49 TP0 EP0] KV Cache is allocated. dtype: torch.bfloat16, #tokens: 50000, K size: 0.12 GB, V size: 0.12 GB
+[2026-11-16 20:59:49 TP0 EP0] Memory pool end. avail mem=19.41 GB
+[2026-11-16 20:59:49 TP1 EP1] KV Cache is allocated. dtype: torch.bfloat16, #tokens: 50000, K size: 0.12 GB, V size: 0.12 GB
+[2026-11-16 20:59:49 TP1 EP1] Memory pool end. avail mem=19.41 GB
+[2026-11-16 20:59:49 TP3 EP3] KV Cache is allocated. dtype: torch.bfloat16, #tokens: 50000, K size: 0.12 GB, V size: 0.12 GB
+[2026-11-16 20:59:49 TP3 EP3] Memory pool end. avail mem=19.41 GB
+[2026-11-16 20:59:49 TP2 EP2] Overriding draft attention backend to fa4.
+[2026-11-16 20:59:49 TP0 EP0] Overriding draft attention backend to fa4.
+[2026-11-16 20:59:49 TP3 EP3] Overriding draft attention backend to fa4.
+[2026-11-16 20:59:49 TP1 EP1] Overriding draft attention backend to fa4.
+[2026-11-16 20:59:49 TP2 EP2] Capture target prefill CUDA graph begin. backend=breakable, num_tokens=[4, 8, 12, 16, 20, 24, 28, 32, 48, 64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240, 256, 288, 320, 352, 384, 416, 448, 480, 512, 576, 640], avail mem=18.91 GB
+[2026-11-16 20:59:49 TP0 EP0] Capture target prefill CUDA graph begin. backend=breakable, num_tokens=[4, 8, 12, 16, 20, 24, 28, 32, 48, 64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240, 256, 288, 320, 352, 384, 416, 448, 480, 512, 576, 640], avail mem=18.93 GB
+[2026-11-16 20:59:49 TP1 EP1] Capture target prefill CUDA graph begin. backend=breakable, num_tokens=[4, 8, 12, 16, 20, 24, 28, 32, 48, 64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240, 256, 288, 320, 352, 384, 416, 448, 480, 512, 576, 640], avail mem=18.98 GB
+[2026-11-16 20:59:49 TP3 EP3] Capture target prefill CUDA graph begin. backend=breakable, num_tokens=[4, 8, 12, 16, 20, 24, 28, 32, 48, 64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240, 256, 288, 320, 352, 384, 416, 448, 480, 512, 576, 640], avail mem=19.03 GB
+  0%|          | 0/32 [00:00<?, ?it/s]Capturing prefill shape (num_tokens=640 avail_mem=18.98 GB):   0%|          | 0/32 [00:00<?, ?it/s]/opt/sglang/lib/python3.12/site-packages/torch/nn/functional.py:3012: UserWarning: Mismatch dtype between input and weight: input dtype = float, weight dtype = c10::BFloat16, Cannot dispatch to fused implementation. (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/native/layer_norm.cpp:347.)
+  return torch.rms_norm(input, normalized_shape, weight, eps)
+/opt/sglang/lib/python3.12/site-packages/torch/nn/functional.py:3012: UserWarning: Mismatch dtype between input and weight: input dtype = float, weight dtype = c10::BFloat16, Cannot dispatch to fused implementation. (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/native/layer_norm.cpp:347.)
+  return torch.rms_norm(input, normalized_shape, weight, eps)
+/opt/sglang/lib/python3.12/site-packages/torch/nn/functional.py:3012: UserWarning: Mismatch dtype between input and weight: input dtype = float, weight dtype = c10::BFloat16, Cannot dispatch to fused implementation. (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/native/layer_norm.cpp:347.)
+  return torch.rms_norm(input, normalized_shape, weight, eps)
+/opt/sglang/lib/python3.12/site-packages/torch/nn/functional.py:3012: UserWarning: Mismatch dtype between input and weight: input dtype = float, weight dtype = c10::BFloat16, Cannot dispatch to fused implementation. (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/native/layer_norm.cpp:347.)
+  return torch.rms_norm(input, normalized_shape, weight, eps)
+Capturing prefill shape (num_tokens=640 avail_mem=18.98 GB):   3%|▎         | 1/32 [00:00<00:26,  1.17it/s]Capturing prefill shape (num_tokens=576 avail_mem=16.52 GB):   3%|▎         | 1/32 [00:00<00:26,  1.17it/s]Capturing prefill shape (num_tokens=576 avail_mem=16.52 GB):   6%|▋         | 2/32 [00:02<00:34,  1.15s/it]Capturing prefill shape (num_tokens=512 avail_mem=16.31 GB):   6%|▋         | 2/32 [00:02<00:34,  1.15s/it]Capturing prefill shape (num_tokens=512 avail_mem=16.31 GB):   9%|▉         | 3/32 [00:03<00:32,  1.13s/it]Capturing prefill shape (num_tokens=480 avail_mem=16.29 GB):   9%|▉         | 3/32 [00:03<00:32,  1.13s/it]Capturing prefill shape (num_tokens=480 avail_mem=16.29 GB):  12%|█▎        | 4/32 [00:04<00:32,  1.17s/it]Capturing prefill shape (num_tokens=448 avail_mem=16.28 GB):  12%|█▎        | 4/32 [00:04<00:32,  1.17s/it]Capturing prefill shape (num_tokens=448 avail_mem=16.28 GB):  16%|█▌        | 5/32 [00:05<00:24,  1.10it/s]Capturing prefill shape (num_tokens=416 avail_mem=16.28 GB):  16%|█▌        | 5/32 [00:05<00:24,  1.10it/s]Capturing prefill shape (num_tokens=416 avail_mem=16.28 GB):  19%|█▉        | 6/32 [00:05<00:23,  1.13it/s]Capturing prefill shape (num_tokens=384 avail_mem=16.28 GB):  19%|█▉        | 6/32 [00:05<00:23,  1.13it/s]Capturing prefill shape (num_tokens=384 avail_mem=16.28 GB):  22%|██▏       | 7/32 [00:06<00:21,  1.15it/s]Capturing prefill shape (num_tokens=352 avail_mem=16.27 GB):  22%|██▏       | 7/32 [00:06<00:21,  1.15it/s]Capturing prefill shape (num_tokens=352 avail_mem=16.27 GB):  25%|██▌       | 8/32 [00:07<00:20,  1.17it/s]Capturing prefill shape (num_tokens=320 avail_mem=16.27 GB):  25%|██▌       | 8/32 [00:07<00:20,  1.17it/s]Capturing prefill shape (num_tokens=320 avail_mem=16.27 GB):  28%|██▊       | 9/32 [00:08<00:22,  1.03it/s]Capturing prefill shape (num_tokens=288 avail_mem=16.25 GB):  28%|██▊       | 9/32 [00:08<00:22,  1.03it/s]Capturing prefill shape (num_tokens=288 avail_mem=16.25 GB):  31%|███▏      | 10/32 [00:09<00:17,  1.24it/s]Capturing prefill shape (num_tokens=256 avail_mem=16.24 GB):  31%|███▏      | 10/32 [00:09<00:17,  1.24it/s]Capturing prefill shape (num_tokens=256 avail_mem=16.24 GB):  34%|███▍      | 11/32 [00:09<00:16,  1.29it/s]Capturing prefill shape (num_tokens=240 avail_mem=16.24 GB):  34%|███▍      | 11/32 [00:09<00:16,  1.29it/s]Capturing prefill shape (num_tokens=240 avail_mem=16.24 GB):  38%|███▊      | 12/32 [00:10<00:14,  1.41it/s]Capturing prefill shape (num_tokens=224 avail_mem=16.24 GB):  38%|███▊      | 12/32 [00:10<00:14,  1.41it/s]Capturing prefill shape (num_tokens=224 avail_mem=16.24 GB):  41%|████      | 13/32 [00:10<00:12,  1.51it/s]Capturing prefill shape (num_tokens=208 avail_mem=16.24 GB):  41%|████      | 13/32 [00:10<00:12,  1.51it/s]Capturing prefill shape (num_tokens=208 avail_mem=16.24 GB):  44%|████▍     | 14/32 [00:11<00:11,  1.58it/s]Capturing prefill shape (num_tokens=192 avail_mem=16.23 GB):  44%|████▍     | 14/32 [00:11<00:11,  1.58it/s]Capturing prefill shape (num_tokens=192 avail_mem=16.23 GB):  47%|████▋     | 15/32 [00:12<00:11,  1.45it/s]Capturing prefill shape (num_tokens=176 avail_mem=16.21 GB):  47%|████▋     | 15/32 [00:12<00:11,  1.45it/s]Capturing prefill shape (num_tokens=176 avail_mem=16.21 GB):  50%|█████     | 16/32 [00:12<00:09,  1.72it/s]Capturing prefill shape (num_tokens=160 avail_mem=16.21 GB):  50%|█████     | 16/32 [00:12<00:09,  1.72it/s]Capturing prefill shape (num_tokens=160 avail_mem=16.21 GB):  53%|█████▎    | 17/32 [00:13<00:08,  1.75it/s]Capturing prefill shape (num_tokens=144 avail_mem=16.20 GB):  53%|█████▎    | 17/32 [00:13<00:08,  1.75it/s]Capturing prefill shape (num_tokens=144 avail_mem=16.20 GB):  56%|█████▋    | 18/32 [00:13<00:07,  1.75it/s]Capturing prefill shape (num_tokens=128 avail_mem=16.20 GB):  56%|█████▋    | 18/32 [00:13<00:07,  1.75it/s]Capturing prefill shape (num_tokens=128 avail_mem=16.20 GB):  59%|█████▉    | 19/32 [00:14<00:07,  1.76it/s]Capturing prefill shape (num_tokens=112 avail_mem=16.19 GB):  59%|█████▉    | 19/32 [00:14<00:07,  1.76it/s]Capturing prefill shape (num_tokens=112 avail_mem=16.19 GB):  62%|██████▎   | 20/32 [00:15<00:07,  1.55it/s]Capturing prefill shape (num_tokens=96 avail_mem=16.18 GB):  62%|██████▎   | 20/32 [00:15<00:07,  1.55it/s] Capturing prefill shape (num_tokens=96 avail_mem=16.18 GB):  66%|██████▌   | 21/32 [00:15<00:05,  1.85it/s]Capturing prefill shape (num_tokens=80 avail_mem=16.17 GB):  66%|██████▌   | 21/32 [00:15<00:05,  1.85it/s]Capturing prefill shape (num_tokens=80 avail_mem=16.17 GB):  69%|██████▉   | 22/32 [00:16<00:05,  1.83it/s]Capturing prefill shape (num_tokens=64 avail_mem=16.17 GB):  69%|██████▉   | 22/32 [00:16<00:05,  1.83it/s]Capturing prefill shape (num_tokens=64 avail_mem=16.17 GB):  72%|███████▏  | 23/32 [00:16<00:04,  1.81it/s]Capturing prefill shape (num_tokens=48 avail_mem=16.08 GB):  72%|███████▏  | 23/32 [00:16<00:04,  1.81it/s]Capturing prefill shape (num_tokens=48 avail_mem=16.08 GB):  75%|███████▌  | 24/32 [00:17<00:05,  1.59it/s]Capturing prefill shape (num_tokens=32 avail_mem=16.06 GB):  75%|███████▌  | 24/32 [00:17<00:05,  1.59it/s]Capturing prefill shape (num_tokens=32 avail_mem=16.06 GB):  78%|███████▊  | 25/32 [00:17<00:03,  1.86it/s]Capturing prefill shape (num_tokens=28 avail_mem=16.06 GB):  78%|███████▊  | 25/32 [00:17<00:03,  1.86it/s]Capturing prefill shape (num_tokens=28 avail_mem=16.06 GB):  81%|████████▏ | 26/32 [00:18<00:03,  1.84it/s]Capturing prefill shape (num_tokens=24 avail_mem=16.06 GB):  81%|████████▏ | 26/32 [00:18<00:03,  1.84it/s]Capturing prefill shape (num_tokens=24 avail_mem=16.06 GB):  84%|████████▍ | 27/32 [00:18<00:02,  1.81it/s]Capturing prefill shape (num_tokens=20 avail_mem=16.06 GB):  84%|████████▍ | 27/32 [00:18<00:02,  1.81it/s]Capturing prefill shape (num_tokens=20 avail_mem=16.06 GB):  88%|████████▊ | 28/32 [00:19<00:02,  1.82it/s]Capturing prefill shape (num_tokens=16 avail_mem=16.06 GB):  88%|████████▊ | 28/32 [00:19<00:02,  1.82it/s]Capturing prefill shape (num_tokens=16 avail_mem=16.06 GB):  91%|█████████ | 29/32 [00:20<00:01,  1.80it/s]Capturing prefill shape (num_tokens=12 avail_mem=16.05 GB):  91%|█████████ | 29/32 [00:20<00:01,  1.80it/s]Capturing prefill shape (num_tokens=12 avail_mem=16.05 GB):  94%|█████████▍| 30/32 [00:20<00:01,  1.58it/s]Capturing prefill shape (num_tokens=8 avail_mem=16.04 GB):  94%|█████████▍| 30/32 [00:20<00:01,  1.58it/s] Capturing prefill shape (num_tokens=8 avail_mem=16.04 GB):  97%|█████████▋| 31/32 [00:21<00:00,  1.84it/s]Capturing prefill shape (num_tokens=4 avail_mem=16.04 GB):  97%|█████████▋| 31/32 [00:21<00:00,  1.84it/s]Capturing prefill shape (num_tokens=4 avail_mem=16.04 GB): 100%|██████████| 32/32 [00:21<00:00,  1.83it/s][2026-11-16 21:00:11 TP3 EP3] captured 192 CUDA graphs, deduped to 122 execs
+Capturing prefill shape (num_tokens=4 avail_mem=16.04 GB): 100%|██████████| 32/32 [00:21<00:00,  1.47it/s]
+[2026-11-16 21:00:11 TP0 EP0] captured 192 CUDA graphs, deduped to 122 execs
+[2026-11-16 21:00:11 TP2 EP2] captured 192 CUDA graphs, deduped to 122 execs
+[2026-11-16 21:00:11 TP1 EP1] captured 192 CUDA graphs, deduped to 122 execs
+[2026-11-16 21:00:11 TP3 EP3] Capture target prefill CUDA graph end. elapsed=22.71 s, mem usage=2.76 GB, avail mem=16.27 GB.
+[2026-11-16 21:00:11 TP3 EP3] Capture target verify CUDA graph begin. backend=full, num_tokens_per_req=8, avail mem=16.27 GB
+[2026-11-16 21:00:11 TP0 EP0] Capture target prefill CUDA graph end. elapsed=22.73 s, mem usage=2.42 GB, avail mem=16.51 GB.
+[2026-11-16 21:00:11 TP0 EP0] Capture target verify CUDA graph begin. backend=full, num_tokens_per_req=8, avail mem=16.53 GB
+[2026-11-16 21:00:11 TP1 EP1] Capture target prefill CUDA graph end. elapsed=22.72 s, mem usage=2.19 GB, avail mem=16.79 GB.
+[2026-11-16 21:00:11 TP1 EP1] Capture target verify CUDA graph begin. backend=full, num_tokens_per_req=8, avail mem=16.83 GB
+[2026-11-16 21:00:11 TP2 EP2] Capture target prefill CUDA graph end. elapsed=22.73 s, mem usage=1.92 GB, avail mem=17.00 GB.
+[2026-11-16 21:00:11 TP2 EP2] Capture target verify CUDA graph begin. backend=full, num_tokens_per_req=8, avail mem=17.00 GB
+  0%|          | 0/8 [00:00<?, ?it/s]Capturing batches (bs=8 avail_mem=16.99 GB):   0%|          | 0/8 [00:00<?, ?it/s][2026-11-16 21:00:12 TP0 EP0] SP collectives of 2048 B per rank, connected: all-gather 11.815 ms, reduce-scatter 13.907 ms, all-reduce 25.010 ms (least of 4 ranks)
+[2026-11-16 21:00:12 TP0 EP0] SP collectives of 33554432 B per rank, connected: all-gather 435.610 ms, reduce-scatter 435.284 ms, all-reduce 218.359 ms (least of 4 ranks)
+[2026-11-16 21:00:12 TP0 EP0] SP pipeline exchange over CUDA IPC: 134217728 B from each peer in 1.433 ms, one byte from each in 0.691 ms (least of 4 ranks)
+Capturing batches (bs=8 avail_mem=16.99 GB):  12%|█▎        | 1/8 [00:00<00:05,  1.39it/s]Capturing batches (bs=7 avail_mem=16.99 GB):  12%|█▎        | 1/8 [00:00<00:05,  1.39it/s]Capturing batches (bs=7 avail_mem=16.99 GB):  25%|██▌       | 2/8 [00:01<00:03,  1.51it/s]Capturing batches (bs=6 avail_mem=16.99 GB):  25%|██▌       | 2/8 [00:01<00:03,  1.51it/s]Capturing batches (bs=6 avail_mem=16.99 GB):  38%|███▊      | 3/8 [00:01<00:03,  1.56it/s]Capturing batches (bs=5 avail_mem=16.99 GB):  38%|███▊      | 3/8 [00:01<00:03,  1.56it/s]Capturing batches (bs=5 avail_mem=16.99 GB):  50%|█████     | 4/8 [00:02<00:02,  1.58it/s]Capturing batches (bs=4 avail_mem=16.99 GB):  50%|█████     | 4/8 [00:02<00:02,  1.58it/s]Capturing batches (bs=4 avail_mem=16.99 GB):  62%|██████▎   | 5/8 [00:03<00:01,  1.60it/s]Capturing batches (bs=3 avail_mem=16.98 GB):  62%|██████▎   | 5/8 [00:03<00:01,  1.60it/s]Capturing batches (bs=3 avail_mem=16.98 GB):  75%|███████▌  | 6/8 [00:03<00:01,  1.61it/s]Capturing batches (bs=2 avail_mem=16.96 GB):  75%|███████▌  | 6/8 [00:03<00:01,  1.61it/s]Capturing batches (bs=2 avail_mem=16.96 GB):  88%|████████▊ | 7/8 [00:04<00:00,  1.62it/s]Capturing batches (bs=1 avail_mem=16.96 GB):  88%|████████▊ | 7/8 [00:04<00:00,  1.62it/s]Capturing batches (bs=1 avail_mem=16.96 GB): 100%|██████████| 8/8 [00:05<00:00,  1.62it/s]Capturing batches (bs=1 avail_mem=16.96 GB): 100%|██████████| 8/8 [00:05<00:00,  1.59it/s]
+[2026-11-16 21:00:17 TP2 EP2] Capture target verify CUDA graph end. bs=[1, 2, 3, 4, 5, 6, 7, 8], elapsed=6.02 s, mem usage=0.04 GB, avail mem=16.96 GB.
+[2026-11-16 21:00:17 TP0 EP0] Capture target verify CUDA graph end. bs=[1, 2, 3, 4, 5, 6, 7, 8], elapsed=6.04 s, mem usage=-0.43 GB, avail mem=16.96 GB.
+[2026-11-16 21:00:17 TP3 EP3] Capture target verify CUDA graph end. bs=[1, 2, 3, 4, 5, 6, 7, 8], elapsed=6.04 s, mem usage=-0.69 GB, avail mem=16.96 GB.
+[2026-11-16 21:00:17 TP1 EP1] Capture target verify CUDA graph end. bs=[1, 2, 3, 4, 5, 6, 7, 8], elapsed=6.04 s, mem usage=-0.13 GB, avail mem=16.96 GB.
+[2026-11-16 21:00:17 TP0 EP0] DFLASH selector decode folded into the draft cuda graph (sampling_enabled=True).
+[2026-11-16 21:00:17 TP3 EP3] Capture draft verify CUDA graph begin. backend=full, num_tokens_per_req=8, avail mem=16.96 GB
+[2026-11-16 21:00:17 TP1 EP1] Capture draft verify CUDA graph begin. backend=full, num_tokens_per_req=8, avail mem=16.96 GB
+[2026-11-16 21:00:17 TP2 EP2] Capture draft verify CUDA graph begin. backend=full, num_tokens_per_req=8, avail mem=16.96 GB
+[2026-11-16 21:00:17 TP0 EP0] Capture draft verify CUDA graph begin. backend=full, num_tokens_per_req=8, avail mem=16.96 GB
+[2026-11-16 21:00:17 TP3 EP3] Draft metadata glue graph off: the attention backend declares no host-free draft prep.
+[2026-11-16 21:00:17 TP1 EP1] Draft metadata glue graph off: the attention backend declares no host-free draft prep.
+[2026-11-16 21:00:17 TP2 EP2] Draft metadata glue graph off: the attention backend declares no host-free draft prep.
+[2026-11-16 21:00:17 TP0 EP0] Draft metadata glue graph off: the attention backend declares no host-free draft prep.
+  0%|          | 0/8 [00:00<?, ?it/s]Capturing batches (bs=8 avail_mem=16.87 GB):   0%|          | 0/8 [00:00<?, ?it/s]Capturing batches (bs=8 avail_mem=16.87 GB):  12%|█▎        | 1/8 [00:03<00:23,  3.33s/it]Capturing batches (bs=7 avail_mem=16.86 GB):  12%|█▎        | 1/8 [00:03<00:23,  3.33s/it]Capturing batches (bs=7 avail_mem=16.86 GB):  25%|██▌       | 2/8 [00:04<00:10,  1.82s/it]Capturing batches (bs=6 avail_mem=16.86 GB):  25%|██▌       | 2/8 [00:04<00:10,  1.82s/it]Capturing batches (bs=6 avail_mem=16.86 GB):  38%|███▊      | 3/8 [00:04<00:06,  1.28s/it]Capturing batches (bs=5 avail_mem=16.86 GB):  38%|███▊      | 3/8 [00:04<00:06,  1.28s/it]Capturing batches (bs=5 avail_mem=16.86 GB):  50%|█████     | 4/8 [00:05<00:04,  1.02s/it]Capturing batches (bs=4 avail_mem=16.85 GB):  50%|█████     | 4/8 [00:05<00:04,  1.02s/it]Capturing batches (bs=4 avail_mem=16.85 GB):  62%|██████▎   | 5/8 [00:05<00:02,  1.14it/s]Capturing batches (bs=3 avail_mem=16.85 GB):  62%|██████▎   | 5/8 [00:05<00:02,  1.14it/s]Capturing batches (bs=3 avail_mem=16.85 GB):  75%|███████▌  | 6/8 [00:06<00:01,  1.27it/s]Capturing batches (bs=2 avail_mem=16.85 GB):  75%|███████▌  | 6/8 [00:06<00:01,  1.27it/s]Capturing batches (bs=2 avail_mem=16.85 GB):  88%|████████▊ | 7/8 [00:07<00:00,  1.36it/s]Capturing batches (bs=1 avail_mem=16.84 GB):  88%|████████▊ | 7/8 [00:07<00:00,  1.36it/s]Capturing batches (bs=1 avail_mem=16.84 GB): 100%|██████████| 8/8 [00:07<00:00,  1.37it/s]Capturing batches (bs=1 avail_mem=16.84 GB): 100%|██████████| 8/8 [00:07<00:00,  1.01it/s]
+[2026-11-16 21:00:26 TP3 EP3] Capture draft verify CUDA graph end. bs=[1, 2, 3, 4, 5, 6, 7, 8], elapsed=8.97 s, mem usage=0.13 GB, avail mem=16.84 GB.
+[2026-11-16 21:00:26 TP0 EP0] Capture draft verify CUDA graph end. bs=[1, 2, 3, 4, 5, 6, 7, 8], elapsed=8.97 s, mem usage=0.30 GB, avail mem=16.66 GB.
+[2026-11-16 21:00:26 TP1 EP1] Capture draft verify CUDA graph end. bs=[1, 2, 3, 4, 5, 6, 7, 8], elapsed=8.98 s, mem usage=0.48 GB, avail mem=16.48 GB.
+[2026-11-16 21:00:26 TP2 EP2] Capture draft verify CUDA graph end. bs=[1, 2, 3, 4, 5, 6, 7, 8], elapsed=8.98 s, mem usage=0.62 GB, avail mem=16.35 GB.
+[2026-11-16 21:00:27 TP0 EP0] Graph pool borrow capacity: 139.6 MiB available, largest contiguous region 20.0 MiB, 16 regions
+[2026-11-16 21:00:27 TP0 EP0] Graph pool borrow pre-carved: 0.0 MiB
+[rank0]:[W1116 21:00:27.757356949 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 52428800 bytes (free: 17014521856, total: 85019590656).
+[rank0]:[W1116 21:00:27.758117170 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 52428800 bytes (free: 17192779776, total: 85019590656).
+[2026-11-16 21:00:27 TP2 EP2] Graph pool borrow capacity: 139.6 MiB available, largest contiguous region 20.0 MiB, 16 regions
+[2026-11-16 21:00:27 TP2 EP2] Graph pool borrow pre-carved: 0.0 MiB
+[2026-11-16 21:00:27 TP3 EP3] Graph pool borrow capacity: 139.6 MiB available, largest contiguous region 20.0 MiB, 16 regions
+[2026-11-16 21:00:27 TP3 EP3] Graph pool borrow pre-carved: 0.0 MiB
+[2026-11-16 21:00:27 TP1 EP1] Graph pool borrow capacity: 139.6 MiB available, largest contiguous region 20.0 MiB, 16 regions
+[rank2]:[W1116 21:00:27.758818538 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 52428800 bytes (free: 17192779776, total: 85019590656).
+[2026-11-16 21:00:27 TP1 EP1] Graph pool borrow pre-carved: 0.0 MiB
+[rank3]:[W1116 21:00:27.758943185 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 52428800 bytes (free: 17192779776, total: 85019590656).
+[rank1]:[W1116 21:00:27.759152976 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 52428800 bytes (free: 17213751296, total: 85019590656).
+[2026-11-16 21:00:27 TP0 EP0] Graph pool DFLASH sampling rehearsal exhausted graph-pool memory for the 8x8x202048 verify probability matrices; disabling borrowing and reserving the measured headroom in the post-capture KV sizing instead
+[2026-11-16 21:00:27 TP0 EP0] Graph pool borrow disabled: DFLASH sampling rehearsal exhausted graph-pool memory for the 8x8x202048 verify probability matrices
+[rank2]:[W1116 21:00:27.759734978 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 52428800 bytes (free: 17465409536, total: 85019590656).
+[rank1]:[W1116 21:00:27.760791025 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 52428800 bytes (free: 17675124736, total: 85019590656).
+[rank3]:[W1116 21:00:27.760821747 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 52428800 bytes (free: 17675124736, total: 85019590656).
+[2026-11-16 21:00:27 TP2 EP2] Graph pool DFLASH sampling rehearsal exhausted graph-pool memory for the 8x8x202048 verify probability matrices; disabling borrowing and reserving the measured headroom in the post-capture KV sizing instead
+[2026-11-16 21:00:27 TP2 EP2] Graph pool borrow disabled: DFLASH sampling rehearsal exhausted graph-pool memory for the 8x8x202048 verify probability matrices
+[2026-11-16 21:00:27 TP1 EP1] Graph pool DFLASH sampling rehearsal exhausted graph-pool memory for the 8x8x202048 verify probability matrices; disabling borrowing and reserving the measured headroom in the post-capture KV sizing instead
+[2026-11-16 21:00:27 TP1 EP1] Graph pool borrow disabled: DFLASH sampling rehearsal exhausted graph-pool memory for the 8x8x202048 verify probability matrices
+[2026-11-16 21:00:27 TP3 EP3] Graph pool DFLASH sampling rehearsal exhausted graph-pool memory for the 8x8x202048 verify probability matrices; disabling borrowing and reserving the measured headroom in the post-capture KV sizing instead
+[2026-11-16 21:00:27 TP3 EP3] Graph pool borrow disabled: DFLASH sampling rehearsal exhausted graph-pool memory for the 8x8x202048 verify probability matrices
+[2026-11-16 21:00:27 TP0 EP0] DFLASH sampling pre-warm: borrowing=False bs=8 peak=161638400 B headroom=213362688 B
+[2026-11-16 21:00:27 TP0 EP0] KV pool holds 50000 tokens, fewer than --context-length 131072. One full-length request cannot fit, so long requests will be refused or truncated at serving time. Lower --context-length, raise --mem-fraction-static, or free memory taken before the pool is sized.
+[2026-11-16 21:00:27 TP0 EP0] max_total_num_tokens=50000, chunked_prefill_size=32768, max_prefill_tokens=32768, max_running_requests=32, context_len=131072, available_gpu_mem=15.85 GB
+[2026-11-16 21:00:27 TP1 EP1] DFLASH sampling pre-warm: borrowing=False bs=8 peak=161638400 B headroom=213362688 B
+[2026-11-16 21:00:27 TP1 EP1] KV pool holds 50000 tokens, fewer than --context-length 131072. One full-length request cannot fit, so long requests will be refused or truncated at serving time. Lower --context-length, raise --mem-fraction-static, or free memory taken before the pool is sized.
+[2026-11-16 21:00:27 TP3 EP3] DFLASH sampling pre-warm: borrowing=False bs=8 peak=161638400 B headroom=213362688 B
+[2026-11-16 21:00:27 TP3 EP3] KV pool holds 50000 tokens, fewer than --context-length 131072. One full-length request cannot fit, so long requests will be refused or truncated at serving time. Lower --context-length, raise --mem-fraction-static, or free memory taken before the pool is sized.
+[2026-11-16 21:00:27 TP2 EP2] DFLASH sampling pre-warm: borrowing=False bs=8 peak=161638400 B headroom=213362688 B
+[2026-11-16 21:00:27 TP2 EP2] KV pool holds 50000 tokens, fewer than --context-length 131072. One full-length request cannot fit, so long requests will be refused or truncated at serving time. Lower --context-length, raise --mem-fraction-static, or free memory taken before the pool is sized.
+[rig-shim pid=665164] using stock extension /sgl-workspace/sglang/python/sglang/srt/mem_cache/rust_tree_core/mem_cache.cpython-312-x86_64-linux-gnu.so
+[rig-shim pid=665164] using stock extension /sgl-workspace/sglang/python/sglang/srt/mem_cache/rust_tree_core/mem_cache.cpython-312-x86_64-linux-gnu.so
+[rig-shim pid=665165] using stock extension /sgl-workspace/sglang/python/sglang/srt/mem_cache/rust_tree_core/mem_cache.cpython-312-x86_64-linux-gnu.so
+[rig-shim pid=665165] using stock extension /sgl-workspace/sglang/python/sglang/srt/mem_cache/rust_tree_core/mem_cache.cpython-312-x86_64-linux-gnu.so
+[rig-shim pid=665167] using stock extension /sgl-workspace/sglang/python/sglang/srt/mem_cache/rust_tree_core/mem_cache.cpython-312-x86_64-linux-gnu.so
+[rig-shim pid=665167] using stock extension /sgl-workspace/sglang/python/sglang/srt/mem_cache/rust_tree_core/mem_cache.cpython-312-x86_64-linux-gnu.so
+[rig-shim pid=665166] using stock extension /sgl-workspace/sglang/python/sglang/srt/mem_cache/rust_tree_core/mem_cache.cpython-312-x86_64-linux-gnu.so
+[rig-shim pid=665166] using stock extension /sgl-workspace/sglang/python/sglang/srt/mem_cache/rust_tree_core/mem_cache.cpython-312-x86_64-linux-gnu.so
+[rig-shim pid=665164] using stock extension /sgl-workspace/sglang/python/sglang/srt/mem_cache/rust_tree_core/mem_cache.cpython-312-x86_64-linux-gnu.so
+[rig-shim pid=665165] using stock extension /sgl-workspace/sglang/python/sglang/srt/mem_cache/rust_tree_core/mem_cache.cpython-312-x86_64-linux-gnu.so
+[2026-11-16 21:00:27 TP0 EP0] Init Unified Radix Cache. Components: (<ComponentType.FULL: 0>, <ComponentType.SWA: 1>). Tree Core: RustUnifiedTreeCore
+[rig-shim pid=665166] using stock extension /sgl-workspace/sglang/python/sglang/srt/mem_cache/rust_tree_core/mem_cache.cpython-312-x86_64-linux-gnu.so
+[rig-shim pid=665167] using stock extension /sgl-workspace/sglang/python/sglang/srt/mem_cache/rust_tree_core/mem_cache.cpython-312-x86_64-linux-gnu.so
+[2026-11-16 21:00:27 TP1 EP1] Init Unified Radix Cache. Components: (<ComponentType.FULL: 0>, <ComponentType.SWA: 1>). Tree Core: RustUnifiedTreeCore
+[2026-11-16 21:00:27 TP2 EP2] Init Unified Radix Cache. Components: (<ComponentType.FULL: 0>, <ComponentType.SWA: 1>). Tree Core: RustUnifiedTreeCore
+[2026-11-16 21:00:27 TP0 EP0] Allocating full hierarchical KV host pool: 1860112 tokens, 0.48 GB host memory.
+[2026-11-16 21:00:27 TP3 EP3] Init Unified Radix Cache. Components: (<ComponentType.FULL: 0>, <ComponentType.SWA: 1>). Tree Core: RustUnifiedTreeCore
+[2026-11-16 21:00:27 TP1 EP1] Allocating full hierarchical KV host pool: 1860112 tokens, 0.48 GB host memory.
+[2026-11-16 21:00:27 TP2 EP2] Allocating full hierarchical KV host pool: 1860112 tokens, 0.48 GB host memory.
+[2026-11-16 21:00:27 TP3 EP3] Allocating full hierarchical KV host pool: 1860112 tokens, 0.48 GB host memory.
+[2026-11-16 21:00:27 TP2 EP2] Allocating swa hierarchical KV host pool: 1488098 tokens, 1.52 GB host memory.
+[2026-11-16 21:00:27 TP0 EP0] Allocating swa hierarchical KV host pool: 1488098 tokens, 1.52 GB host memory.
+[2026-11-16 21:00:27 TP3 EP3] Allocating swa hierarchical KV host pool: 1488098 tokens, 1.52 GB host memory.
+[2026-11-16 21:00:27 TP1 EP1] Allocating swa hierarchical KV host pool: 1488098 tokens, 1.52 GB host memory.
+[2026-11-16 21:00:28 TP0 EP0] Attached hybrid pool stack to UnifiedRadixCache: pools=Full + SWA, transfer_layer_id_max=5
+[2026-11-16 21:00:28 TP0 EP0] Tree cache initialized: source=default impl=UnifiedRadixCache hybrid_swa=True hybrid_ssm=False hicache_attached=True
+[2026-11-16 21:00:28 TP0 EP0] Allocating draft hierarchical KV host pool: 1860112 tokens, 9.52 GB host memory.
+[2026-11-16 21:00:28 TP2 EP2] Attached hybrid pool stack to UnifiedRadixCache: pools=Full + SWA, transfer_layer_id_max=5
+[2026-11-16 21:00:28 TP2 EP2] Tree cache initialized: source=default impl=UnifiedRadixCache hybrid_swa=True hybrid_ssm=False hicache_attached=True
+[2026-11-16 21:00:28 TP2 EP2] Allocating draft hierarchical KV host pool: 1860112 tokens, 9.52 GB host memory.
+[2026-11-16 21:00:28 TP3 EP3] Attached hybrid pool stack to UnifiedRadixCache: pools=Full + SWA, transfer_layer_id_max=5
+[2026-11-16 21:00:28 TP3 EP3] Tree cache initialized: source=default impl=UnifiedRadixCache hybrid_swa=True hybrid_ssm=False hicache_attached=True
+[2026-11-16 21:00:28 TP3 EP3] Allocating draft hierarchical KV host pool: 1860112 tokens, 9.52 GB host memory.
+[2026-11-16 21:00:28 TP1 EP1] Attached hybrid pool stack to UnifiedRadixCache: pools=Full + SWA, transfer_layer_id_max=5
+[2026-11-16 21:00:28 TP1 EP1] Tree cache initialized: source=default impl=UnifiedRadixCache hybrid_swa=True hybrid_ssm=False hicache_attached=True
+[2026-11-16 21:00:28 TP1 EP1] Allocating draft hierarchical KV host pool: 1860112 tokens, 9.52 GB host memory.
+[2026-11-16 21:00:36] Engine startup timings (s): load_weight=5.93, kv_cache_allocation=0.88, scheduler_e2e=78.79, cuda_graph={prefill=22.73, decode=0.00, target_verify=6.04, draft_prefill=0.00, draft_decode=8.98, draft_extend=0.00}, tokenizer_e2e=91.29
+[2026-11-16 21:00:36] INFO:     Started server process [665123]
+[2026-11-16 21:00:36] INFO:     Waiting for application startup.
+[2026-11-16 21:00:36] Using default chat sampling params from model generation config: {'temperature': 1.0, 'top_k': 64, 'top_p': 1}
+[2026-11-16 21:00:36] INFO:     Application startup complete.
+[2026-11-16 21:00:36] INFO:     Uvicorn running on http://127.0.0.1:30000 (Press CTRL+C to quit)
+[2026-11-16 21:00:37] INFO:     127.0.0.1:49462 - "GET /model_info HTTP/1.1" 200 OK
+[rig-shim pid=665123] using stock extension /sgl-workspace/sglang/python/sglang/srt/rust_extensions/_multimodal.cpython-312-x86_64-linux-gnu.so
+[2026-11-16 21:00:38] INFO:     127.0.0.1:49486 - "GET /health HTTP/1.1" 503 Service Unavailable
+[2026-11-16 21:00:41 TP0 EP0] Prefill batch, #new-seq: 1, #new-token: 151, #cached-token: 0, full token usage: 0.00, swa token usage: 0.00, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 23.78
+[2026-11-16 21:00:43] INFO:     127.0.0.1:49478 - "POST /v1/chat/completions HTTP/1.1" 200 OK
+[2026-11-16 21:00:43] INFO:     127.0.0.1:37766 - "POST /freeze_gc HTTP/1.1" 200 OK
+[2026-11-16 21:00:43] The server is fired up and ready to roll!
+[2026-11-16 21:00:44 TP0 EP0] Prefill batch, #new-seq: 1, #new-token: 1, #cached-token: 0, full token usage: 0.00, swa token usage: 0.00, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 0.31
+[2026-11-16 21:00:45] INFO:     127.0.0.1:37780 - "GET /health HTTP/1.1" 200 OK
+[2026-11-16 21:00:47] parallel_prompt_encode: tokenizers encode_batch runs serially in this process (TOKENIZERS_PARALLELISM off or process forked after tokenizers used its pool); using the original encode.
+[2026-11-16 21:00:52 TP0 EP0] rig: expert lending {'stages': 1, 'loans': 3, 'borrowed': 0}
+[2026-11-16 21:00:52 TP1 EP1] rig: expert lending {'stages': 1, 'loans': 3, 'borrowed': 1}
+[2026-11-16 21:00:52 TP3 EP3] rig: expert lending {'stages': 1, 'loans': 3, 'borrowed': 1}
+[2026-11-16 21:00:52 TP2 EP2] rig: expert lending {'stages': 1, 'loans': 3, 'borrowed': 0}
+[2026-11-16 21:00:59 TP1 EP1] rig: expert lending {'stages': 10, 'loans': 62, 'borrowed': 10}
+[2026-11-16 21:00:59 TP3 EP3] rig: expert lending {'stages': 10, 'loans': 62, 'borrowed': 8}
+[2026-11-16 21:00:59 TP2 EP2] rig: expert lending {'stages': 10, 'loans': 62, 'borrowed': 8}
+[2026-11-16 21:00:59 TP0 EP0] rig: expert lending {'stages': 10, 'loans': 62, 'borrowed': 8}
+[rank3]:[W1116 21:00:59.101095241 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 2684354560 bytes (free: 1426391040, total: 85019590656).
+[rank1]:[W1116 21:00:59.101109762 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 2684354560 bytes (free: 1426391040, total: 85019590656).
+[rank2]:[W1116 21:00:59.101124833 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 2684354560 bytes (free: 1426391040, total: 85019590656).
+[rank0]:[W1116 21:00:59.101654872 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 2684354560 bytes (free: 1426391040, total: 85019590656).
+[rig-shim pid=665164] rig: pipelined pass 1: 54 hand-overs, 42 exchanges over CUDA IPC
+[rank1]:[W1116 21:00:59.177433526 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 2684354560 bytes (free: 1613037568, total: 85019590656).
+[rig-shim pid=665167] rig: pipelined pass 1: 54 hand-overs, 42 exchanges over CUDA IPC
+[rank2]:[W1116 21:00:59.178852153 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 2684354560 bytes (free: 1887764480, total: 85019590656).
+[2026-11-16 21:00:59 TP1 EP1] Scheduler hit an exception: Traceback (most recent call last):
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 6368, in run_scheduler_process
+    scheduler.run_event_loop()
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 2010, in run_event_loop
+    dispatch_event_loop(self)
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 6215, in dispatch_event_loop
+    return _dispatch_event_loop_once(scheduler)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 6231, in _dispatch_event_loop_once
+    scheduler.event_loop_overlap()
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 2109, in event_loop_overlap
+    batch_result = self.run_batch(batch)
+                   ^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/observability/scheduler_stage_metrics.py", line 186, in wrapper
+    return profiled_func(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/utils/nvtx_utils.py", line 109, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 4704, in run_batch
+    batch_result = self.model_worker.forward_batch_generation(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/speculative/dflash_worker_v2.py", line 2348, in forward_batch_generation
+    batch_output = self.target_worker.forward_batch_generation(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/tp_worker.py", line 675, in forward_batch_generation
+    out = self.model_runner.forward(
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/model_executor/model_runner.py", line 1860, in forward
+    output = self._forward_raw(
+             ^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/model_executor/model_runner.py", line 2063, in _forward_raw
+    ret = self.eager_runner.execute(
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/model_executor/runner/eager_runner.py", line 226, in execute
+    return self._execute_extend(forward_batch, pp_proxy_tensors)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/model_executor/runner/eager_runner.py", line 361, in _execute_extend
+    ret = model_runner.model.forward(
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/models/muse_spark_omni.py", line 273, in forward
+    return super().forward(
+           ^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py", line 1664, in forward
+    hidden_states = self.model(
+                    ^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1783, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1794, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py", line 1607, in forward
+    return self.language_model(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1783, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1794, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py", line 1511, in forward
+    hidden_states, aux_hidden_states = self._forward_pipelined(
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py", line 1589, in _forward_pipelined
+    layernorm_sp.run_pipelined(
+  File "/work/serving/rig/shim/sitecustomize.py", line 1045, in run_pipelined
+    out = orig(parts)
+          ^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/layers/layernorm_sp.py", line 373, in run_pipelined
+    return _pipeline.run(parts)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/layers/layernorm_sp_pipeline.py", line 134, in run
+    raise self._failure
+  File "/work/serving/snap-PL5/python/sglang/srt/layers/layernorm_sp_pipeline.py", line 90, in _run_part
+    results[part] = body()
+                    ^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py", line 1587, in run_part
+    gather("taps", pack_aux_hidden_states(aux_hidden_states), rows)
+  File "/work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py", line 1570, in gather
+    outputs[name] = shard.new_empty((padded_rows, shard.shape[1]))
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.50 GiB. GPU 0 has a total capacity of 79.18 GiB of which 1.75 GiB is free. Process 665164 has 20.71 GiB memory in use. Process 665166 has 17.90 GiB memory in use. Including non-PyTorch memory, this process has 18.01 GiB memory in use. Process 665167 has 20.70 GiB memory in use. Of the allocated memory 16.54 GiB is allocated by PyTorch, with 139.63 MiB allocated in private pools (e.g., CUDA Graphs), and 298.72 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+
+[2026-11-16 21:00:59] SIGQUIT received. signum=None, frame=None. It usually means one child failed.
+[2026-11-16 21:00:59] Sleeping 5 seconds before crash diagnostics to let GPU activity settle.
+[2026-11-16 21:00:59 TP2 EP2] Scheduler hit an exception: Traceback (most recent call last):
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 6368, in run_scheduler_process
+    scheduler.run_event_loop()
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 2010, in run_event_loop
+    dispatch_event_loop(self)
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 6215, in dispatch_event_loop
+    return _dispatch_event_loop_once(scheduler)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 6231, in _dispatch_event_loop_once
+    scheduler.event_loop_overlap()
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 2109, in event_loop_overlap
+    batch_result = self.run_batch(batch)
+                   ^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/observability/scheduler_stage_metrics.py", line 186, in wrapper
+    return profiled_func(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/utils/nvtx_utils.py", line 109, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 4704, in run_batch
+    batch_result = self.model_worker.forward_batch_generation(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/speculative/dflash_worker_v2.py", line 2348, in forward_batch_generation
+    batch_output = self.target_worker.forward_batch_generation(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/tp_worker.py", line 675, in forward_batch_generation
+    out = self.model_runner.forward(
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/model_executor/model_runner.py", line 1860, in forward
+    output = self._forward_raw(
+             ^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/model_executor/model_runner.py", line 2063, in _forward_raw
+    ret = self.eager_runner.execute(
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/model_executor/runner/eager_runner.py", line 226, in execute
+    return self._execute_extend(forward_batch, pp_proxy_tensors)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/model_executor/runner/eager_runner.py", line 361, in _execute_extend
+    ret = model_runner.model.forward(
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/models/muse_spark_omni.py", line 273, in forward
+    return super().forward(
+           ^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py", line 1664, in forward
+    hidden_states = self.model(
+                    ^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1783, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1794, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py", line 1607, in forward
+    return self.language_model(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1783, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1794, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py", line 1511, in forward
+    hidden_states, aux_hidden_states = self._forward_pipelined(
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py", line 1589, in _forward_pipelined
+    layernorm_sp.run_pipelined(
+  File "/work/serving/rig/shim/sitecustomize.py", line 1045, in run_pipelined
+    out = orig(parts)
+          ^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/layers/layernorm_sp.py", line 373, in run_pipelined
+    return _pipeline.run(parts)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/layers/layernorm_sp_pipeline.py", line 134, in run
+    raise self._failure
+  File "/work/serving/snap-PL5/python/sglang/srt/layers/layernorm_sp_pipeline.py", line 90, in _run_part
+    results[part] = body()
+                    ^^^^^^
+  File "/work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py", line 1587, in run_part
+    gather("taps", pack_aux_hidden_states(aux_hidden_states), rows)
+  File "/work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py", line 1570, in gather
+    outputs[name] = shard.new_empty((padded_rows, shard.shape[1]))
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.50 GiB. GPU 0 has a total capacity of 79.18 GiB of which 1.76 GiB is free. Process 665164 has 20.71 GiB memory in use. Including non-PyTorch memory, this process has 17.89 GiB memory in use. Process 665165 has 18.01 GiB memory in use. Process 665167 has 20.71 GiB memory in use. Of the allocated memory 16.54 GiB is allocated by PyTorch, with 139.63 MiB allocated in private pools (e.g., CUDA Graphs), and 178.72 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+
+[rank3]:[E1116 21:01:00.318963137 ProcessGroupNCCL.cpp:657] [PG GUID 3(tp:device) Rank 3] Collective WorkNCCL(SeqNum=157, OpType=_ALLGATHER_BASE, NumelIn=167772160, NumelOut=671088640, Timeout(ms)=600000) raised the following async exception: NCCL error: remote process exited or there was a network error, NCCL version 2.30.7
+ncclRemoteError: A call failed possibly due to a network error or a remote process exiting prematurely.
+Last error:
+socketProgress: Connection closed by remote peer 2ddc9b4d2901<54718>
+Exception raised from checkForNCCLErrorsInternal at /__w/pytorch/pytorch/torch/csrc/distributed/c10d/ProcessGroupNCCL.cpp:2861 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x74e4e92b460d in /opt/sglang/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: c10::DistError::DistError(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x72 (0x74e4e92b55e2 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #2: c10::DistBackendError::DistBackendError(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x72 (0x74e4e92b5712 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #3: c10d::ProcessGroupNCCL::checkForNCCLErrorsInternal(std::shared_ptr<c10d::NCCLComm>&) + 0x36e (0x74e4325296ee in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #4: c10d::ProcessGroupNCCL::WorkNCCL::checkAndSetException() + 0x80 (0x74e43252b1c0 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #5: c10d::ProcessGroupNCCL::Watchdog::runLoop() + 0xb74 (0x74e432536da4 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #6: c10d::ProcessGroupNCCL::Watchdog::run() + 0x157 (0x74e432538a57 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #7: <unknown function> + 0xecdb4 (0x74e548afedb4 in /lib/x86_64-linux-gnu/libstdc++.so.6)
+frame #8: <unknown function> + 0x9cb84 (0x74e54bdbeb84 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #9: <unknown function> + 0x129ecc (0x74e54be4becc in /lib/x86_64-linux-gnu/libc.so.6)
+
+[rank3]:[E1116 21:01:00.319805323 ProcessGroupNCCL.cpp:2390] [PG ID 2 PG GUID 3(tp:device) Rank 3]  failure detected by watchdog at work sequence id: 157 PG status: last enqueued work: 161, last started work: -1 (), last completed work: 156
+[rank3]:[E1116 21:01:00.320238827 ProcessGroupNCCL.cpp:785] Stack trace of the failed collective: 
+#0 all_gather_single from /opt/sglang/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py:5161
+#1 wrapper from /opt/sglang/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83
+#2 _all_gather_into_tensor from /work/serving/snap-PL5/python/sglang/srt/distributed/parallel_state.py:1343
+#3 reg_all_gather_into_tensor from /work/serving/snap-PL5/python/sglang/srt/distributed/parallel_state.py:229
+#4 call from /work/serving/snap-PL5/python/sglang/srt/utils/custom_op.py:168
+#5 all_gather_into_tensor from /work/serving/snap-PL5/python/sglang/srt/distributed/parallel_state.py:1372
+#6 _all_gather_into from /work/serving/snap-PL5/python/sglang/srt/layers/layernorm_sp.py:274
+#7 wrapper from /work/serving/snap-PL5/python/sglang/srt/model_executor/runner_backend_utils/breakable_cuda_graph/breakable_cuda_graph.py:275
+#8 __call__ from /work/serving/snap-PL5/python/sglang/srt/model_executor/runner_backend_utils/breakable_cuda_graph/breakable_cuda_graph.py:232
+#9 sp_gather_into from /work/serving/snap-PL5/python/sglang/srt/layers/layernorm_sp.py:330
+#10 gather from /work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py:1571
+#11 run_part from /work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py:1587
+#12 _run_part from /work/serving/snap-PL5/python/sglang/srt/layers/layernorm_sp_pipeline.py:90
+#13 run from /work/serving/snap-PL5/python/sglang/srt/layers/layernorm_sp_pipeline.py:130
+#14 run_pipelined from /work/serving/snap-PL5/python/sglang/srt/layers/layernorm_sp.py:373
+#15 run_pipelined from /work/serving/rig/shim/sitecustomize.py:1045
+#16 _forward_pipelined from /work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py:1589
+#17 forward from /work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py:1511
+#18 _call_impl from /opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py:1794
+#19 _wrapped_call_impl from /opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py:1783
+#20 forward from /work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py:1607
+#21 _call_impl from /opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py:1794
+#22 _wrapped_call_impl from /opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py:1783
+#23 forward from /work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py:1664
+#24 forward from /work/serving/snap-PL5/python/sglang/srt/models/muse_spark_omni.py:273
+#25 decorate_context from /opt/sglang/lib/python3.12/site-packages/torch/utils/_contextlib.py:124
+#26 _execute_extend from /work/serving/snap-PL5/python/sglang/srt/model_executor/runner/eager_runner.py:361
+#27 execute from /work/serving/snap-PL5/python/sglang/srt/model_executor/runner/eager_runner.py:226
+#28 _forward_raw from /work/serving/snap-PL5/python/sglang/srt/model_executor/model_runner.py:2063
+#29 forward from /work/serving/snap-PL5/python/sglang/srt/model_executor/model_runner.py:1860
+#30 forward_batch_generation from /work/serving/snap-PL5/python/sglang/srt/managers/tp_worker.py:675
+#31 forward_batch_generation from /work/serving/snap-PL5/python/sglang/srt/speculative/dflash_worker_v2.py:2348
+#32 run_batch from /work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py:4704
+#33 wrapper from /work/serving/snap-PL5/python/sglang/srt/utils/nvtx_utils.py:109
+#34 wrapper from /work/serving/snap-PL5/python/sglang/srt/observability/scheduler_stage_metrics.py:186
+#35 event_loop_overlap from /work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py:2109
+#36 decorate_context from /opt/sglang/lib/python3.12/site-packages/torch/utils/_contextlib.py:124
+#37 _dispatch_event_loop_once from /work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py:6231
+#38 dispatch_event_loop from /work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py:6215
+#39 run_event_loop from /work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py:2010
+#40 run_scheduler_process from /work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py:6368
+#41 run from /opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/multiprocessing/process.py:108
+#42 _bootstrap from /opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/multiprocessing/process.py:314
+#43 _main from /opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/multiprocessing/spawn.py:135
+#44 spawn_main from /opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/multiprocessing/spawn.py:122
+#45 <module> from <string>:1
+
+[rank3]:[E1116 21:01:00.320291000 ProcessGroupNCCL.cpp:2732] [PG ID 2 PG GUID 3(tp:device) Rank 3] First PG on this rank to signal dumping.
+[rank3]:[E1116 21:01:01.864633677 ProcessGroupNCCL.cpp:1982] [PG ID 0 PG GUID 0 Rank 3] Received a dump signal due to a collective timeout from this local rank and we will try our best to dump the debug info. Last enqueued NCCL work: -1, last completed NCCL work: -1.This is most likely caused by incorrect usages of collectives, e.g., wrong sizes used across ranks, the order of collectives is not same for all ranks or the scheduled collective, for some reason, didn't run. Additionally, this can be caused by GIL deadlock or other reasons such as network errors or bugs in the communications library (e.g. NCCL), etc. 
+[rank3]:[E1116 21:01:01.864820827 ProcessGroupNCCL.cpp:1694] [PG ID 0 PG GUID 0 Rank 3] ProcessGroupNCCL preparing to dump debug info. Include stack trace: 1, only active collectives: 0
+[rank0]:[E1116 21:01:01.992227379 ProcessGroupNCCL.cpp:1917] [PG ID 0 PG GUID 0 Rank 0] Observed flight recorder dump signal from another rank via TCPStore.
+[rank0]:[E1116 21:01:01.992403448 ProcessGroupNCCL.cpp:1982] [PG ID 0 PG GUID 0 Rank 0] Received a dump signal due to a collective timeout from  rank 3 and we will try our best to dump the debug info. Last enqueued NCCL work: -1, last completed NCCL work: -1.This is most likely caused by incorrect usages of collectives, e.g., wrong sizes used across ranks, the order of collectives is not same for all ranks or the scheduled collective, for some reason, didn't run. Additionally, this can be caused by GIL deadlock or other reasons such as network errors or bugs in the communications library (e.g. NCCL), etc. 
+[rank0]:[E1116 21:01:01.992547196 ProcessGroupNCCL.cpp:1694] [PG ID 0 PG GUID 0 Rank 0] ProcessGroupNCCL preparing to dump debug info. Include stack trace: 1, only active collectives: 0
+[2026-11-16 21:01:05] Pyspy failed (py-spy dump --native --pid 665164). Error: Error: Failed to copy Py_Version symbol
+
+Caused by:
+    0: Permission denied (os error 13)
+    1: Permission denied (os error 13)
+
+[2026-11-16 21:01:05] Pyspy failed (py-spy dump  --pid 665164). Error: Error: Failed to copy Py_Version symbol
+
+Caused by:
+    0: Permission denied (os error 13)
+    1: Permission denied (os error 13)
+
+[2026-11-16 21:01:05] All pyspy dump attempts failed for PID 665164.
+[2026-11-16 21:01:05] Pyspy failed (py-spy dump --native --pid 665167). Error: Error: Failed to copy Py_Version symbol
+
+Caused by:
+    0: Permission denied (os error 13)
+    1: Permission denied (os error 13)
+
+[2026-11-16 21:01:05] Pyspy failed (py-spy dump  --pid 665167). Error: Error: Failed to copy Py_Version symbol
+
+Caused by:
+    0: Permission denied (os error 13)
+    1: Permission denied (os error 13)
+
+[2026-11-16 21:01:05] All pyspy dump attempts failed for PID 665167.
+[2026-11-16 21:01:05] CUDA user-triggered coredump is not enabled. Set CUDA_ENABLE_USER_TRIGGERED_COREDUMP=1 before CUDA initialization.
+[2026-11-16 21:01:05] CUDA coredump pipe not found for PID 665164: /tmp/corepipe.cuda.2ddc9b4d2901.665164. Ensure CUDA_ENABLE_USER_TRIGGERED_COREDUMP=1 was set before this process initialized CUDA.
+[2026-11-16 21:01:05] CUDA coredump pipe not found for PID 665167: /tmp/corepipe.cuda.2ddc9b4d2901.665167. Ensure CUDA_ENABLE_USER_TRIGGERED_COREDUMP=1 was set before this process initialized CUDA.
+[2026-11-16 21:01:05] Waiting 60.0 seconds for CUDA coredumps before exiting.
+[rank3]:[E1116 21:02:00.320380290 ProcessGroupNCCL.cpp:802] [PG GUID 3(tp:device) Rank 3] Some NCCL operations have failed or timed out. Due to the asynchronous nature of CUDA kernels, subsequent GPU operations might run on corrupted/incomplete data.
+[rank3]:[E1116 21:02:00.320414142 ProcessGroupNCCL.cpp:816] [PG GUID 3(tp:device) Rank 3] To avoid data inconsistency, we are taking the entire process down.
+[rank3]:[E1116 21:02:00.320474706 ProcessGroupNCCL.cpp:2192] [PG ID 2 PG GUID 3(tp:device) Rank 3] Process group watchdog thread terminated with exception: NCCL error: remote process exited or there was a network error, NCCL version 2.30.7
+ncclRemoteError: A call failed possibly due to a network error or a remote process exiting prematurely.
+Last error:
+socketProgress: Connection closed by remote peer 2ddc9b4d2901<54718>
+Exception raised from checkForNCCLErrorsInternal at /__w/pytorch/pytorch/torch/csrc/distributed/c10d/ProcessGroupNCCL.cpp:2861 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x74e4e92b460d in /opt/sglang/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: c10::DistError::DistError(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x72 (0x74e4e92b55e2 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #2: c10::DistBackendError::DistBackendError(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x72 (0x74e4e92b5712 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #3: c10d::ProcessGroupNCCL::checkForNCCLErrorsInternal(std::shared_ptr<c10d::NCCLComm>&) + 0x36e (0x74e4325296ee in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #4: c10d::ProcessGroupNCCL::WorkNCCL::checkAndSetException() + 0x80 (0x74e43252b1c0 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #5: c10d::ProcessGroupNCCL::Watchdog::runLoop() + 0xb74 (0x74e432536da4 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #6: c10d::ProcessGroupNCCL::Watchdog::run() + 0x157 (0x74e432538a57 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #7: <unknown function> + 0xecdb4 (0x74e548afedb4 in /lib/x86_64-linux-gnu/libstdc++.so.6)
+frame #8: <unknown function> + 0x9cb84 (0x74e54bdbeb84 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #9: <unknown function> + 0x129ecc (0x74e54be4becc in /lib/x86_64-linux-gnu/libc.so.6)
+
+terminate called after throwing an instance of 'c10::DistBackendError'
+  what():  [PG ID 2 PG GUID 3(tp:device) Rank 3] Process group watchdog thread terminated with exception: NCCL error: remote process exited or there was a network error, NCCL version 2.30.7
+ncclRemoteError: A call failed possibly due to a network error or a remote process exiting prematurely.
+Last error:
+socketProgress: Connection closed by remote peer 2ddc9b4d2901<54718>
+Exception raised from checkForNCCLErrorsInternal at /__w/pytorch/pytorch/torch/csrc/distributed/c10d/ProcessGroupNCCL.cpp:2861 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x74e4e92b460d in /opt/sglang/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: c10::DistError::DistError(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x72 (0x74e4e92b55e2 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #2: c10::DistBackendError::DistBackendError(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x72 (0x74e4e92b5712 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #3: c10d::ProcessGroupNCCL::checkForNCCLErrorsInternal(std::shared_ptr<c10d::NCCLComm>&) + 0x36e (0x74e4325296ee in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #4: c10d::ProcessGroupNCCL::WorkNCCL::checkAndSetException() + 0x80 (0x74e43252b1c0 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #5: c10d::ProcessGroupNCCL::Watchdog::runLoop() + 0xb74 (0x74e432536da4 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #6: c10d::ProcessGroupNCCL::Watchdog::run() + 0x157 (0x74e432538a57 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #7: <unknown function> + 0xecdb4 (0x74e548afedb4 in /lib/x86_64-linux-gnu/libstdc++.so.6)
+frame #8: <unknown function> + 0x9cb84 (0x74e54bdbeb84 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #9: <unknown function> + 0x129ecc (0x74e54be4becc in /lib/x86_64-linux-gnu/libc.so.6)
+
+Exception raised from run at /__w/pytorch/pytorch/torch/csrc/distributed/c10d/ProcessGroupNCCL.cpp:2198 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x74e4e92b460d in /opt/sglang/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: c10::DistError::DistError(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x72 (0x74e4e92b55e2 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #2: c10::DistBackendError::DistBackendError(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x72 (0x74e4e92b5712 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #3: <unknown function> + 0x6cf968 (0x74e431c35968 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #4: <unknown function> + 0xecdb4 (0x74e548afedb4 in /lib/x86_64-linux-gnu/libstdc++.so.6)
+frame #5: <unknown function> + 0x9cb84 (0x74e54bdbeb84 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #6: <unknown function> + 0x129ecc (0x74e54be4becc in /lib/x86_64-linux-gnu/libc.so.6)
+
+Fatal Python error: Aborted
+
+Thread 0x000074d4b12116c0 (most recent call first):
+  File "/work/serving/snap-PL5/python/sglang/srt/utils/watchdog.py", line 147 in _watchdog_once
+  File "/work/serving/snap-PL5/python/sglang/srt/utils/watchdog.py", line 127 in _watchdog_thread
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x000074d78bfff6c0 (most recent call first):
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py", line 359 in wait
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py", line 655 in wait
+  File "/opt/sglang/lib/python3.12/site-packages/tqdm/_monitor.py", line 69 in run
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x000074d7b3fff6c0 (most recent call first):
+  File "/opt/sglang/lib/python3.12/site-packages/torch/_inductor/compile_worker/subproc_pool.py", line 387 in _health_monitor
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x000074d7c1fff6c0 (most recent call first):
+  File "/opt/sglang/lib/python3.12/site-packages/torch/_inductor/compile_worker/subproc_pool.py", line 106 in _recv_msg
+  File "/opt/sglang/lib/python3.12/site-packages/torch/_inductor/compile_worker/subproc_pool.py", line 323 in _read_thread
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x000074e54bd1f740 (most recent call first):
+  File "/work/serving/snap-PL5/python/sglang/kernels/ops/speculative/fused_kv_materialize.py", line 434 in materialize
+  File "/work/serving/snap-PL5/python/sglang/srt/speculative/dflash_worker_v2.py", line 2079 in _append_target_hidden_fused
+  File "/work/serving/snap-PL5/python/sglang/srt/speculative/dflash_worker_v2.py", line 1989 in _append_target_hidden_to_draft_kv_by_loc
+  File "/work/serving/snap-PL5/python/sglang/srt/speculative/dflash_worker_v2.py", line 2408 in forward_batch_generation
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 4704 in run_batch
+  File "/work/serving/snap-PL5/python/sglang/srt/utils/nvtx_utils.py", line 109 in wrapper
+  File "/work/serving/snap-PL5/python/sglang/srt/observability/scheduler_stage_metrics.py", line 186 in wrapper
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 2109 in event_loop_overlap
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/_contextlib.py", line 124 in decorate_context
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 6231 in _dispatch_event_loop_once
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 6215 in dispatch_event_loop
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 2010 in run_event_loop
+  File "/work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py", line 6368 in run_scheduler_process
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/multiprocessing/process.py", line 108 in run
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/multiprocessing/process.py", line 314 in _bootstrap
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/multiprocessing/spawn.py", line 135 in _main
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/multiprocessing/spawn.py", line 122 in spawn_main
+  File "<string>", line 1 in <module>
+
+Extension modules: numpy._core._multiarray_umath, numpy.linalg._umath_linalg, psutil._psutil_linux, pybase64._pybase64, charset_normalizer.md, charset_normalizer.cd, simplejson._speedups, requests.packages.charset_normalizer.md, requests.packages.chardet.md, requests.packages.charset_normalizer.cd, requests.packages.chardet.cd, torch._C, torch._C._dynamo.autograd_compiler, torch._C._dynamo.eval_frame, torch._C._dynamo.guards, torch._C._dynamo.utils, torch._C._fft, torch._C._linalg, torch._C._nested, torch._C._nn, torch._C._sparse, torch._C._special, cuda.bindings._internal.utils, cuda.bindings._internal.driver, cuda.bindings.cydriver, cuda.bindings.driver, cuda.bindings._internal.runtime_ptds, cuda.bindings._internal.runtime, cuda.bindings.cyruntime, cuda.bindings.runtime, PIL._imaging, msgspec._core, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._pcg64, numpy.random._mt19937, numpy.random._generator, numpy.random._philox, numpy.random._sfc64, numpy.random.mtrand, zmq.backend.cython._zmq, regex._regex, markupsafe._speedups, zstandard.backend_c, yaml._yaml, cython.cimports.libc.math, _cyutility, scipy._cyutility, scipy._lib._ccallback_c, scipy.linalg._fblas, scipy.linalg._flapack, scipy.linalg._batched_linalg, scipy.linalg._cythonized_array_utils, scipy.linalg._solve_toeplitz, scipy.linalg._internal_matfuncs, scipy.linalg._linalg_pythran, scipy.linalg.cython_blas, scipy.linalg.cython_lapack, scipy.linalg._decomp_update, scipy.sparse._sparsetools, _csparsetools, scipy.sparse._csparsetools, scipy.sparse.linalg._dsolve._superlu, scipy.sparse.linalg._eigen.arpack._arpacklib, scipy.sparse.linalg._propack, scipy.optimize._group_columns, scipy._lib.messagestream, scipy.optimize._trlib._trlib, scipy.optimize._lbfgsb, _moduleTNC, scipy.optimize._moduleTNC, scipy.optimize._slsqplib, scipy.optimize._minpack, scipy.optimize._lsq.givens_elimination, scipy.optimize._zeros, scipy._lib._uarray._uarray, scipy.special._ufuncs_cxx, scipy.special._ellip_harm_2, scipy.special._special_ufuncs, scipy.special._gufuncs, scipy.special._ufuncs, scipy.special._specfun, scipy.special._comb, scipy.linalg._decomp_interpolative, scipy.optimize._bglu_dense, scipy.optimize._lsap, scipy.spatial._ckdtree, scipy.spatial._hausdorff, scipy.spatial._distance_wrap, scipy.spatial._qhull, scipy.spatial._voronoi, scipy.spatial.transform._rotation_cy, scipy.spatial.transform._rigid_transform_cy, scipy.optimize._direct, PIL._imagingft, _cffi_backend, multidict._multidict, yarl._quoting_c, propcache._helpers_c, aiohttp._http_writer, aiohttp._http_parser, aiohttp._websocket.mask, aiohttp._websocket.reader_c, frozenlist._frozenlist, setproctitle._setproctitle, cuda_utils, tvm_ffi.core, xxhash._xxhash, sentencepiece._sentencepiece, cuda.bindings._internal.nvrtc, cuda.bindings.cynvrtc, cuda.bindings.nvrtc, grpc._cython.cygrpc, google._upb._message, lz4._version, lz4.frame._frame, numba.core.typeconv._typeconv, numba._helperlib, numba._dynfunc, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box (total: 124)
+[rank0]:[E1116 21:02:01.474342807 ProcessGroupNCCL.cpp:657] [PG GUID 3(tp:device) Rank 0] Collective WorkNCCL(SeqNum=157, OpType=_ALLGATHER_BASE, NumelIn=167772160, NumelOut=671088640, Timeout(ms)=600000) raised the following async exception: NCCL error: remote process exited or there was a network error, NCCL version 2.30.7
+ncclRemoteError: A call failed possibly due to a network error or a remote process exiting prematurely.
+Last error:
+socketProgress: Connection closed by remote peer 2ddc9b4d2901<48646>
+Exception raised from checkForNCCLErrorsInternal at /__w/pytorch/pytorch/torch/csrc/distributed/c10d/ProcessGroupNCCL.cpp:2861 (most recent call first):
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7e38c62b460d in /opt/sglang/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #1: c10::DistError::DistError(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x72 (0x7e38c62b55e2 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #2: c10::DistBackendError::DistBackendError(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x72 (0x7e38c62b5712 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libc10.so)
+frame #3: c10d::ProcessGroupNCCL::checkForNCCLErrorsInternal(std::shared_ptr<c10d::NCCLComm>&) + 0x36e (0x7e380f5296ee in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #4: c10d::ProcessGroupNCCL::WorkNCCL::checkAndSetException() + 0x80 (0x7e380f52b1c0 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #5: c10d::ProcessGroupNCCL::Watchdog::runLoop() + 0xb74 (0x7e380f536da4 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #6: c10d::ProcessGroupNCCL::Watchdog::run() + 0x157 (0x7e380f538a57 in /opt/sglang/lib/python3.12/site-packages/torch/lib/libtorch_cuda.so)
+frame #7: <unknown function> + 0xecdb4 (0x7e3925b1adb4 in /lib/x86_64-linux-gnu/libstdc++.so.6)
+frame #8: <unknown function> + 0x9cb84 (0x7e3928ddab84 in /lib/x86_64-linux-gnu/libc.so.6)
+frame #9: <unknown function> + 0x129ecc (0x7e3928e67ecc in /lib/x86_64-linux-gnu/libc.so.6)
+
+[rank0]:[E1116 21:02:01.475266257 ProcessGroupNCCL.cpp:2390] [PG ID 2 PG GUID 3(tp:device) Rank 0]  failure detected by watchdog at work sequence id: 157 PG status: last enqueued work: 161, last started work: -1 (), last completed work: 156
+[rank0]:[E1116 21:02:01.475592105 ProcessGroupNCCL.cpp:785] Stack trace of the failed collective: 
+#0 all_gather_single from /opt/sglang/lib/python3.12/site-packages/torch/distributed/distributed_c10d.py:5161
+#1 wrapper from /opt/sglang/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83
+#2 _all_gather_into_tensor from /work/serving/snap-PL5/python/sglang/srt/distributed/parallel_state.py:1343
+#3 reg_all_gather_into_tensor from /work/serving/snap-PL5/python/sglang/srt/distributed/parallel_state.py:229
+#4 call from /work/serving/snap-PL5/python/sglang/srt/utils/custom_op.py:168
+#5 all_gather_into_tensor from /work/serving/snap-PL5/python/sglang/srt/distributed/parallel_state.py:1372
+#6 _all_gather_into from /work/serving/snap-PL5/python/sglang/srt/layers/layernorm_sp.py:274
+#7 wrapper from /work/serving/snap-PL5/python/sglang/srt/model_executor/runner_backend_utils/breakable_cuda_graph/breakable_cuda_graph.py:275
+#8 __call__ from /work/serving/snap-PL5/python/sglang/srt/model_executor/runner_backend_utils/breakable_cuda_graph/breakable_cuda_graph.py:232
+#9 sp_gather_into from /work/serving/snap-PL5/python/sglang/srt/layers/layernorm_sp.py:330
+#10 gather from /work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py:1571
+#11 run_part from /work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py:1587
+#12 _run_part from /work/serving/snap-PL5/python/sglang/srt/layers/layernorm_sp_pipeline.py:90
+#13 run from /work/serving/snap-PL5/python/sglang/srt/layers/layernorm_sp_pipeline.py:130
+#14 run_pipelined from /work/serving/snap-PL5/python/sglang/srt/layers/layernorm_sp.py:373
+#15 run_pipelined from /work/serving/rig/shim/sitecustomize.py:1045
+#16 _forward_pipelined from /work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py:1589
+#17 forward from /work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py:1511
+#18 _call_impl from /opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py:1794
+#19 _wrapped_call_impl from /opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py:1783
+#20 forward from /work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py:1607
+#21 _call_impl from /opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py:1794
+#22 _wrapped_call_impl from /opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py:1783
+#23 forward from /work/serving/snap-PL5/python/sglang/srt/models/muse_spark.py:1664
+#24 forward from /work/serving/snap-PL5/python/sglang/srt/models/muse_spark_omni.py:273
+#25 decorate_context from /opt/sglang/lib/python3.12/site-packages/torch/utils/_contextlib.py:124
+#26 _execute_extend from /work/serving/snap-PL5/python/sglang/srt/model_executor/runner/eager_runner.py:361
+#27 execute from /work/serving/snap-PL5/python/sglang/srt/model_executor/runner/eager_runner.py:226
+#28 _forward_raw from /work/serving/snap-PL5/python/sglang/srt/model_executor/model_runner.py:2063
+#29 forward from /work/serving/snap-PL5/python/sglang/srt/model_executor/model_runner.py:1860
+#30 forward_batch_generation from /work/serving/snap-PL5/python/sglang/srt/managers/tp_worker.py:675
+#31 forward_batch_generation from /work/serving/snap-PL5/python/sglang/srt/speculative/dflash_worker_v2.py:2348
+#32 run_batch from /work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py:4704
+#33 wrapper from /work/serving/snap-PL5/python/sglang/srt/utils/nvtx_utils.py:109
+#34 wrapper from /work/serving/snap-PL5/python/sglang/srt/observability/scheduler_stage_metrics.py:186
+#35 event_loop_overlap from /work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py:2109
+#36 decorate_context from /opt/sglang/lib/python3.12/site-packages/torch/utils/_contextlib.py:124
+#37 _dispatch_event_loop_once from /work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py:6231
+#38 dispatch_event_loop from /work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py:6215
+#39 run_event_loop from /work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py:2010
+#40 run_scheduler_process from /work/serving/snap-PL5/python/sglang/srt/managers/scheduler.py:6368
+#41 run from /opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/multiprocessing/process.py:108
+#42 _bootstrap from /opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/multiprocessing/process.py:314
+#43 _main from /opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/multiprocessing/spawn.py:135
+#44 spawn_main from /opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/multiprocessing/spawn.py:122
+#45 <module> from <string>:1
+
+[2026-11-16 21:02:05] kill_process_tree called: parent_pid=665123, include_parent=True, pid=665123

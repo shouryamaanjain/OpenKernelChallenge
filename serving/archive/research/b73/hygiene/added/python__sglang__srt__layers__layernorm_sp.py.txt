@@ -1,0 +1,114 @@
+40	import msgspec
+43	from sglang.srt.model_executor.runner_backend_utils.breakable_cuda_graph import (
+44	    eager_on_graph,
+45	)
+80	class _SPModelConfig(msgspec.Struct, frozen=True):
+81	    """Per-model SP choices, bound once at model construction."""
+82	
+83	    # Prefill forwards with fewer rows than this stay replicated.
+84	    min_tokens: int = 0
+85	    fused_collectives: bool = True
+86	    # Run the plain collectives between the segments of a breakable prefill
+87	    # graph instead of capturing them.
+88	    eager_collectives: bool = False
+89	
+90	
+91	_sp_config = _SPModelConfig()
+92	
+93	
+94	def configure_sp(
+95	    *, min_tokens: int, fused_collectives: bool, eager_collectives: bool = False
+96	) -> None:
+97	    global _sp_config
+98	    _sp_config = _SPModelConfig(
+99	        min_tokens=min_tokens,
+100	        fused_collectives=fused_collectives,
+101	        eager_collectives=eager_collectives,
+102	    )
+103	
+104	
+105	def runs_sp(forward_mode, num_tokens: Optional[int] = None) -> bool:
+108	    ``num_tokens`` is the forward's row count as the captured body sees it (the
+109	    graph bucket on replay); every caller of one forward must pass the same value.
+110	
+117	    if not (layernorm_sp_enabled() and forward_mode == ForwardMode.EXTEND):
+118	        return False
+119	    return num_tokens is None or num_tokens >= _sp_config.min_tokens
+165	def _all_gather_into(output: torch.Tensor, shard: torch.Tensor) -> None:
+166	    get_parallel().tp_group.all_gather_into_tensor(output, shard)
+167	
+168	
+169	def _reduce_scatter_into(output: torch.Tensor, partial: torch.Tensor) -> None:
+170	    get_parallel().tp_group.reduce_scatter_tensor(output, partial)
+171	
+172	
+173	def _zero_output(output: torch.Tensor, *_) -> None:
+174	    # Later captured ops read the output (routed expert ids among them).
+175	    output.zero_()
+176	
+177	
+178	# Between graph segments the collectives take the eager route (torch.distributed);
+179	# captured, they would go through PyNccl inside the CUDA graph. The stub keeps
+180	# capture free of rank-coupled work; outputs stay in the graph's memory pool.
+181	_eager_all_gather_into = eager_on_graph(capture_stub=_zero_output)(_all_gather_into)
+182	_eager_reduce_scatter_into = eager_on_graph(capture_stub=_zero_output)(
+183	    _reduce_scatter_into
+184	)
+185	
+186	
+198	    if _sp_config.eager_collectives:
+199	        _eager_all_gather_into(output, hidden_states)
+200	    else:
+201	        _all_gather_into(output, hidden_states)
+205	def sp_reduce_scatter(partial: torch.Tensor) -> torch.Tensor:
+206	    """g-bar: sum the per-rank ``[M_pad, h]`` partials across the TP group and
+207	    keep this rank's ``[M_pad / tp, h]`` shard. ``M_pad`` is a multiple of tp_size."""
+208	    partial = partial.contiguous()
+209	    output = partial.new_empty(
+210	        (partial.shape[0] // get_parallel().tp_group.world_size, *partial.shape[1:])
+211	    )
+212	    if _sp_config.eager_collectives:
+213	        _eager_reduce_scatter_into(output, partial)
+214	    else:
+215	        _reduce_scatter_into(output, partial)
+216	    return output
+217	
+218	
+219	def sp_gather_shards(shard: torch.Tensor) -> torch.Tensor:
+220	    """All-gather the ranks' shards end to end, in one collective (token order)."""
+221	    return sp_exit_gather(
+222	        shard, num_tokens=shard.shape[0] * get_parallel().tp_group.world_size
+223	    )
+224	
+225	
+226	def sp_reduce_scatter_shards(partial: torch.Tensor) -> torch.Tensor:
+227	    """Inverse of ``sp_gather_shards`` for per-rank partial sums: one collective."""
+228	    return sp_reduce_scatter(partial)
+229	
+230	
+231	# A shard of the warm-up's large messages: 2,048 rows of 8,192 bf16, an SP shard of a
+232	# 16,384-row chunk on 8 ranks. Arbitrary beyond being large-message sized.
+233	_WARM_UP_SHARD_ELEMENTS = 2048 * 8192
+234	
+235	
+236	def warm_up_collectives() -> None:
+237	    """Create the TP group's NCCL communicator at load and run each eager collective
+238	    once at a small and at a large message size: NCCL connects a protocol at its
+239	    first use, which is otherwise inside the first prefill of that size."""
+240	    tp_group = get_parallel().tp_group
+241	    if not _sp_config.eager_collectives or tp_group.world_size == 1:
+242	        return
+243	    device = torch.cuda.current_device()
+244	    for elements in (1024, _WARM_UP_SHARD_ELEMENTS):
+245	        shard = torch.zeros(elements, dtype=torch.bfloat16, device=device)
+246	        gathered = shard.new_empty(elements * tp_group.world_size)
+247	        tp_group.all_gather_into_tensor(gathered, shard)
+248	        tp_group.reduce_scatter_tensor(shard, gathered)
+249	        # Replicated eager forwards above the graph sizes all-reduce their rows.
+250	        tp_group.all_reduce(shard)
+251	
+252	
+266	    if input_ids is None or not runs_sp(forward_mode, num_tokens=input_ids.shape[0]):
+302	        not _sp_config.fused_collectives
+303	        or not (_HAS_TORCH_SYMM_MEM_FUSED or getattr(linear, "_sp_use_cutlass", False))
+390	    return sp_reduce_scatter(linear.quant_method.apply(linear, x, bias))

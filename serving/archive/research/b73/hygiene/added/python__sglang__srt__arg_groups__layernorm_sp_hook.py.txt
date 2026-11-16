@@ -1,0 +1,55 @@
+23	    if cfg.layernorm_sp_expert_replicas and not (
+24	        cfg.layernorm_sp_lend_experts and 0 < cfg.layernorm_sp_expert_replicas <= 4
+25	    ):
+26	        raise ValueError(
+27	            "--layernorm-sp-expert-replicas takes 1 to 4 and requires "
+28	            "--layernorm-sp-lend-experts."
+29	        )
+35	        if cfg.layernorm_sp_lend_experts:
+36	            raise ValueError(
+37	                "--layernorm-sp-lend-experts requires --enable-layernorm-sp."
+38	            )
+41	    if cfg.layernorm_sp_lend_experts and (
+42	        not architectures
+43	        or architectures[0] != "MuseSparkForConditionalGeneration"
+44	        or cfg.moe_runner_backend != "marlin"
+45	        or cfg.enable_eplb
+46	        # A lent route joins another rank's partial sum, so its rounding
+47	        # depends on the batch's routing.
+48	        or cfg.enable_deterministic_inference
+49	        # Borrowers read the owners' weights in place on the GPU.
+50	        or cfg.cpu_offload_gb
+51	        or cfg.enable_memory_saver
+52	    ):
+53	        raise ValueError(
+54	            "--layernorm-sp-lend-experts supports Muse Spark with the Marlin runner "
+55	            "only, and none of --enable-eplb, --enable-deterministic-inference, "
+56	            "--cpu-offload-gb and --enable-memory-saver."
+57	        )
+129	        if cfg.moe_runner_backend == "marlin":
+130	            from sglang.srt.model_executor.cuda_graph_config import Backend
+131	
+132	            if cfg.cuda_graph_config.prefill.backend == Backend.FULL:
+133	                raise ValueError(
+134	                    "Muse Spark --enable-layernorm-sp with Marlin experts picks SP "
+135	                    "per forward from its row count, which the full prefill CUDA "
+136	                    "graph pads only inside the captured body; use the breakable "
+137	                    "prefill backend."
+138	                )
+139	            return
+140	
+196	        # Marlin experts stay on their rank: SP all-gathers their input and
+197	        # reduce-scatters their output, with no A2A dispatch.
+198	        marlin_experts = (
+199	            moe_runner_backend == "marlin" and not enable_megamoe_for_layernorm_sp
+200	        )
+207	        elif marlin_experts:
+208	            if moe_a2a_backend != "none":
+209	                raise ValueError(
+210	                    "Muse Spark --enable-layernorm-sp with --moe-runner-backend "
+211	                    "marlin requires --moe-a2a-backend none."
+212	                )
+218	        if moe_runner_backend != "flashinfer_trtllm" and not marlin_experts:
+220	                "Muse Spark --enable-layernorm-sp requires --moe-runner-backend "
+221	                "flashinfer_trtllm, or marlin without "
+222	                "--enable-megamoe-for-layernorm-sp."

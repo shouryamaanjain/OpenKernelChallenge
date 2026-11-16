@@ -1,0 +1,246 @@
+1	// The route-row layout kernels: one local route per row, launches of whole tokens, a launch's rows grouped by expert.
+2	#pragma once
+3	
+4	#include "nvfp4_experts.cuh"
+5	
+6	namespace sglang {
+7	
+8	namespace {
+9	
+10	// A token's routes stay in one launch: the next token opens a new launch once this many rows are laid out, so a
+11	// launch holds at most LAUNCH_FILL_ROWS - 1 + TOPK = MAXM rows.
+12	constexpr int LAUNCH_FILL_ROWS = MAXM - (TOPK - 1);
+13	// Tokens a block of the per-token layout kernels takes, one per thread. Arbitrary: small enough that a call
+14	// spreads over the device, large enough that the per-chunk prefix stays short.
+15	constexpr int CHUNK_TOKENS = 256;
+16	
+17	// The route-row layout of one call, in one int32 scratch buffer.
+18	struct RouteTable {
+19	  int* row_ids;        // [launches * MAXM] global expert id of each row, -1 on unused rows
+20	  float* row_weights;  // [launches * MAXM]
+21	  int* row_token;      // [launches * MAXM]
+22	  int* token_rows;     // [tokens * TOPK] the rows of a token's local routes within its launch, slot order, then -1
+23	  int* token_launch;   // [tokens]
+24	  int* launch_tokens;  // [launches + 1] first token of each launch; num_tokens past the last token
+25	  int* launch_counts;  // [launches * NEXP] rows of each local expert
+26	  int* expert_first;   // [launches * NEXP] the launch's first row of the expert, less its routes in earlier launches
+27	  int* chunk_expert;   // [chunks * NEXP] routes of each expert in the chunk, then in the chunks before it
+28	  int* chunk_start;    // [chunks] local routes in the chunks before it
+29	  int num_launches, num_chunks;
+30	
+31	  static int64_t launches(int64_t num_tokens) {
+32	    return (num_tokens * TOPK + LAUNCH_FILL_ROWS - 1) / LAUNCH_FILL_ROWS;  // enough for every slot being local
+33	  }
+34	  static int64_t chunks(int64_t num_tokens) {
+35	    return (num_tokens + CHUNK_TOKENS - 1) / CHUNK_TOKENS;
+36	  }
+37	  static int64_t ints(int64_t num_tokens) {
+38	    const int64_t n = launches(num_tokens);
+39	    return 3 * n * MAXM + num_tokens * (TOPK + 1) + (n + 1) + 2 * n * NEXP + chunks(num_tokens) * (NEXP + 1);
+40	  }
+41	  RouteTable(int* base, int64_t num_tokens)
+42	      : num_launches(static_cast<int>(launches(num_tokens))), num_chunks(static_cast<int>(chunks(num_tokens))) {
+43	    const int64_t rows = static_cast<int64_t>(num_launches) * MAXM;
+44	    row_ids = base;
+45	    row_weights = reinterpret_cast<float*>(row_ids + rows);
+46	    row_token = row_ids + 2 * rows;
+47	    token_rows = row_token + rows;
+48	    token_launch = token_rows + num_tokens * TOPK;
+49	    launch_tokens = token_launch + num_tokens;
+50	    launch_counts = launch_tokens + num_launches + 1;
+51	    expert_first = launch_counts + num_launches * NEXP;
+52	    chunk_expert = expert_first + num_launches * NEXP;
+53	    chunk_start = chunk_expert + num_chunks * NEXP;
+54	  }
+55	};
+56	
+57	// The layout of a call's local routes as one row each, by five kernels. With the routes packed without gaps in
+58	// (token, slot) order, token t starts at index start[t] (the routes of the tokens before it) and belongs to launch
+59	// start[t] / LAUNCH_FILL_ROWS. Inside its launch a route's row is its expert's first row plus the routes of that
+60	// expert in the launch's earlier tokens: a stable sort of the launch's routes by expert. A token's expert ids are
+61	// distinct.
+62	
+63	// Runs first (one block per chunk, one thread per token): inside the chunk, every token's start (left in
+64	// token_launch) and every local route's count of earlier routes to its expert (left in token_rows); the chunk's
+65	// routes per expert; every row marked unused.
+66	__global__ void __launch_bounds__(CHUNK_TOKENS)
+67	    route_counts_kernel(const int* __restrict__ ids, int num_tokens, int local_start, RouteTable table) {
+68	  __shared__ unsigned routed[CHUNK_TOKENS / 32][NEXP];  // per warp and expert: the lanes whose token routes to it
+69	  __shared__ int warp_routes[CHUNK_TOKENS / 32];
+70	  const int tid = threadIdx.x, warp = tid >> 5, lane = tid & 31;
+71	  const int t = blockIdx.x * CHUNK_TOKENS + tid;
+72	  const int num_rows = table.num_launches * MAXM;
+73	  for (int r = t; r < num_rows; r += gridDim.x * CHUNK_TOKENS)
+74	    table.row_ids[r] = -1;
+75	  int local[TOPK];  // all of a token's ids in flight together
+76	#pragma unroll
+77	  for (int k = 0; k < TOPK; k++)
+78	    local[k] = t < num_tokens ? ids[(size_t)t * TOPK + k] - local_start : -1;
+79	  unsigned mine = 0;
+80	#pragma unroll
+81	  for (int k = 0; k < TOPK; k++)
+82	    if ((unsigned)local[k] < (unsigned)NEXP) mine |= 1u << local[k];
+83	  for (int e = 0; e < NEXP; e++) {
+84	    const unsigned lanes = __ballot_sync(0xffffffffu, (mine >> e & 1u) != 0);
+85	    if (lane == e) routed[warp][e] = lanes;
+86	  }
+87	  const int routes = __popc(mine);
+88	  int start = routes;
+89	#pragma unroll
+90	  for (int d = 1; d < 32; d <<= 1) {
+91	    const int v = __shfl_up_sync(0xffffffffu, start, d);
+92	    if (lane >= d) start += v;
+93	  }
+94	  if (lane == 31) warp_routes[warp] = start;
+95	  start -= routes;
+96	  __syncthreads();
+97	  for (int w = 0; w < warp; w++)
+98	    start += warp_routes[w];
+99	  if (warp == 0) {
+100	    int total = 0;
+101	    for (int w = 0; w < CHUNK_TOKENS / 32; w++)
+102	      total += __popc(routed[w][lane]);
+103	    table.chunk_expert[blockIdx.x * NEXP + lane] = total;
+104	  }
+105	  if (t >= num_tokens) return;
+106	  table.token_launch[t] = start;
+107	  int slot = 0;
+108	#pragma unroll
+109	  for (int k = 0; k < TOPK; k++) {
+110	    if ((unsigned)local[k] < (unsigned)NEXP) {
+111	      int earlier = __popc(routed[warp][local[k]] & ((1u << lane) - 1u));
+112	      for (int w = 0; w < warp; w++)
+113	        earlier += __popc(routed[w][local[k]]);
+114	      table.token_rows[(size_t)t * TOPK + slot++] = earlier;
+115	    }
+116	  }
+117	  for (; slot < TOPK; slot++)
+118	    table.token_rows[(size_t)t * TOPK + slot] = -1;
+119	}
+120	
+121	// Runs second (one warp, lane e): chunk_expert and chunk_start go from a chunk's own routes to those of the
+122	// chunks before it; no launch has a first token or a row yet.
+123	__global__ void route_chunks_kernel(int num_tokens, RouteTable table) {
+124	  const int e = threadIdx.x;
+125	  constexpr int GROUP = 8;  // chunks whose loads are in flight together
+126	  int before = 0, start = 0;
+127	  for (int c0 = 0; c0 < table.num_chunks; c0 += GROUP) {
+128	    int own[GROUP];
+129	#pragma unroll
+130	    for (int u = 0; u < GROUP; u++)
+131	      own[u] = c0 + u < table.num_chunks ? table.chunk_expert[(c0 + u) * NEXP + e] : 0;
+132	#pragma unroll
+133	    for (int u = 0; u < GROUP; u++) {
+134	      if (c0 + u < table.num_chunks) {
+135	        table.chunk_expert[(c0 + u) * NEXP + e] = before;
+136	        if (e == 0) table.chunk_start[c0 + u] = start;
+137	        int routes = own[u];
+138	#pragma unroll
+139	        for (int d = 16; d > 0; d >>= 1)
+140	          routes += __shfl_xor_sync(0xffffffffu, routes, d);
+141	        start += routes;
+142	        before += own[u];
+143	      }
+144	    }
+145	  }
+146	  for (int l = 0; l <= table.num_launches; l++) {
+147	    if (e == 0) table.launch_tokens[l] = num_tokens;
+148	    if (l < table.num_launches) table.launch_counts[l * NEXP + e] = 0;
+149	  }
+150	}
+151	
+152	// Runs third (one block per chunk, one thread per token): every token's launch and the launches' first tokens;
+153	// token_rows goes to the count of earlier routes in the whole call; the chunk's routes per expert are added to
+154	// the launches' rows, once per chunk and launch (a chunk has fewer routes than a launch holds: two launches at
+155	// most).
+156	static_assert(CHUNK_TOKENS * TOPK < LAUNCH_FILL_ROWS, "a chunk spans at most two launches");
+157	__global__ void __launch_bounds__(CHUNK_TOKENS)
+158	    route_starts_kernel(const int* __restrict__ ids, int num_tokens, int local_start, RouteTable table) {
+159	  __shared__ unsigned routed[CHUNK_TOKENS / 32][NEXP];  // as in route_counts_kernel
+160	  __shared__ unsigned early[CHUNK_TOKENS / 32];  // per warp: the lanes whose token is in the chunk's first launch
+161	  const int tid = threadIdx.x, warp = tid >> 5, lane = tid & 31;
+162	  const int chunk = blockIdx.x, t = chunk * CHUNK_TOKENS + tid;
+163	  int local[TOPK];
+164	#pragma unroll
+165	  for (int k = 0; k < TOPK; k++)
+166	    local[k] = t < num_tokens ? ids[(size_t)t * TOPK + k] - local_start : -1;
+167	  unsigned mine = 0;
+168	#pragma unroll
+169	  for (int k = 0; k < TOPK; k++)
+170	    if ((unsigned)local[k] < (unsigned)NEXP) mine |= 1u << local[k];
+171	  for (int e = 0; e < NEXP; e++) {
+172	    const unsigned lanes = __ballot_sync(0xffffffffu, (mine >> e & 1u) != 0);
+173	    if (lane == e) routed[warp][e] = lanes;
+174	  }
+175	  const int chunk_start = table.chunk_start[chunk];
+176	  const int first_launch = chunk_start / LAUNCH_FILL_ROWS;
+177	  int launch = first_launch;
+178	  if (t < num_tokens) {
+179	    const int start = chunk_start + table.token_launch[t];
+180	    launch = start / LAUNCH_FILL_ROWS;
+181	    table.token_launch[t] = launch;
+182	    // The token before a launch's first one starts below the launch and has at most TOPK routes.
+183	    if (start - launch * LAUNCH_FILL_ROWS < TOPK) atomicMin(table.launch_tokens + launch, t);
+184	    int slot = 0;
+185	#pragma unroll
+186	    for (int k = 0; k < TOPK; k++)
+187	      if ((unsigned)local[k] < (unsigned)NEXP)
+188	        table.token_rows[(size_t)t * TOPK + slot++] += table.chunk_expert[chunk * NEXP + local[k]];
+189	  }
+190	  const unsigned lanes = __ballot_sync(0xffffffffu, launch == first_launch);
+191	  if (lane == 0) early[warp] = lanes;
+192	  __syncthreads();
+193	  if (warp == 0) {
+194	    int in_first = 0, in_chunk = 0;
+195	    for (int w = 0; w < CHUNK_TOKENS / 32; w++) {
+196	      in_first += __popc(routed[w][lane] & early[w]);
+197	      in_chunk += __popc(routed[w][lane]);
+198	    }
+199	    if (in_first > 0) atomicAdd(table.launch_counts + first_launch * NEXP + lane, in_first);
+200	    if (in_chunk > in_first) atomicAdd(table.launch_counts + (first_launch + 1) * NEXP + lane, in_chunk - in_first);
+201	  }
+202	}
+203	
+204	// Runs fourth (one warp, lane e): each expert's first row in every launch.
+205	__global__ void route_experts_kernel(RouteTable table) {
+206	  const int e = threadIdx.x;
+207	  int before = 0;  // the expert's routes in earlier launches
+208	  for (int l = 0; l < table.num_launches; l++) {
+209	    const int count = table.launch_counts[l * NEXP + e];
+210	    int first = count;
+211	#pragma unroll
+212	    for (int d = 1; d < 32; d <<= 1) {
+213	      const int v = __shfl_up_sync(0xffffffffu, first, d);
+214	      if (e >= d) first += v;
+215	    }
+216	    table.expert_first[l * NEXP + e] = first - count - before;
+217	    before += count;
+218	  }
+219	}
+220	
+221	// Runs last (any grid): the rows, and every token's row list.
+222	__global__ void route_rows_kernel(
+223	    const int* __restrict__ ids, const float* __restrict__ weights, int num_tokens, int local_start, RouteTable table) {
+224	  const int stride = gridDim.x * blockDim.x;
+225	  for (int t = blockIdx.x * blockDim.x + threadIdx.x; t < num_tokens; t += stride) {
+226	    const int launch = table.token_launch[t];
+227	    int slot = 0;
+228	#pragma unroll
+229	    for (int k = 0; k < TOPK; k++) {
+230	      const int id = ids[(size_t)t * TOPK + k];
+231	      if ((unsigned)(id - local_start) < (unsigned)NEXP) {
+232	        int* entry = table.token_rows + (size_t)t * TOPK + slot++;
+233	        const int row = table.expert_first[launch * NEXP + id - local_start] + *entry;
+234	        *entry = row;
+235	        const size_t at = (size_t)launch * MAXM + row;
+236	        table.row_ids[at] = id;
+237	        table.row_weights[at] = weights[(size_t)t * TOPK + k];
+238	        table.row_token[at] = t;
+239	      }
+240	    }
+241	  }
+242	}
+243	
+244	}  // namespace
+245	
+246	}  // namespace sglang

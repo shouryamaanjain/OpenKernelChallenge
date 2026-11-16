@@ -1,0 +1,17 @@
+35	# SM90 pays the [M, N] gather inline (no cluster boundary to defer it into). Measured on
+36	# H200 at TP8 (8192 wide: the gather outgrows the GEMM saving past 64 rows); TP4 not measured.
+37	_SM90_MAX_TOKENS = {4096: MAX_TOKENS, 8192: 64}
+53	def projection_max_tokens(world_size: int, n: int, device: torch.device) -> int:
+54	    """Largest M that runs as slice GEMM + all-gather instead of a replicated GEMM."""
+55	    if world_size in (4, 8) and n in (4096, 8192):
+56	        capability = torch.cuda.get_device_capability(device)
+57	        if capability == (10, 3):
+58	            return MAX_TOKENS
+59	        if capability == (9, 0):
+60	            return _SM90_MAX_TOKENS[n]
+61	    return SMALL_PROJECTION_MAX_TOKENS
+62	
+63	
+83	        1
+84	        <= m
+85	        <= projection_max_tokens(world_size=comm.world_size, n=n, device=x.device)

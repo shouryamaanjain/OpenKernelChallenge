@@ -1,0 +1,350 @@
+1	// Route bookkeeping of per-pass expert lending: a rank that lends an expert stops running part of its routes,
+2	// and the borrower runs exactly those. A lent expert's routes are split by row index: rows with
+3	// row % SPLIT_UNITS < split go to the borrower.
+4	#pragma once
+5	
+6	#include <sgl_kernel/ffi.h>
+7	#include <sgl_kernel/tensor.h>
+8	#include <sgl_kernel/utils.h>
+9	
+10	#include <sgl_kernel/utils.cuh>
+11	
+12	#include <tvm/ffi/container/array.h>
+13	#include <tvm/ffi/container/tensor.h>
+14	
+15	#include <algorithm>
+16	#include <cstdint>
+17	
+18	namespace sglang {
+19	
+20	namespace device::expert_lending {
+21	
+22	inline constexpr int32_t kTopK = 8;
+23	// Mirrored in srt/layers/muse_spark/muse_spark_expert_lending.py.
+24	inline constexpr int32_t kSplitUnits = 8;
+25	inline constexpr int32_t kNotLocal = -1;
+26	// Mirrored in kernels/ops/moe/muse_spark_expert_lending.py.
+27	inline constexpr int32_t kMaxLent = 4;
+28	inline constexpr int32_t kMaxBorrowed = 2;
+29	
+30	/// \brief (expert, split) pairs of a rank's loans: rows with row % kSplitUnits below `split` move their route to
+31	/// `expert`. An unused pair holds an id no route has.
+32	template <int32_t kPairs>
+33	struct Loans {
+34	  int32_t expert[kPairs];
+35	  int32_t split[kPairs];
+36	};
+37	// One row per thread; the block size is arbitrary.
+38	inline constexpr uint32_t kPackThreads = 256;
+39	inline constexpr uint32_t kPackWarps = kPackThreads / kWarpThreads;
+40	static_assert(kPackThreads % kWarpThreads == 0, "the pack kernels count rows by whole warps");
+41	// Grid-stride and memory-bound; arbitrary.
+42	inline constexpr uint32_t kMaskThreads = 256;
+43	
+44	/// \brief Slot of the route of `row` that the borrower of `expert` takes over, or -1.
+45	SGL_DEVICE int32_t taken_slot(const int32_t* __restrict__ ids, int64_t row, int32_t expert, int32_t split) {
+46	  if (static_cast<int32_t>(row % kSplitUnits) >= split) return -1;
+47	  int32_t slot = -1;
+48	#pragma unroll
+49	  for (int32_t k = 0; k < kTopK; k++) {
+50	    if (ids[row * kTopK + k] == expert) slot = k;
+51	  }
+52	  return slot;
+53	}
+54	
+55	/// \brief One packed slot with no route yet: every column not local, zero weights.
+56	SGL_DEVICE void clear_slot(
+57	    int64_t* __restrict__ rows,
+58	    int32_t* __restrict__ packed_ids,
+59	    float* __restrict__ packed_weights,
+60	    int64_t slot,
+61	    int64_t row) {
+62	  rows[slot] = row;
+63	#pragma unroll
+64	  for (int32_t k = 0; k < kTopK; k++) {
+65	    packed_ids[slot * kTopK + k] = kNotLocal;
+66	    packed_weights[slot * kTopK + k] = 0.0f;
+67	  }
+68	}
+69	
+70	}  // namespace device::expert_lending
+71	
+72	/// \brief Counts a pass's routes per expert and row unit (row % kSplitUnits).
+73	///
+74	/// \param ids         [num_rows, 8] physical expert ids.
+75	/// \param num_rows    Rows.
+76	/// \param num_experts Experts; other ids are not counted.
+77	/// \param histogram   [num_experts, kSplitUnits], zero on entry.
+78	__global__ void muse_spark_route_histogram_kernel(
+79	    const int32_t* __restrict__ ids, int64_t num_rows, int32_t num_experts, int32_t* __restrict__ histogram) {
+80	  using namespace device::expert_lending;
+81	  const int64_t stride = static_cast<int64_t>(gridDim.x) * blockDim.x;
+82	  for (int64_t row = static_cast<int64_t>(blockIdx.x) * blockDim.x + threadIdx.x; row < num_rows; row += stride) {
+83	    const int32_t unit = static_cast<int32_t>(row % kSplitUnits);
+84	#pragma unroll
+85	    for (int32_t k = 0; k < kTopK; k++) {
+86	      const int32_t id = ids[row * kTopK + k];
+87	      if (static_cast<uint32_t>(id) < static_cast<uint32_t>(num_experts))
+88	        atomicAdd(histogram + id * kSplitUnits + unit, 1);
+89	    }
+90	  }
+91	}
+92	
+93	/// \brief out = ids with the routes a donor lent away marked not local.
+94	///
+95	/// \param ids      [num_rows, 8] physical expert ids.
+96	/// \param out      [num_rows, 8]; may not alias ids.
+97	/// \param num_rows Rows.
+98	/// \param lent     The donor's loans.
+99	__global__ void muse_spark_lent_routes_mask_kernel(
+100	    const int32_t* __restrict__ ids,
+101	    int32_t* __restrict__ out,
+102	    int64_t num_rows,
+103	    device::expert_lending::Loans<device::expert_lending::kMaxLent> lent) {
+104	  using namespace device::expert_lending;
+105	  const int64_t stride = static_cast<int64_t>(gridDim.x) * blockDim.x;
+106	  for (int64_t row = static_cast<int64_t>(blockIdx.x) * blockDim.x + threadIdx.x; row < num_rows; row += stride) {
+107	    const int32_t unit = static_cast<int32_t>(row % kSplitUnits);
+108	#pragma unroll
+109	    for (int32_t k = 0; k < kTopK; k++) {
+110	      const int32_t id = ids[row * kTopK + k];
+111	      bool away = false;
+112	#pragma unroll
+113	      for (int32_t loan = 0; loan < kMaxLent; loan++) {
+114	        away |= id == lent.expert[loan] && unit < lent.split[loan];
+115	      }
+116	      out[row * kTopK + k] = away ? kNotLocal : id;
+117	    }
+118	  }
+119	}
+120	
+121	/// \brief Counts, per block, the rows with a route a borrower takes over.
+122	///
+123	/// Thread i of block b looks at row b * blockDim.x + i; `muse_spark_borrowed_rows_pack_kernel` runs on the same
+124	/// grid and turns the counts into slot offsets.
+125	///
+126	/// \param ids         [num_rows, 8] physical expert ids.
+127	/// \param num_rows    Rows.
+128	/// \param borrowed    The borrower's loans.
+129	/// \param block_taken [gridDim.x] taken rows of each block.
+130	__global__ void __launch_bounds__(device::expert_lending::kPackThreads) muse_spark_borrowed_rows_count_kernel(
+131	    const int32_t* __restrict__ ids,
+132	    int64_t num_rows,
+133	    device::expert_lending::Loans<device::expert_lending::kMaxBorrowed> borrowed,
+134	    int32_t* __restrict__ block_taken) {
+135	  using namespace device;
+136	  using namespace device::expert_lending;
+137	  __shared__ int32_t warp_taken[kPackWarps];
+138	  const int64_t row = static_cast<int64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+139	  bool taken = false;
+140	#pragma unroll
+141	  for (int32_t loan = 0; loan < kMaxBorrowed; loan++) {
+142	    taken |= row < num_rows && taken_slot(ids, row, borrowed.expert[loan], borrowed.split[loan]) >= 0;
+143	  }
+144	  const uint32_t ballot = __ballot_sync(0xffffffffu, taken);
+145	  if (threadIdx.x % kWarpThreads == 0) warp_taken[threadIdx.x / kWarpThreads] = __popc(ballot);
+146	  __syncthreads();
+147	  if (threadIdx.x == 0) {
+148	    int32_t total = 0;
+149	#pragma unroll
+150	    for (uint32_t w = 0; w < kPackWarps; w++) {
+151	      total += warp_taken[w];
+152	    }
+153	    block_taken[blockIdx.x] = total;
+154	  }
+155	}
+156	
+157	/// \brief Packs the rows with a route a borrower takes over, one slot per row, in row order.
+158	///
+159	/// Every slot is written by exactly one thread: a taken row's thread writes its slot, and the slots past the
+160	/// last taken row are shared out over all threads.
+161	///
+162	/// \param ids          [num_rows, 8] physical expert ids.
+163	/// \param weights      [num_rows, 8] routing weights.
+164	/// \param num_rows     Rows.
+165	/// \param borrowed     The borrower's loans; loan j's expert is slot j of the borrowed tables.
+166	/// \param block_taken  [gridDim.x] from `muse_spark_borrowed_rows_count_kernel` on the same grid.
+167	/// \param rows         [num_slots] row index of each packed slot; any row in the slots past the last taken row.
+168	/// \param packed_ids   [num_slots, 8] local ids for the borrowed tables: column j is j where the row's route of
+169	///                     loan j is taken, all else -1.
+170	/// \param packed_weights [num_slots, 8] the taken routes' weights in the same columns, zeros elsewhere.
+171	/// \param num_slots    Slots; at least the number of taken rows.
+172	__global__ void __launch_bounds__(device::expert_lending::kPackThreads) muse_spark_borrowed_rows_pack_kernel(
+173	    const int32_t* __restrict__ ids,
+174	    const float* __restrict__ weights,
+175	    int64_t num_rows,
+176	    device::expert_lending::Loans<device::expert_lending::kMaxBorrowed> borrowed,
+177	    const int32_t* __restrict__ block_taken,
+178	    int64_t* __restrict__ rows,
+179	    int32_t* __restrict__ packed_ids,
+180	    float* __restrict__ packed_weights,
+181	    int64_t num_slots) {
+182	  using namespace device;
+183	  using namespace device::expert_lending;
+184	  // Taken rows of each warp of this block, then of the blocks before this one and of all blocks.
+185	  __shared__ int32_t warp_taken[kPackWarps];
+186	  __shared__ int32_t blocks_before, all_taken;
+187	  const uint32_t warp = threadIdx.x / kWarpThreads, lane = threadIdx.x % kWarpThreads;
+188	  const int64_t thread = static_cast<int64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+189	  int32_t route[kMaxBorrowed];
+190	  bool taken = false;
+191	#pragma unroll
+192	  for (int32_t loan = 0; loan < kMaxBorrowed; loan++) {
+193	    route[loan] = thread < num_rows ? taken_slot(ids, thread, borrowed.expert[loan], borrowed.split[loan]) : -1;
+194	    taken |= route[loan] >= 0;
+195	  }
+196	  const uint32_t ballot = __ballot_sync(0xffffffffu, taken);
+197	  if (lane == 0) warp_taken[warp] = __popc(ballot);
+198	  if (warp == 0) {
+199	    int32_t before = 0, all = 0;
+200	    for (uint32_t block = lane; block < gridDim.x; block += kWarpThreads) {
+201	      const int32_t in_block = block_taken[block];
+202	      all += in_block;
+203	      if (block < blockIdx.x) before += in_block;
+204	    }
+205	#pragma unroll
+206	    for (uint32_t d = kWarpThreads / 2; d > 0; d >>= 1) {
+207	      before += __shfl_xor_sync(0xffffffffu, before, d);
+208	      all += __shfl_xor_sync(0xffffffffu, all, d);
+209	    }
+210	    if (lane == 0) {
+211	      blocks_before = before;
+212	      all_taken = all;
+213	    }
+214	  }
+215	  __syncthreads();
+216	  if (taken) {
+217	    int64_t slot = blocks_before + __popc(ballot & ((1u << lane) - 1u));
+218	    for (uint32_t w = 0; w < warp; w++) {
+219	      slot += warp_taken[w];
+220	    }
+221	    if (slot < num_slots) {
+222	      clear_slot(rows, packed_ids, packed_weights, slot, thread);
+223	#pragma unroll
+224	      for (int32_t loan = 0; loan < kMaxBorrowed; loan++) {
+225	        if (route[loan] < 0) continue;
+226	        packed_ids[slot * kTopK + loan] = loan;
+227	        packed_weights[slot * kTopK + loan] = weights[thread * kTopK + route[loan]];
+228	      }
+229	    }
+230	  }
+231	  const int64_t threads = static_cast<int64_t>(gridDim.x) * blockDim.x;
+232	  // A slot past the last taken row adds zeros; each names a different row, so the adds do not pile up on one.
+233	  for (int64_t slot = all_taken + thread; slot < num_slots; slot += threads) {
+234	    clear_slot(rows, packed_ids, packed_weights, slot, min(slot - all_taken, num_rows - 1));
+235	  }
+236	}
+237	
+238	namespace host::expert_lending {
+239	
+240	/// \brief Loans from the flat list the Python op passes: (expert, split) pairs, already padded to kPairs.
+241	template <int32_t kPairs>
+242	inline device::expert_lending::Loans<kPairs> to_loans(const tvm::ffi::Array<int64_t>& pairs) {
+243	  CHECK_HOST(pairs.size() == static_cast<size_t>(2 * kPairs)) << "expected " << kPairs << " (expert, split) pairs";
+244	  device::expert_lending::Loans<kPairs> loans;
+245	  for (int32_t loan = 0; loan < kPairs; loan++) {
+246	    loans.expert[loan] = static_cast<int32_t>(pairs[2 * loan]);
+247	    loans.split[loan] = static_cast<int32_t>(pairs[2 * loan + 1]);
+248	  }
+249	  return loans;
+250	}
+251	
+252	}  // namespace host::expert_lending
+253	
+254	/// \brief Launches `muse_spark_route_histogram_kernel`.
+255	/// \param ids [num_rows, 8] int32. \param histogram [num_experts, kSplitUnits] int32, zero on entry.
+256	inline void muse_spark_route_histogram(tvm::ffi::TensorView ids, tvm::ffi::TensorView histogram) {
+257	  using namespace host;
+258	  using namespace device::expert_lending;
+259	
+260	  auto num_rows = SymbolicSize{"num_rows"};
+261	  auto num_experts = SymbolicSize{"num_experts"};
+262	  auto device = SymbolicDevice{};
+263	  device.set_options<kDLCUDA>();
+264	  TensorMatcher({num_rows, kTopK}).with_dtype<int32_t>().with_device(device).verify(ids);
+265	  TensorMatcher({num_experts, kSplitUnits}).with_dtype<int32_t>().with_device(device).verify(histogram);
+266	  const int64_t rows = num_rows.unwrap();
+267	  if (rows == 0) return;
+268	  // At most 1024 blocks; the kernel strides over the grid.
+269	  const auto blocks = static_cast<uint32_t>(std::min<int64_t>(1024, div_ceil(rows, kMaskThreads)));
+270	  LaunchKernel(blocks, kMaskThreads, device.unwrap())(
+271	      muse_spark_route_histogram_kernel,
+272	      static_cast<const int32_t*>(ids.data_ptr()),
+273	      rows,
+274	      static_cast<int32_t>(num_experts.unwrap()),
+275	      static_cast<int32_t*>(histogram.data_ptr()));
+276	}
+277	
+278	/// \brief Launches `muse_spark_lent_routes_mask_kernel`.
+279	/// \param ids [num_rows, 8] int32. \param out [num_rows, 8] int32.
+280	/// \param lent kMaxLent (expert, split) pairs, flat.
+281	inline void
+282	muse_spark_lent_routes_mask(tvm::ffi::TensorView ids, tvm::ffi::TensorView out, tvm::ffi::Array<int64_t> lent) {
+283	  using namespace host;
+284	  using namespace device::expert_lending;
+285	
+286	  auto num_rows = SymbolicSize{"num_rows"};
+287	  auto device = SymbolicDevice{};
+288	  device.set_options<kDLCUDA>();
+289	  TensorMatcher({num_rows, kTopK}).with_dtype<int32_t>().with_device(device).verify(ids).verify(out);
+290	  const int64_t rows = num_rows.unwrap();
+291	  if (rows == 0) return;
+292	  // At most 1024 blocks; the kernel strides over the grid.
+293	  const auto blocks = static_cast<uint32_t>(std::min<int64_t>(1024, div_ceil(rows, kMaskThreads)));
+294	  LaunchKernel(blocks, kMaskThreads, device.unwrap())(
+295	      muse_spark_lent_routes_mask_kernel,
+296	      static_cast<const int32_t*>(ids.data_ptr()),
+297	      static_cast<int32_t*>(out.data_ptr()),
+298	      rows,
+299	      host::expert_lending::to_loans<kMaxLent>(lent));
+300	}
+301	
+302	/// \brief Launches `muse_spark_borrowed_rows_count_kernel` and `muse_spark_borrowed_rows_pack_kernel`.
+303	/// \param ids [num_rows, 8] int32. \param weights [num_rows, 8] fp32.
+304	/// \param rows [num_slots] int64. \param packed_ids [num_slots, 8] int32. \param packed_weights [num_slots, 8] fp32.
+305	/// \param borrowed kMaxBorrowed (expert, split) pairs, flat.
+306	inline void muse_spark_borrowed_rows_pack(
+307	    tvm::ffi::TensorView ids,
+308	    tvm::ffi::TensorView weights,
+309	    tvm::ffi::TensorView rows,
+310	    tvm::ffi::TensorView packed_ids,
+311	    tvm::ffi::TensorView packed_weights,
+312	    tvm::ffi::Array<int64_t> borrowed) {
+313	  using namespace host;
+314	  using namespace device::expert_lending;
+315	
+316	  auto num_rows = SymbolicSize{"num_rows"};
+317	  auto num_slots = SymbolicSize{"num_slots"};
+318	  auto device = SymbolicDevice{};
+319	  device.set_options<kDLCUDA>();
+320	  TensorMatcher({num_rows, kTopK}).with_dtype<int32_t>().with_device(device).verify(ids);
+321	  TensorMatcher({num_rows, kTopK}).with_dtype<fp32_t>().with_device(device).verify(weights);
+322	  TensorMatcher({num_slots}).with_dtype<int64_t>().with_device(device).verify(rows);
+323	  TensorMatcher({num_slots, kTopK}).with_dtype<int32_t>().with_device(device).verify(packed_ids);
+324	  TensorMatcher({num_slots, kTopK}).with_dtype<fp32_t>().with_device(device).verify(packed_weights);
+325	  if (num_slots.unwrap() == 0) return;
+326	  const auto loans = host::expert_lending::to_loans<kMaxBorrowed>(borrowed);
+327	  // At least one block, which then only writes the slots no row fills.
+328	  const auto blocks = static_cast<uint32_t>(std::max<int64_t>(1, div_ceil(num_rows.unwrap(), kPackThreads)));
+329	  // Read by the second launch; later allocations on this stream are ordered after it.
+330	  const auto block_taken = ffi::alloc_workspace_tensor(blocks * sizeof(int32_t), device.unwrap());
+331	  LaunchKernel(blocks, kPackThreads, device.unwrap())(
+332	      muse_spark_borrowed_rows_count_kernel,
+333	      static_cast<const int32_t*>(ids.data_ptr()),
+334	      num_rows.unwrap(),
+335	      loans,
+336	      static_cast<int32_t*>(block_taken.data_ptr()));
+337	  LaunchKernel(blocks, kPackThreads, device.unwrap())(
+338	      muse_spark_borrowed_rows_pack_kernel,
+339	      static_cast<const int32_t*>(ids.data_ptr()),
+340	      static_cast<const float*>(weights.data_ptr()),
+341	      num_rows.unwrap(),
+342	      loans,
+343	      static_cast<const int32_t*>(block_taken.data_ptr()),
+344	      static_cast<int64_t*>(rows.data_ptr()),
+345	      static_cast<int32_t*>(packed_ids.data_ptr()),
+346	      static_cast<float*>(packed_weights.data_ptr()),
+347	      num_slots.unwrap());
+348	}
+349	
+350	}  // namespace sglang

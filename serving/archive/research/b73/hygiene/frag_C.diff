@@ -1,0 +1,401 @@
+diff -ru a/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py b/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py
+--- a/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py
++++ b/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py
+@@ -324,7 +324,9 @@
+                     if cos_sin_cache is not None
+                     else None
+                 )
+-                self._forward_triton(qkv, positions, cos_sin_cache)
++                self._forward_triton(
++                    qkv=qkv, positions=positions, cos_sin_cache=cos_sin_cache
++                )
+ 
+     def forward_triton(
+         self,
+diff -ru a/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py b/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py
+--- a/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py
++++ b/python/sglang/kernels/ops/attention/muse_spark_verify_attention.py
+@@ -26,7 +26,8 @@
+ BLOCK_TOKENS = 8
+ HEAD_DIM = 64
+ Q_HEADS_PER_KV_HEAD = 8
+-# lean8s splits exactly this window (keys a query sees, itself included) over 16 CTAs.
++# Muse Spark's sliding window (keys a query sees, itself included); lean8s splits exactly
++# this window over 16 CTAs.
+ _LEAN_WINDOW = 2048
+ _ATTN8, _ATTN8_WIDE, _LEAN8 = 0, 1, 2
+ # fp32 values one cluster hands to the cross-cluster merge: 128 query rows x (64 + max, sum, pad).
+diff -ru a/python/sglang/kernels/ops/moe/muse_spark_expert_lending.py b/python/sglang/kernels/ops/moe/muse_spark_expert_lending.py
+--- a/python/sglang/kernels/ops/moe/muse_spark_expert_lending.py
++++ b/python/sglang/kernels/ops/moe/muse_spark_expert_lending.py
+@@ -64,10 +64,12 @@
+     """``topk_ids`` int32 ``[rows, 8]`` with the routes lent away set to -1.
+ 
+     ``lent`` holds up to ``MAX_LENT_EXPERTS`` ``(expert, split)`` pairs: the routes
+-    to ``expert`` of rows with ``row % 8 < split`` go to its borrower.
++    to ``expert`` of rows with ``row % SPLIT_UNITS < split`` go to its borrower.
+     """
+     out = torch.empty_like(topk_ids)
+-    _jit_module().mask_lent_routes(topk_ids, out, _flat_pairs(lent, MAX_LENT_EXPERTS))
++    _jit_module().mask_lent_routes(
++        topk_ids, out, _flat_pairs(pairs=lent, count=MAX_LENT_EXPERTS)
++    )
+     return out
+ 
+ 
+@@ -81,8 +83,8 @@
+     """The rows with a route a borrower takes over, one slot per row, in row order.
+ 
+     ``borrowed`` holds up to ``MAX_BORROWED_EXPERTS`` ``(expert, split)`` pairs: the
+-    borrower takes the routes to ``expert`` of rows with ``row % 8 < split``, and
+-    pair ``j``'s expert is slot ``j`` of the borrowed tables. ``num_slots`` is an
++    borrower takes the routes to ``expert`` of rows with ``row % SPLIT_UNITS < split``,
++    and pair ``j``'s expert is slot ``j`` of the borrowed tables. ``num_slots`` is an
+     upper bound on the taken rows.
+ 
+     Returns ``rows`` int64 ``[num_slots]`` (any row past the last taken one), ids int32
+@@ -100,6 +102,6 @@
+         rows,
+         ids,
+         weights,
+-        _flat_pairs(borrowed, MAX_BORROWED_EXPERTS),
++        _flat_pairs(pairs=borrowed, count=MAX_BORROWED_EXPERTS),
+     )
+     return rows, ids, weights
+diff -ru a/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py b/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
+--- a/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
++++ b/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py
+@@ -1,7 +1,7 @@
+ """Routed NVFP4 experts of one Muse Spark expert-parallel rank as one persistent kernel.
+ 
+ One launch replaces the Marlin chain (align, gate/up GEMM, SiLU, down GEMM, post-expert
+-finalize) for W4A16 on Hopper; a call above 1,024 tokens runs as launches of up to 8,192
++finalize) for W4A16 on Hopper; a call above 1,024 tokens runs as launches of up to 20,480
+ local routes. The weights stay NVFP4: `pack_muse_spark_nvfp4_experts`
+ only permutes codes and re-encodes block scales exactly into the unit layout the kernel
+ streams with TMA. Every BF16 rounding point of the Marlin chain is kept, so outputs differ
+@@ -193,14 +193,14 @@
+     rh = rows[:, g + 8].view(n_mt, 1, 1, 32, 1)
+     # bit positions (m, e0, e1, s) per code: a0 in place, a1 / a2 rotated left by 10 / 13, a3 via the multiply spread
+     word = (
+-        _place_code_bits(codes[rg, k0], 6, 7, 8, 15)
+-        | _place_code_bits(codes[rg, k0 + 1], 22, 23, 24, 31)
+-        | _place_code_bits(codes[rh, k0], 28, 29, 30, 5)
+-        | _place_code_bits(codes[rh, k0 + 1], 12, 13, 14, 21)
+-        | _place_code_bits(codes[rg, k0 + 2], 25, 26, 27, 2)
+-        | _place_code_bits(codes[rg, k0 + 3], 9, 10, 11, 18)
+-        | _place_code_bits(codes[rh, k0 + 2], 4, 0, 1, 3)
+-        | _place_code_bits(codes[rh, k0 + 3], 20, 16, 17, 19)
++        _place_code_bits(cv=codes[rg, k0], m=6, e0=7, e1=8, s=15)
++        | _place_code_bits(cv=codes[rg, k0 + 1], m=22, e0=23, e1=24, s=31)
++        | _place_code_bits(cv=codes[rh, k0], m=28, e0=29, e1=30, s=5)
++        | _place_code_bits(cv=codes[rh, k0 + 1], m=12, e0=13, e1=14, s=21)
++        | _place_code_bits(cv=codes[rg, k0 + 2], m=25, e0=26, e1=27, s=2)
++        | _place_code_bits(cv=codes[rg, k0 + 3], m=9, e0=10, e1=11, s=18)
++        | _place_code_bits(cv=codes[rh, k0 + 2], m=4, e0=0, e1=1, s=3)
++        | _place_code_bits(cv=codes[rh, k0 + 3], m=20, e0=16, e1=17, s=19)
+     )
+     # word: int32 [n_mt, 8p, 8j, 32, 4]
+     code_bytes = (
+@@ -340,11 +340,11 @@
+         route_table = torch.empty(
+             _route_table_ints(num_tokens), dtype=torch.int32, device=out.device
+         )
+-        _jit_module(variant, flags).forward(
++        _jit_module(variant=variant, flags=flags).forward(
+             hidden_states, topk_ids, topk_weights, route_table, *operands
+         )
+     else:
+-        _jit_module(variant, flags).forward(
++        _jit_module(variant=variant, flags=flags).forward(
+             hidden_states,
+             topk_ids,
+             topk_weights,
+diff -ru a/python/sglang/srt/arg_groups/fields/exec_.py b/python/sglang/srt/arg_groups/fields/exec_.py
+--- a/python/sglang/srt/arg_groups/fields/exec_.py
++++ b/python/sglang/srt/arg_groups/fields/exec_.py
+@@ -947,8 +947,9 @@
+     ] = None
+     expert_distribution_recorder_min_tokens: A[
+         Optional[int],
+-        "Record and count only prefill passes of at least this many tokens. "
+-        "Default: 4096 with --eplb-algorithm swap, else every pass.",
++        "Record only prefill forwards of at least this many tokens, and count only "
++        "those towards --eplb-rebalance-num-iterations; 0 records every forward. "
++        "Default: 4096 with --eplb-algorithm swap, else 0.",
+     ] = None
+     expert_balancedness_report_mode: A[
+         Literal["off", "server_log", "prometheus", "both"],
+diff -ru a/python/sglang/srt/arg_groups/fields/parallel.py b/python/sglang/srt/arg_groups/fields/parallel.py
+--- a/python/sglang/srt/arg_groups/fields/parallel.py
++++ b/python/sglang/srt/arg_groups/fields/parallel.py
+@@ -251,21 +251,26 @@
+     ] = False
+     layernorm_sp_min_tokens: A[
+         Optional[int],
+-        "Prefill forwards with fewer rows stay replicated under --enable-layernorm-sp. "
+-        "Default: 4096 for Muse Spark with the Marlin runner, else 0.",
++        "Muse Spark with --enable-layernorm-sp and the Marlin MoE runner: prefill "
++        "forwards of fewer tokens run replicated, without SP. Default: 4096. Other "
++        "SP configurations run every prefill forward with SP.",
+     ] = None
+     layernorm_sp_lend_experts: A[
+         bool,
+-        "Muse Spark, --enable-layernorm-sp, Marlin runner: in large prefill passes the "
+-        "busiest ranks lend experts to the idlest (CUDA IPC). Not with EPLB or "
+-        "deterministic inference.",
++        "Muse Spark with --enable-layernorm-sp and the Marlin MoE runner, on the "
++        "Hopper NVFP4 expert kernel: in SP prefill forwards of 5,120 or more tokens, "
++        "each MoE layer's busiest ranks lend experts to its least loaded ranks, which "
++        "read the weights over CUDA IPC. Every route is still computed once; only the "
++        "rank whose partial sum it joins changes. Not compatible with --enable-eplb, "
++        "--enable-deterministic-inference, --cpu-offload-gb or --enable-memory-saver.",
+     ] = False
+     layernorm_sp_expert_replicas: A[
+         int,
+-        "With --layernorm-sp-lend-experts: rows per rank and layer (1-4, 28 MB each) "
+-        "holding copies of other ranks' experts, chosen from the routing of the "
+-        "layer's first lending pass. Calls of up to 1,024 tokens then move routed "
+-        "experts from the busiest ranks to the copies.",
++        "With --layernorm-sp-lend-experts: expert slots per rank and MoE layer (1-4, "
++        "28 MB each) holding copies of other ranks' experts, chosen from the routing "
++        "of the layer's first lending forward. In forwards of up to 1,024 tokens a "
++        "routed expert then runs on the rank holding its copy when that leaves the "
++        "rank with fewer routed experts than the owner had. 0 disables.",
+     ] = 0
+     enable_megamoe_for_layernorm_sp: A[
+         bool,
+diff -ru a/python/sglang/srt/entrypoints/engine.py b/python/sglang/srt/entrypoints/engine.py
+--- a/python/sglang/srt/entrypoints/engine.py
++++ b/python/sglang/srt/entrypoints/engine.py
+@@ -1919,9 +1919,8 @@
+         if cfg.dcp_size > 1:
+             os.environ["NCCL_GRAPH_MIXING_SUPPORT"] = "0"
+     os.environ["CUDA_DEVICE_MAX_CONNECTIONS"] = "8"
+-    # SP runs eager collectives between kernels. A kernel's first launch loads it, serialized
+-    # with the running ones (CUDA lazy loading): beside a kernel that waits for another rank
+-    # that can deadlock, so load every kernel with its module.
++    # Lazy loading loads a kernel at its first launch, serialized with running kernels;
++    # beside an SP eager collective waiting for another rank that can deadlock.
+     if cfg.enable_layernorm_sp:
+         os.environ.setdefault("CUDA_MODULE_LOADING", "EAGER")
+ 
+diff -ru a/python/sglang/srt/layers/layernorm_sp.py b/python/sglang/srt/layers/layernorm_sp.py
+--- a/python/sglang/srt/layers/layernorm_sp.py
++++ b/python/sglang/srt/layers/layernorm_sp.py
+@@ -198,7 +198,7 @@
+     if _sp_config.eager_collectives:
+         _eager_all_gather_into(output, hidden_states)
+     else:
+-        _all_gather_into(output, hidden_states)
++        _all_gather_into(output=output, shard=hidden_states)
+     return output[:num_tokens]
+ 
+ 
+@@ -212,7 +212,7 @@
+     if _sp_config.eager_collectives:
+         _eager_reduce_scatter_into(output, partial)
+     else:
+-        _reduce_scatter_into(output, partial)
++        _reduce_scatter_into(output=output, partial=partial)
+     return output
+ 
+ 
+diff -ru a/python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py b/python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py
+--- a/python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py
++++ b/python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py
+@@ -148,9 +148,9 @@
+ 
+ def scratch_for(experts) -> _Scratch:
+     return _scratch(
+-        experts.experts_w13.device.index,
+-        tuple(experts.experts_w13.shape),
+-        tuple(experts.experts_w2.shape),
++        device_index=experts.experts_w13.device.index,
++        w13_shape=tuple(experts.experts_w13.shape),
++        w2_shape=tuple(experts.experts_w2.shape),
+     )
+ 
+ 
+@@ -215,8 +215,8 @@
+         peers.append(
+             [
+                 tensor_from_pointer(
+-                    pointer,
+-                    table.numel() * table.element_size(),
++                    pointer=pointer,
++                    nbytes=table.numel() * table.element_size(),
+                     shape=tuple(table.shape),
+                     dtype=table.dtype,
+                     device_id=table.device.index,
+@@ -280,8 +280,8 @@
+     outputs, zeros in the slots past the last taken row.
+     """
+     rows, ids, weights = lending_ops.pack_borrowed_rows(
+-        topk_ids,
+-        topk_weights,
++        topk_ids=topk_ids,
++        topk_weights=topk_weights,
+         borrowed=[(loan.expert, loan.split) for loan in borrowed],
+         num_slots=num_slots,
+     )
+@@ -319,7 +319,7 @@
+     topk_weights = topk_scores.to(torch.float32).contiguous()
+     ids = topk_ids.to(torch.int32).contiguous()
+     lent = [(loan.expert, loan.split) for loan in loans if loan.donor == rank]
+-    own_ids = lending_ops.mask_lent_routes(ids, lent) if lent else ids
++    own_ids = lending_ops.mask_lent_routes(topk_ids=ids, lent=lent) if lent else ids
+     partial = experts_kernel.muse_spark_nvfp4_experts(
+         hidden_states=hidden_states,
+         topk_ids=own_ids,
+diff -ru a/python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py b/python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py
+--- a/python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py
++++ b/python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py
+@@ -26,11 +26,11 @@
+ _LOCAL_EXPERTS = experts_kernel.NUM_LOCAL_EXPERTS
+ # Rows of one request in a decode step: the target verifies the draft's tokens.
+ _STEP_ROWS = 8
+-# Requests per simulated decode step: the loads the table serves.
++# Requests per simulated decode step: the decode batch sizes the table is chosen for.
+ _STEP_REQUESTS = (1, 4, 16, 32)
+ # Divisible by every tie size up to 8 ranks, so a tie's shares stay integers.
+ _TIE_SHARES = 840
+-# Fixed-point scale of the per-load step weights.
++# Fixed-point scale of the per-batch-size step weights.
+ _WEIGHT_SCALE = 1 << 20
+ # Rows of the pass the table is built from: its last ones, past the prompt's
+ # preamble, which routes unlike the decode steps that follow.
+@@ -71,7 +71,7 @@
+ 
+ def _decode_steps(ids: np.ndarray, *, num_experts: int) -> list[np.ndarray]:
+     """The experts each simulated decode step routes to, ``[num_experts, steps]``
+-    per load of ``_STEP_REQUESTS``: every ``_STEP_ROWS`` consecutive rows are one
++    per batch size in ``_STEP_REQUESTS``: every ``_STEP_ROWS`` consecutive rows are one
+     request, and a step of ``b`` requests takes ``b`` of them spread evenly over
+     the pass."""
+     requests = ids.shape[0] // _STEP_ROWS
+@@ -112,7 +112,7 @@
+     Greedy, in integers so every rank derives the same table: each round runs the
+     kernel's rule with the replicas chosen so far on decode-shaped steps cut from
+     the pass, credits each expert with the steps where it keeps its owner the
+-    busiest rank (a load's steps weigh inversely to that load's mean busiest
++    busiest rank (a batch size's steps weigh inversely to its mean busiest
+     count), and replicates the expert with the most credit. Hosts are dealt in
+     turn, skipping the expert's owner and ranks whose rows are taken.
+     """
+@@ -140,7 +140,7 @@
+         busiest = counts == counts.max(axis=0)
+         return busiest * (weights * (_TIE_SHARES // busiest.sum(axis=0)))
+ 
+-    per_rank = credit(base, weight)
++    per_rank = credit(counts=base, weights=weight)
+     # Per expert: the credit of the steps routing to it where its owner is busiest.
+     value = (routed_by_rank @ per_rank[:, :, None].astype(np.float64)).reshape(-1)
+     value = value.astype(np.int64)
+@@ -169,8 +169,10 @@
+         # Only the steps routing to the new replica can change.
+         changed = np.flatnonzero(routed[expert])
+         table = sorted(picks, key=lambda pick: position[pick[0]])
+-        counts = _apply_moves(routed[:, changed], base[:, changed], table)
+-        per_rank_now = credit(counts, weight[changed])
++        counts = _apply_moves(
++            routed=routed[:, changed], counts=base[:, changed], table=table
++        )
++        per_rank_now = credit(counts=counts, weights=weight[changed])
+         delta = (per_rank_now - per_rank[:, changed]).astype(np.float64)
+         value += (
+             (routed_by_rank[:, :, changed] @ delta[:, :, None])
+diff -ru a/python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py b/python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py
+--- a/python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py
++++ b/python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py
+@@ -173,10 +173,12 @@
+                 bank[: w13_scale.shape[0]]
+                 for bank in (w13, w2, replicas.w13_scale, replicas.w2_scale)
+             )
+-        copy_or_rebind_param(layer, "experts_w13", w13)
+-        copy_or_rebind_param(layer, "experts_w2", w2)
+-        copy_or_rebind_param(layer, "experts_w13_scale", w13_scale)
+-        copy_or_rebind_param(layer, "experts_w2_scale", w2_scale)
++        copy_or_rebind_param(module=layer, name="experts_w13", new_value=w13)
++        copy_or_rebind_param(module=layer, name="experts_w2", new_value=w2)
++        copy_or_rebind_param(
++            module=layer, name="experts_w13_scale", new_value=w13_scale
++        )
++        copy_or_rebind_param(module=layer, name="experts_w2_scale", new_value=w2_scale)
+         for _, native in self._MARLIN_PARAM_ALIASES:
+             del layer._parameters[native]
+         muse_spark_nvfp4_experts_scratch(w13.device)
+diff -ru a/python/sglang/srt/models/muse_spark.py b/python/sglang/srt/models/muse_spark.py
+--- a/python/sglang/srt/models/muse_spark.py
++++ b/python/sglang/srt/models/muse_spark.py
+@@ -127,7 +127,7 @@
+ # the per-width M bounds live in muse_spark_all_gather.projection_max_tokens.
+ _PROJECTION_SPLIT_CAPABILITIES = ((9, 0), (10, 3))
+ # Default of --layernorm-sp-min-tokens with rank-local experts: above the custom all-reduce's
+-# 16 MB (2048 rows of 4096); the value beyond that cap is arbitrary, not swept.
++# 16 MB (2048 rows of 4096); the value above that cap is arbitrary.
+ _SP_GATHERED_EXPERTS_MIN_TOKENS = 4096
+ # Lending costs a borrower a copy of the expert and a second kernel call, and
+ # every rank a host plan. Measured on an H100 with recorded routing: the slowest
+@@ -407,9 +407,8 @@
+         self._verify_attention_window = (
+             sliding_window + 1 if sliding_window is not None else 0
+         )
+-        # One kernel runs a target-verify block from the QKV projection to the output
+-        # projection where its head layout applies: Hopper, heads of 64, 8 query heads
+-        # per KV head, KV heads in pairs, RoPE on exactly the sliding layers.
++        # One kernel runs a target-verify block from the QKV to the output projection;
++        # it needs Hopper, the kernel's head layout, and RoPE on exactly the sliding layers.
+         self.use_verify_attention_kernel = (
+             envs.SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION.get()
+             and torch.cuda.is_available()
+@@ -436,7 +435,7 @@
+         forward_batch: ForwardBatch,
+     ) -> Optional[verify_attention.VerifyAttentionInputs]:
+         """The verify attention kernel's inputs for this forward, or None when the
+-        stock chain must run."""
++        regular attention path must run."""
+         if not (
+             self.use_verify_attention_kernel
+             and forward_batch.forward_mode.is_target_verify()
+@@ -466,7 +465,9 @@
+         metadata = backend.forward_metadata
+         num_requests = metadata.cache_seqlens_int32.shape[0]
+         write_loc = KVWriteLoc.for_layer(
+-            forward_batch, self.attn, swa_loc=metadata.swa_out_cache_loc
++            forward_batch=forward_batch,
++            layer=self.attn,
++            swa_loc=metadata.swa_out_cache_loc,
+         )
+         if self._verify_attention_window and backend.use_sliding_window_kv_pool:
+             page_table, cache_loc = metadata.swa_page_table, write_loc.swa_loc
+@@ -745,7 +746,7 @@
+         ):
+             ca_comm = get_parallel().tp_group.ca_comm
+             for n in (self.expert_hidden_size, self.hidden_size):
+-                reserve_projection_workspace(ca_comm, n)
++                reserve_projection_workspace(comm=ca_comm, n=n)
+         self.pre_expert_norm = MuseSpark1xRMSNorm(
+             self.expert_hidden_size,
+             eps=config.rms_norm_eps,
+@@ -1198,7 +1199,9 @@
+             topk_scores=topk_scores.contiguous(),
+             topk_ids=topk_ids,
+             # Fetched on the host while the work issued after it is in flight.
+-            counts=expert_lending.count_routes(topk_ids, self.num_experts),
++            counts=expert_lending.count_routes(
++                topk_ids=topk_ids, num_experts=self.num_experts
++            ),
+         )
+ 
+     def _forward_sp_experts_gathered(
+@@ -1219,7 +1222,8 @@
+             )
+         else:
+             counts = expert_lending.read_counts(
+-                routes.counts, expert_lending.scratch_for(self.experts).readback
++                pending=routes.counts,
++                readback=expert_lending.scratch_for(self.experts).readback,
+             )
+             replicas = self.experts.replicas
+             if replicas is not None and not replicas.filled:

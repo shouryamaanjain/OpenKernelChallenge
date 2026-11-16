@@ -1,0 +1,378 @@
+18	import msgspec
+23	from sglang.kernels.ops.attention import muse_spark_verify_attention as verify_attention
+53	from sglang.srt.layers.attention.flashattention_backend import FlashAttentionBackend
+77	from sglang.srt.layers.moe.utils import get_moe_runner_backend
+78	from sglang.srt.layers.muse_spark import muse_spark_expert_lending as expert_lending
+79	from sglang.srt.layers.muse_spark import muse_spark_expert_replicas as expert_replicas
+98	from sglang.srt.mem_cache.memory_pool import KVWriteLoc
+106	from sglang.srt.speculative.ragged_verify import resolve_ragged_verify_layout
+117	# Archs whose pooler runs as slice GEMM + all-gather past the small-M range;
+118	# the per-width M bounds live in muse_spark_all_gather.projection_max_tokens.
+119	_PROJECTION_SPLIT_CAPABILITIES = ((9, 0), (10, 3))
+120	# Default of --layernorm-sp-min-tokens with rank-local experts: above the custom all-reduce's
+121	# 16 MB (2048 rows of 4096); the value above that cap is arbitrary.
+122	_SP_GATHERED_EXPERTS_MIN_TOKENS = 4096
+123	# Lending costs a borrower a copy of the expert and a second kernel call, and
+124	# every rank a host plan. Measured on an H100 with recorded routing: the slowest
+125	# rank's expert time x0.98 at 4,608 rows, x0.87 at 5,120, x0.80 at 6,144.
+126	_SP_LENDING_MIN_TOKENS = 5120
+127	
+128	
+129	class _SpRoutes(msgspec.Struct, frozen=True):
+130	    """A sequence-parallel pass's routing on every rank's rows, shard order."""
+131	
+132	    topk_scores: torch.Tensor  # [rows, top_k] fp32
+133	    topk_ids: torch.Tensor  # [rows, top_k] int32, physical expert ids
+134	    # The routes per physical expert and row unit, still on the device, when the
+135	    # pass lends.
+136	    counts: Optional[expert_lending.PendingCounts]
+351	        # [hidden, num_heads * head_dim], the ranks' o_proj shards side by side;
+352	        # set after loading under --layernorm-sp-replicate-o-proj.
+353	        self.o_proj_full_weight: Optional[torch.Tensor] = None
+400	        # Keys a query sees on a sliding layer, itself included; 0 on a full layer.
+401	        self._verify_attention_window = (
+402	            sliding_window + 1 if sliding_window is not None else 0
+403	        )
+404	        # One kernel runs a target-verify block from the QKV to the output projection;
+405	        # it needs Hopper, the kernel's head layout, and RoPE on exactly the sliding layers.
+406	        self.use_verify_attention_kernel = (
+407	            envs.SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION.get()
+408	            and torch.cuda.is_available()
+409	            and torch.cuda.get_device_capability() == (9, 0)
+410	            and self.use_qk_norm
+411	            and self.use_o_norm
+412	            and self.use_o_gate
+413	            and self.head_dim == verify_attention.HEAD_DIM
+414	            and self.num_heads
+415	            == verify_attention.Q_HEADS_PER_KV_HEAD * self.num_kv_heads
+416	            and self.num_kv_heads % 2 == 0
+417	            and self.use_rope == (sliding_window is not None)
+418	        )
+419	        if self.use_verify_attention_kernel:
+420	            # Must exist before CUDA-graph capture.
+421	            verify_attention.verify_attention_workspace(
+422	                torch.device("cuda", torch.cuda.current_device())
+423	            )
+424	
+425	    def _verify_attention_inputs(
+426	        self,
+427	        qkv: torch.Tensor,
+428	        positions: torch.Tensor,
+429	        forward_batch: ForwardBatch,
+430	    ) -> Optional[verify_attention.VerifyAttentionInputs]:
+431	        """The verify attention kernel's inputs for this forward, or None when the
+432	        stock chain must run."""
+433	        if not (
+434	            self.use_verify_attention_kernel
+435	            and forward_batch.forward_mode.is_target_verify()
+436	        ):
+437	            return None
+438	        backend = get_attn_backend()
+439	        if not (
+440	            isinstance(backend, FlashAttentionBackend)
+441	            and backend.fa_impl_ver == 3
+442	            and backend.topk <= 1
+443	            and backend.speculative_num_draft_tokens == verify_attention.BLOCK_TOKENS
+444	            and backend.page_size == 1
+445	            and not backend.use_mla
+446	            and not backend.fa_skip_kv_cache
+447	            and backend.local_attn_builder is None
+448	            and backend._kv_shard_pool is None
+449	            and not backend.kv_index_translator.is_translating
+450	            and not get_memory().enable_unified_memory
+451	            and self.attn.k_scale is None
+452	            and self.attn.v_scale is None
+453	            and self.attn.logit_cap == 0
+454	            and forward_batch.dcp_kv_mask is None
+455	            and not is_cp_active(forward_batch)
+456	            and resolve_ragged_verify_layout(forward_batch) is None
+457	        ):
+458	            return None
+459	        metadata = backend.forward_metadata
+460	        num_requests = metadata.cache_seqlens_int32.shape[0]
+461	        write_loc = KVWriteLoc.for_layer(
+462	            forward_batch=forward_batch,
+463	            layer=self.attn,
+464	            swa_loc=metadata.swa_out_cache_loc,
+465	        )
+466	        if self._verify_attention_window and backend.use_sliding_window_kv_pool:
+467	            page_table, cache_loc = metadata.swa_page_table, write_loc.swa_loc
+468	        else:
+469	            page_table, cache_loc = metadata.page_table, write_loc.loc
+470	        k_cache, v_cache = backend.token_to_kv_pool.get_kv_buffer(self.layer_idx)
+471	        kv_shape = (self.num_kv_heads, self.head_dim)
+472	        if not (
+473	            qkv.shape[0] == verify_attention.BLOCK_TOKENS * num_requests
+474	            and positions.dtype == torch.int64
+475	            and page_table is not None
+476	            and page_table.is_contiguous()
+477	            and cache_loc is not None
+478	            and cache_loc.dtype == torch.int64
+479	            and k_cache.dtype == torch.float8_e4m3fn
+480	            and k_cache.shape[1:] == kv_shape
+481	            and v_cache.shape[1:] == kv_shape
+482	            and k_cache.is_contiguous()
+483	            and v_cache.is_contiguous()
+484	        ):
+485	            return None
+486	        # The page table is as wide as the longest context it can hold; rounded up so
+487	        # eager forwards (tables cut to the batch) share a few plans.
+488	        plan = verify_attention.verify_attention_plan(
+489	            num_requests=num_requests,
+490	            window=self._verify_attention_window,
+491	            num_kv_heads=self.num_kv_heads,
+492	            max_context=1 << (page_table.shape[1] - 1).bit_length(),
+493	            device=qkv.device,
+494	        )
+495	        if plan is None:
+496	            return None
+497	        return verify_attention.VerifyAttentionInputs(
+498	            cos_sin_cache=(
+499	                self.rotary_emb.cos_sin_cache if self.rotary_emb is not None else None
+500	            ),
+501	            cache_seqlens=metadata.cache_seqlens_int32,
+502	            page_table=page_table,
+503	            cache_loc=cache_loc,
+504	            k_cache=k_cache.view(k_cache.shape[0], -1),
+505	            v_cache=v_cache.view(v_cache.shape[0], -1),
+506	            plan=plan,
+507	            window=self._verify_attention_window,
+508	            qk_scale=self.scaling,
+509	            eps=self.norm_eps,
+510	        )
+555	        verify_inputs = self._verify_attention_inputs(
+556	            qkv=qkv, positions=positions, forward_batch=forward_batch
+557	        )
+558	        if verify_inputs is not None:
+559	            output = verify_attention.muse_spark_verify_attention(
+560	                qkv=qkv, positions=positions, **msgspec.structs.asdict(verify_inputs)
+561	            )
+562	            output, _ = self.o_proj(output)
+563	            return output
+587	        if self.o_proj_full_weight is not None and get_forward().sp_active:
+588	            return layernorm_sp.sp_all_to_all_matmul(output, self.o_proj_full_weight)
+703	            and torch.cuda.get_device_capability() in _PROJECTION_SPLIT_CAPABILITIES
+706	            for n in (self.expert_hidden_size, self.hidden_size):
+707	                reserve_projection_workspace(comm=ca_comm, n=n)
+752	                post_expert_norm=post_expert_norm,
+766	        self.sp_gathers_expert_input = False
+767	        # Per-pass expert lending in large eager SP passes (--layernorm-sp-lend-experts).
+768	        self.sp_lends_experts = False
+960	        # The router branch goes first so its small kernels are issued ahead of the
+961	        # projection, whose blocks fill the device.
+962	        with (
+963	            torch.cuda.stream(side_stream)
+964	            if use_side_stream
+965	            else contextlib.nullcontext()
+966	        ):
+967	            router_logits = (
+968	                self.gate.forward_split2(hidden_states)
+969	                if use_split2
+970	                else self.gate(router_input)
+971	            )
+972	            topk_scores, topk_ids, packed_topk_ids = self._routing_op()(
+973	                None, router_logits, self.top_k, True, want_packed=True
+974	            )
+975	        sp_routes = None
+976	        if sp_active and self._sp_pass_lends(hidden_states.shape[0] * self.tp_size):
+977	            # The host plans the loans from the gathered routes: send them ahead of the
+978	            # projection, so that it, the norm and the input gather run meanwhile.
+979	            main_stream.wait_stream(side_stream)
+980	            sp_routes = self._gather_sp_routes(
+981	                topk_scores=topk_scores, topk_ids=topk_ids
+982	            )
+993	                and torch.cuda.get_device_capability(hidden_states.device)
+994	                in _PROJECTION_SPLIT_CAPABILITIES
+1006	        # The Marlin-family experts take the pre-expert norm of the projected rows, which
+1007	        # does not need the routing: run it before the join, not behind the router.
+1008	        normed_early = (
+1009	            self.nvfp4_checkpoint
+1010	            and not sp_active
+1011	            and not prepare_early
+1012	            and self.experts.use_marlin
+1013	            and self.pre_expert_norm is not None
+1014	        )
+1015	        if normed_early:
+1016	            expert_input = self.pre_expert_norm(expert_input)
+1040	                expert_input, topk_scores, topk_ids, router_logits, sp_routes=sp_routes
+1048	                pre_expert_norm=None if normed_early else self.pre_expert_norm,
+1072	        *,
+1073	        sp_routes: Optional[_SpRoutes] = None,
+1088	        if self.sp_gathers_expert_input:
+1089	            if sp_routes is None:
+1090	                sp_routes = self._gather_sp_routes(
+1091	                    topk_scores=topk_scores, topk_ids=topk_ids
+1092	                )
+1093	            return self._forward_sp_experts_gathered(
+1094	                expert_input=expert_input, routes=sp_routes
+1095	            )
+1108	    def _sp_pass_lends(self, num_rows: int) -> bool:
+1109	        """Whether an SP pass of ``num_rows`` rows (all ranks' shards) lends experts."""
+1110	        return (
+1111	            self.sp_lends_experts
+1112	            and num_rows >= _SP_LENDING_MIN_TOKENS
+1113	            and not torch.cuda.is_current_stream_capturing()
+1114	        )
+1115	
+1116	    def _gather_sp_routes(
+1117	        self, *, topk_scores: torch.Tensor, topk_ids: torch.Tensor
+1118	    ) -> _SpRoutes:
+1119	        """All-gather the shard's routing, and start counting the routes per expert
+1120	        when this pass lends experts."""
+1121	        # One gather for both routing outputs: the fp32 scores ride as raw int32
+1122	        # next to the int32 ids.
+1123	        routes = layernorm_sp.sp_gather_shards(
+1124	            torch.cat(
+1125	                [
+1126	                    topk_scores.to(torch.float32).view(torch.int32),
+1127	                    topk_ids.to(torch.int32),
+1128	                ],
+1129	                dim=1,
+1130	            )
+1131	        )
+1132	        topk_scores = routes[:, : self.top_k].view(torch.float32)
+1133	        topk_ids = routes[:, self.top_k :]
+1134	        if not self._sp_pass_lends(topk_ids.shape[0]):
+1135	            return _SpRoutes(topk_scores=topk_scores, topk_ids=topk_ids, counts=None)
+1136	        # The lending kernels take contiguous rows.
+1137	        topk_ids = topk_ids.contiguous()
+1138	        return _SpRoutes(
+1139	            topk_scores=topk_scores.contiguous(),
+1140	            topk_ids=topk_ids,
+1141	            # Fetched on the host while the work issued after it is in flight.
+1142	            counts=expert_lending.count_routes(
+1143	                topk_ids=topk_ids, num_experts=self.num_experts
+1144	            ),
+1145	        )
+1146	
+1147	    def _forward_sp_experts_gathered(
+1148	        self, *, expert_input: torch.Tensor, routes: _SpRoutes
+1149	    ) -> torch.Tensor:
+1150	        """SP with rank-local experts: every rank runs its experts over the whole
+1151	        sequence, so the shards are all-gathered in and the partial sums
+1152	        reduce-scattered out. Rows keep the entry-scatter padding throughout and
+1153	        stay in shard order, which the experts do not depend on."""
+1154	        expert_input = layernorm_sp.sp_gather_shards(expert_input)
+1155	        if routes.counts is None:
+1156	            partial = self.experts(
+1157	                expert_input,
+1158	                routes.topk_scores,
+1159	                routes.topk_ids,
+1160	                self.experts.post_expert_norm,
+1161	            )
+1162	        else:
+1163	            counts = expert_lending.read_counts(
+1164	                pending=routes.counts,
+1165	                readback=expert_lending.scratch_for(self.experts).readback,
+1166	            )
+1167	            replicas = self.experts.replicas
+1168	            if replicas is not None and not replicas.filled:
+1169	                num_tokens = layernorm_sp.sp_num_tokens()
+1170	                source = routes.topk_ids[
+1171	                    max(0, num_tokens - expert_replicas.SOURCE_ROWS) : num_tokens
+1172	                ]
+1173	                expert_replicas.fill(experts=self.experts, ids=source.cpu().numpy())
+1174	            partial = expert_lending.run_experts(
+1175	                experts=self.experts,
+1176	                hidden_states=expert_input,
+1177	                topk_scores=routes.topk_scores,
+1178	                topk_ids=routes.topk_ids,
+1179	                post_norm_weight=self.experts.experts_kernel_post_norm_weight(
+1180	                    self.experts.post_expert_norm
+1181	                ),
+1182	                loans=expert_lending.plan_loans(counts, num_ranks=self.tp_size),
+1183	            )
+1184	        return layernorm_sp.sp_reduce_scatter(partial)
+1185	
+1427	        if layernorm_sp.layernorm_sp_enabled() and get_moe_runner_backend().is_marlin():
+1428	            # Marlin experts stay on their rank, and SM80-SM90 has neither the
+1429	            # CUTLASS collective GEMMs nor the A2A expert runner.
+1430	            min_tokens = get_parallel().layernorm_sp_min_tokens
+1431	            layernorm_sp.configure_sp(
+1432	                min_tokens=(
+1433	                    _SP_GATHERED_EXPERTS_MIN_TOKENS
+1434	                    if min_tokens is None
+1435	                    else min_tokens
+1436	                ),
+1437	                fused_collectives=False,
+1438	                eager_collectives=True,
+1439	            )
+1440	            for layer in self.layers:
+1441	                if layer.is_moe_layer:
+1442	                    layer.mlp.sp_gathers_expert_input = True
+1443	                    layer.mlp.sp_lends_experts = (
+1444	                        get_parallel().layernorm_sp_lend_experts
+1445	                        and layer.mlp.nvfp4_checkpoint
+1446	                        and layer.mlp.experts.use_experts_kernel
+1447	                    )
+1448	        elif layernorm_sp.layernorm_sp_enabled():
+1500	        sp_active = layernorm_sp.runs_sp(
+1501	            forward_batch.forward_mode, num_tokens=hidden_states.shape[0]
+1502	        )
+1592	        num_tokens = (
+1593	            input_ids.shape[0] if input_ids is not None else input_embeds.shape[0]
+1594	        )
+1595	        runs_sp = layernorm_sp.runs_sp(
+1596	            forward_batch.forward_mode, num_tokens=num_tokens
+1597	        )
+1598	        if aux_hidden_states is not None and runs_sp:
+1613	        if input_ids is None and input_embeds is not None and runs_sp:
+1905	    def prepare_before_cuda_graph_capture(self, model_runner) -> None:
+1906	        """Build the kernels that only eager prefill forwards reach: prefill graphs end
+1907	        at --cuda-graph-max-bs-prefill, and a kernel compiled or first loaded while
+1908	        serving runs beside the other ranks' collectives."""
+1909	        from sglang.kernels.ops.moe import muse_spark_routing_jit
+1910	
+1911	        device = torch.device("cuda", torch.cuda.current_device())
+1912	        routers, warmed = set(), set()
+1913	        for layer in self.model.language_model.layers:
+1914	            mlp = layer.mlp
+1915	            if layer.is_moe_layer:
+1916	                router = mlp._routing_op()
+1917	                key = (
+1918	                    int(router.expert_bias.shape[0]),
+1919	                    int(mlp.top_k),
+1920	                    router.router_score_normalization,
+1921	                )
+1922	                if key not in routers:
+1923	                    routers.add(key)
+1924	                    muse_spark_routing_jit.load_kernels(
+1925	                        num_experts=key[0],
+1926	                        topk=key[1],
+1927	                        router_score_normalization=key[2],
+1928	                    )
+1929	            attn = layer.self_attn
+1930	            if attn._fused_qk_norm is None:
+1931	                continue
+1932	            rope = (
+1933	                attn.rotary_emb.cos_sin_cache if attn.rotary_emb is not None else None
+1934	            )
+1935	            key = (attn.num_heads, attn.num_kv_heads, attn.head_dim, rope is not None)
+1936	            if key not in warmed:
+1937	                warmed.add(key)
+1938	                attn._fused_qk_norm.warm_up(device=device, cos_sin_cache=rope)
+1939	
+1940	    @torch.no_grad()
+1941	    def _replicate_o_proj(self) -> None:
+1942	        """Gather every rank's o_proj shard into the full weight on each rank."""
+1943	        tp_group = get_parallel().tp_group
+1944	        layers = self.model.language_model.layers
+1945	        for layer in layers:
+1946	            attention = layer.self_attn
+1947	            shard = attention.o_proj.weight.contiguous()
+1948	            shards = shard.new_empty((tp_group.world_size, *shard.shape))
+1949	            tp_group.all_gather_into_tensor(shards, shard)
+1950	            attention.o_proj_full_weight = (
+1951	                shards.permute(1, 0, 2).reshape(shard.shape[0], -1).contiguous()
+1952	            )
+1953	        # The first exchange with a peer sets up its point-to-point channels and
+1954	        # their buffers: pay for that here, before the KV pool is sized.
+1955	        probe = layers[0].self_attn.o_proj.weight.new_zeros(tp_group.world_size)
+1956	        tp_group.all_to_all_single(torch.empty_like(probe), probe)
+1957	
+1959	        layernorm_sp.warm_up_collectives()
+1960	        if (
+1961	            get_parallel().layernorm_sp_replicate_o_proj
+1962	            and get_parallel().tp_group.world_size > 1
+1963	        ):
+1964	            self._replicate_o_proj()

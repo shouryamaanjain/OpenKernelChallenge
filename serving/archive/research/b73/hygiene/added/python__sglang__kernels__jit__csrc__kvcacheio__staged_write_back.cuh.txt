@@ -1,0 +1,15 @@
+84	    // The staging source is contiguous by page; a run of destination pages whose
+85	    // leading rows advance by page_size is contiguous too, so it is one copy.
+86	    int64_t page_offset = 0;
+87	    while (page_offset < num_pages) {
+88	      const int64_t first_row = dst_indices_ptr[page_offset * page_size];
+89	      int64_t run_pages = 1;
+90	      while (page_offset + run_pages < num_pages &&
+91	             dst_indices_ptr[(page_offset + run_pages) * page_size] == first_row + run_pages * page_size) {
+92	        ++run_pages;
+93	      }
+96	      char* dst_ptr =
+97	          static_cast<char*>(dst_ptrs[tensor_id].data_ptr()) + static_cast<size_t>(first_row * dst_stride0 * elem_size);
+98	      RuntimeDeviceCheck(cudaMemcpyAsync(
+99	          dst_ptr, src_ptr, static_cast<size_t>(run_pages) * src_page_bytes, cudaMemcpyDeviceToHost, stream));
+100	      page_offset += run_pages;

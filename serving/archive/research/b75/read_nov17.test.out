@@ -1,0 +1,30 @@
+
+== job b1e617ef (check, status done, passed True, lending on, mem-fraction 0.73, startup 301.3 s)
+  c32: 29785 tok/s/GPU, 21.5 tok/s/user, TTFT first p90 78.211 s, later 1.407 s, acceptance 4.1, cache hit 0.92 | prediction (30600, 31400): below
+  memory over stock -10.4 GB (prediction (-9.5, -8.5): below); pool 3497102 (prediction 2.85e+06..3.4e+06: above); weight 71.145 GB
+  gates: agreement first / later 0.96 / 0.97 (prediction (0.94, 0.95) / (0.97, 0.97)); KL prefill / decode 0.048 / 0.014; reasons ([], [])
+  vs S2: pool +0 tokens = +0.00 GiB static before KV sizing (e_b + w + lending delta); over stock +0.00 GB (e_a - w); weight 0.0 GB
+
+== job e4fc66f2 (check, status done, passed True, lending on, mem-fraction 0.78, startup 301.3 s)
+  c32: 30448 tok/s/GPU, 22.1 tok/s/user, TTFT first p90 74.976 s, later 1.393 s, acceptance 4, cache hit 0.92 | prediction (30600, 31400): below
+  memory over stock -3.9 GB (prediction (-9.5, -8.5): above); pool 2942360 (prediction 2.85e+06..3.4e+06: inside); weight 82.346 GB
+  gates: agreement first / later 0.95 / 0.98 (prediction (0.94, 0.95) / (0.97, 0.97)); KL prefill / decode 0.049 / 0.011; reasons ([], [])
+  vs S2: pool -554,742 tokens = +4.35 GiB static before KV sizing (e_b + w + lending delta); over stock +6.50 GB (e_a - w); weight 11.201 GB (mem-fraction 0.78, not S2's 0.73: subtract 140.4 GiB per 1.0)
+
+== job 724b81b5 (run, status done, passed True, lending off, mem-fraction 0.73, startup 281.2 s)
+  c1: 11005 tok/s/GPU, 242.2 tok/s/user, TTFT first p90 4.266 s, later 0.165 s, acceptance 4.2, cache hit 0.92 | prediction None: no prediction (1 user)
+  c4: 18610 tok/s/GPU, 104.8 tok/s/user, TTFT first p90 9.919 s, later 0.187 s, acceptance 4.1, cache hit 0.92 | prediction (18950, 19350): below
+  c16: 24986 tok/s/GPU, 35.3 tok/s/user, TTFT first p90 38.647 s, later 0.274 s, acceptance 3.9, cache hit 0.92 | prediction (25600, 26400): below
+  c32: 28655 tok/s/GPU, 20.6 tok/s/user, TTFT first p90 83.985 s, later 1.384 s, acceptance 4.1, cache hit 0.92 | prediction (30600, 31400): below
+  memory over stock -9.3 GB (prediction (-9.5, -8.5): inside); pool 3604554 (prediction 2.85e+06..3.4e+06: above); weight 70.297 GB
+  gates: agreement first / later 0.95 / 0.97 (prediction (0.94, 0.95) / (0.97, 0.97)); KL prefill / decode 0.055 / 0.013; reasons ([], [])
+  SCORE 2.2823 (prediction (2.38, 2.42): below)
+  vs S2: pool +107,452 tokens = -0.84 GiB static before KV sizing (e_b + w + lending delta); over stock +1.10 GB (e_a - w); weight -0.848 GB
+
+(c) Nov 18 mem-fraction (rule of research/b75/nov18_tree.md):
+  WARNING: a lending-on run is not at 0.73; the rule assumes 0.73
+  row (i): tonight pool 2,942,360, over -3.9 -> R = 2, mem-fraction 0.755: pool about 2.99M, over stock about -0.4 GB  [conf: REPLICAS=2 MEMF=0.755]
+  row (ii): lending-off run pool 3,604,554, over -9.3 -> o_proj only at 0.760: pool about 2.91M, over about -5.1 GB [conf: MEMF=0.760]
+
+(d) frontier model, base = board run 724b81b5 (judge 2.2823, model 2.2870): replaced c32<-b1e617ef, c32<-e4fc66f2, c1<-724b81b5, c4<-724b81b5, c16<-724b81b5, c32<-724b81b5
+  c1 2.381  c4 2.216  c16 2.309  c32 2.246  -> score 2.287 (model), 2.282 (bias-corrected); logged prediction (2.38, 2.42)

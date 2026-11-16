@@ -1,0 +1,62 @@
+--- snap-V5/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py	2026-11-15 22:17:13.042343010 +0000
++++ wt-m/python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py	2026-11-16 01:48:26.540371517 +0000
+@@ -63,6 +63,10 @@
+ _MULTI_PASS_MAX_TOKENS = 32
+ _MAX_CTAS = 135  # kernel MAX_CTAS: the persistent grid its schedule arrays hold
+ _GRANULE_BYTES = 1152  # 16 rows x 128 columns: 1024 B of codes + 128 B of scales
++# Kernel RMAX: rows a bank can hold after the local experts, for copies of other ranks' experts.
++MAX_REPLICA_ROWS = 4
++# Kernel replica table: the entry count, then one entry per replica row of each of 8 ranks.
++REPLICA_TABLE_INTS = 1 + 8 * MAX_REPLICA_ROWS
+ 
+ 
+ class MuseSparkNvfp4ExpertsScratch(msgspec.Struct, frozen=True):
+@@ -76,6 +80,7 @@
+     inter_tiles: torch.Tensor
+     prev_routes: torch.Tensor
+     ctrl: torch.Tensor
++    no_replicas: torch.Tensor  # an empty replica table
+     num_blocks: int
+ 
+ 
+@@ -100,6 +105,7 @@
+             (2 * _SCRATCH_ROWS,), NUM_LOCAL_EXPERTS, dtype=torch.uint8, device=device
+         ),
+         ctrl=torch.zeros(_CTRL_INTS, dtype=torch.int32, device=device),
++        no_replicas=torch.zeros(REPLICA_TABLE_INTS, dtype=torch.int32, device=device),
+         num_blocks=min(
+             torch.cuda.get_device_properties(device).multi_processor_count, _MAX_CTAS
+         ),
+@@ -288,6 +294,7 @@
+     w2_scale: torch.Tensor,
+     post_norm_weight: torch.Tensor,
+     local_start: int,
++    replica_table: torch.Tensor | None = None,
+ ) -> torch.Tensor:
+     """Weighted sum of the post-normed outputs of the local experts each token routes to.
+ 
+@@ -297,6 +304,12 @@
+     `pack_muse_spark_nvfp4_experts`, ``w13_scale`` / ``w2_scale`` are fp32 ``[32]`` holding
+     128 x the BF16 global scales, ``post_norm_weight`` fp32 ``[4096]``. Tokens without a
+     local expert get zeros.
++
++    The banks may hold up to `MAX_REPLICA_ROWS` more rows, copies of other ranks' experts
++    listed in ``replica_table``: int32 ``[REPLICA_TABLE_INTS]``, the entry count, then
++    ``id | host rank << 8 | bank row << 16`` for all ranks, most popular first. In a call
++    of at most 32 tokens a routed entry moves from its owner to its host when that leaves
++    the host with fewer experts than the owner had; every rank must pass the same table.
+     """
+     num_tokens = hidden_states.shape[0]
+     scratch = muse_spark_nvfp4_experts_scratch(hidden_states.device)
+@@ -329,6 +342,10 @@
+         )
+     else:
+         _jit_module(variant, flags).forward(
+-            hidden_states, topk_ids, topk_weights, *operands
++            hidden_states,
++            topk_ids,
++            topk_weights,
++            scratch.no_replicas if replica_table is None else replica_table,
++            *operands,
+         )
+     return out

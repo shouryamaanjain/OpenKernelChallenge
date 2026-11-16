@@ -1,0 +1,268 @@
+1	// Host entry points of the routed NVFP4 expert kernel (nvfp4_experts.cuh).
+2	#pragma once
+3	
+4	#include "nvfp4_experts.cuh"
+5	#if ROW_SLOTS_N == 1
+6	#include "nvfp4_experts_routes.cuh"
+7	#endif
+8	
+9	namespace sglang {
+10	
+11	namespace {
+12	
+13	// The weights and the per-device scratch every entry point takes.
+14	struct ExpertOperands {
+15	  // The banks: the 32 local experts, then up to RMAX replica rows (copies of other ranks' experts).
+16	  tvm::ffi::TensorView w13;               // [rows, 512, 32, 1152] uint8 packed gate/up weights
+17	  tvm::ffi::TensorView w2;                // [rows, 256, 32, 1152] uint8 packed down weights
+18	  tvm::ffi::TensorView w13_scale;         // [rows] fp32, 128 x the BF16 global scale of the gate/up weights
+19	  tvm::ffi::TensorView w2_scale;          // [rows] fp32, 128 x the BF16 global scale of the down weights
+20	  tvm::ffi::TensorView post_norm_weight;  // [4096] fp32, applied before the post-expert norm
+21	  tvm::ffi::TensorView inter;             // [2 * (SCRATCH_PAIRS + 1), 4096] bf16 scratch, 0xFFFF between calls
+22	  tvm::ffi::TensorView zbuf;              // as inter
+23	  tvm::ffi::TensorView token_tiles;       // uint8 scratch for the packed operand tiles
+24	  tvm::ffi::TensorView inter_tiles;       // as token_tiles
+25	  tvm::ffi::TensorView prev_routes;       // [2 * SCRATCH_PAIRS] uint8 scratch
+26	  tvm::ffi::TensorView ctrl;              // [1024] int32 scratch, zero at first use
+27	};
+28	
+29	// Checks the operands and fills what every launch of a call shares; maps: the [4] tensor maps of the two weight
+30	// banks, for normal and wide W units.
+31	inline Params shared_params(
+32	    const ExpertOperands& ops,
+33	    host::SymbolicDevice& device,
+34	    int64_t local_start,
+35	    int64_t num_blocks,
+36	    CUtensorMap* maps) {
+37	  using namespace host;
+38	
+39	  auto tile_bytes = SymbolicSize{"tile_bytes"};
+40	  auto bank_rows = SymbolicSize{"bank_rows"};
+41	  TensorMatcher({bank_rows, NMT1, 32, GRAN}).with_dtype<uint8_t>().with_device(device).verify(ops.w13);
+42	  TensorMatcher({bank_rows, NMT2, 32, GRAN}).with_dtype<uint8_t>().with_device(device).verify(ops.w2);
+43	  TensorMatcher({bank_rows}).with_dtype<fp32_t>().with_device(device).verify(ops.w13_scale).verify(ops.w2_scale);
+44	  const int64_t rows = bank_rows.unwrap();
+45	  CHECK_HOST(rows >= NEXP && rows <= NEXP + RMAX) << "bank rows = " << rows;
+46	  TensorMatcher({HD}).with_dtype<fp32_t>().with_device(device).verify(ops.post_norm_weight);
+47	  TensorMatcher({2 * (SCRATCH_PAIRS + 1), HD})  //
+48	      .with_dtype<bf16_t>()
+49	      .with_device(device)
+50	      .verify(ops.inter)
+51	      .verify(ops.zbuf);
+52	  TensorMatcher({tile_bytes}).with_dtype<uint8_t>().with_device(device).verify(ops.token_tiles).verify(ops.inter_tiles);
+53	  TensorMatcher({2 * SCRATCH_PAIRS}).with_dtype<uint8_t>().with_device(device).verify(ops.prev_routes);
+54	  TensorMatcher({1024}).with_dtype<int32_t>().with_device(device).verify(ops.ctrl);
+55	  CHECK_HOST(tile_bytes.unwrap() >= static_cast<int64_t>(MAXPAIRS + TILE_PAD_ROWS) * 2 * HD)
+56	      << "tile scratch too small: " << tile_bytes.unwrap();
+57	  CHECK_HOST(num_blocks > 0 && num_blocks <= MAX_CTAS) << "num_blocks = " << num_blocks;
+58	
+59	  static const auto encode_tiled = [] {
+60	    void* sym = nullptr;
+61	    cudaDriverEntryPointQueryResult status;
+62	    RuntimeDeviceCheck(
+63	        cudaGetDriverEntryPointByVersion("cuTensorMapEncodeTiled", &sym, 12000, cudaEnableDefault, &status));
+64	    RuntimeCheck(status == cudaDriverEntryPointSuccess && sym != nullptr, "cuTensorMapEncodeTiled unavailable");
+65	    return reinterpret_cast<PFN_cuTensorMapEncodeTiled_v12000>(sym);
+66	  }();
+67	  // Not behind a static: a function-local static here is one object for every build in the process.
+68	  RuntimeDeviceCheck(cudaFuncSetAttribute(moe_kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, SMEM_BYTES));
+69	  // [m-tile row][granule][1152 B] views of the two weight banks (8-byte elements); a box is one granule of a W
+70	  // unit's m-tile rows: 16 (maps 0, 1) or, for wide units, 8 (maps 2, 3).
+71	  for (int i = 0; i < 4; i++) {
+72	    const int b = i & 1;
+73	    const auto& bank = b == 0 ? ops.w13 : ops.w2;
+74	    const cuuint64_t dims[3] = {GRAN / 8, 32, static_cast<cuuint64_t>(rows) * (b == 0 ? NMT1 : NMT2)};
+75	    const cuuint64_t strides[2] = {GRAN, 32 * GRAN};
+76	    const cuuint32_t box[3] = {GRAN / 8, 1, static_cast<cuuint32_t>(i < 2 ? WMT : WMT_WIDE)};
+77	    const cuuint32_t elem_strides[3] = {1, 1, 1};
+78	    const CUresult res = encode_tiled(
+79	        &maps[i],
+80	        CU_TENSOR_MAP_DATA_TYPE_UINT64,
+81	        3,
+82	        bank.data_ptr(),
+83	        dims,
+84	        strides,
+85	        box,
+86	        elem_strides,
+87	        CU_TENSOR_MAP_INTERLEAVE_NONE,
+88	        CU_TENSOR_MAP_SWIZZLE_NONE,
+89	        CU_TENSOR_MAP_L2_PROMOTION_L2_256B,
+90	        CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE);
+91	    RuntimeCheck(res == CUDA_SUCCESS, "cuTensorMapEncodeTiled failed: ", static_cast<int>(res));
+92	  }
+93	
+94	  Params p{};
+95	  p.xp = static_cast<uint8_t*>(ops.token_tiles.data_ptr());
+96	  p.ip = static_cast<uint8_t*>(ops.inter_tiles.data_ptr());
+97	  p.local_start = static_cast<int>(local_start);
+98	  p.rr = 0;
+99	  p.w1 = static_cast<const uint8_t*>(ops.w13.data_ptr());
+100	  p.w2 = static_cast<const uint8_t*>(ops.w2.data_ptr());
+101	  p.gs1 = static_cast<const float*>(ops.w13_scale.data_ptr());
+102	  p.gs2 = static_cast<const float*>(ops.w2_scale.data_ptr());
+103	  p.postw = static_cast<const float*>(ops.post_norm_weight.data_ptr());
+104	  p.inter = static_cast<__nv_bfloat16*>(ops.inter.data_ptr());
+105	  p.zbuf = static_cast<__nv_bfloat16*>(ops.zbuf.data_ptr());
+106	  p.ctrl = static_cast<int*>(ops.ctrl.data_ptr());
+107	  p.prevr = static_cast<uint8_t*>(ops.prev_routes.data_ptr());
+108	  return p;
+109	}
+110	
+111	}  // namespace
+112	
+113	#if ROW_SLOTS_N == 1
+114	
+115	/// \brief Weighted sum of the post-normed outputs of this rank's routed NVFP4 experts, for calls of several
+116	/// launches: a launch is filled with local routes (one row each), not with tokens.
+117	/// \param hidden_states [T, 4096] bf16, already through the pre-expert norm.
+118	/// \param topk_ids [T, 8] int32 global expert ids.
+119	/// \param topk_weights [T, 8] fp32 routing weights.
+120	/// \param route_table int32 scratch of RouteTable::ints(T) elements.
+121	/// \param w13, w2, w13_scale, w2_scale, post_norm_weight, inter, zbuf, token_tiles, inter_tiles, prev_routes, ctrl
+122	/// see ExpertOperands.
+123	/// \param out [T, 4096] bf16; tokens without a local route get zeros.
+124	/// \param local_start first global expert id of this rank.
+125	/// \param num_blocks persistent grid size: the device's SM count, at most MAX_CTAS.
+126	inline void muse_spark_nvfp4_experts_route_rows_forward(
+127	    tvm::ffi::TensorView hidden_states,
+128	    tvm::ffi::TensorView topk_ids,
+129	    tvm::ffi::TensorView topk_weights,
+130	    tvm::ffi::TensorView route_table,
+131	    tvm::ffi::TensorView w13,
+132	    tvm::ffi::TensorView w2,
+133	    tvm::ffi::TensorView w13_scale,
+134	    tvm::ffi::TensorView w2_scale,
+135	    tvm::ffi::TensorView post_norm_weight,
+136	    tvm::ffi::TensorView inter,
+137	    tvm::ffi::TensorView zbuf,
+138	    tvm::ffi::TensorView token_tiles,
+139	    tvm::ffi::TensorView inter_tiles,
+140	    tvm::ffi::TensorView prev_routes,
+141	    tvm::ffi::TensorView ctrl,
+142	    tvm::ffi::TensorView out,
+143	    int64_t local_start,
+144	    int64_t num_blocks) {
+145	  using namespace host;
+146	
+147	  auto num_tokens = SymbolicSize{"num_tokens"};
+148	  auto table_ints = SymbolicSize{"route_table"};
+149	  auto device = SymbolicDevice{};
+150	  device.set_options<kDLCUDA>();
+151	  TensorMatcher({num_tokens, HD}).with_dtype<bf16_t>().with_device(device).verify(hidden_states).verify(out);
+152	  TensorMatcher({num_tokens, TOPK}).with_dtype<int32_t>().with_device(device).verify(topk_ids);
+153	  TensorMatcher({num_tokens, TOPK}).with_dtype<fp32_t>().with_device(device).verify(topk_weights);
+154	  TensorMatcher({table_ints}).with_dtype<int32_t>().with_device(device).verify(route_table);
+155	  const int64_t total_tokens = num_tokens.unwrap();
+156	  CHECK_HOST(total_tokens > 0) << "no tokens";
+157	  CHECK_HOST(table_ints.unwrap() == RouteTable::ints(total_tokens))
+158	      << "route_table has " << table_ints.unwrap() << " elements, need " << RouteTable::ints(total_tokens);
+159	  const RouteTable table(static_cast<int*>(route_table.data_ptr()), total_tokens);
+160	
+161	  CUtensorMap maps[4];
+162	  Params p = shared_params(
+163	      {w13, w2, w13_scale, w2_scale, post_norm_weight, inter, zbuf, token_tiles, inter_tiles, prev_routes, ctrl},
+164	      device,
+165	      local_start,
+166	      num_blocks,
+167	      maps);
+168	  const auto* ids = static_cast<const int*>(topk_ids.data_ptr());
+169	  const auto* weights = static_cast<const float*>(topk_weights.data_ptr());
+170	  const int layout_tokens = static_cast<int>(total_tokens), layout_start = static_cast<int>(local_start);
+171	  const auto chunks = static_cast<uint32_t>(table.num_chunks);
+172	  LaunchKernel(chunks, CHUNK_TOKENS, device.unwrap())(route_counts_kernel, ids, layout_tokens, layout_start, table);
+173	  LaunchKernel(1, NEXP, device.unwrap())(route_chunks_kernel, layout_tokens, table);
+174	  LaunchKernel(chunks, CHUNK_TOKENS, device.unwrap())(route_starts_kernel, ids, layout_tokens, layout_start, table);
+175	  LaunchKernel(1, NEXP, device.unwrap())(route_experts_kernel, table);
+176	  LaunchKernel(chunks, CHUNK_TOKENS, device.unwrap())(
+177	      route_rows_kernel, ids, weights, layout_tokens, layout_start, table);
+178	  p.M = MAXM;
+179	  p.dqgrab = 2;  // as the 8-slot builds above one token
+180	  p.x = static_cast<const __nv_bfloat16*>(hidden_states.data_ptr());
+181	  p.out = static_cast<__nv_bfloat16*>(out.data_ptr());
+182	  p.token_rows = table.token_rows;
+183	  p.launch_tokens = table.launch_tokens;
+184	  p.launch_counts = table.launch_counts;
+185	  for (int64_t launch = 0; launch < table.num_launches; launch++) {
+186	    p.launch = static_cast<int>(launch);
+187	    p.ids = table.row_ids + launch * MAXM;
+188	    p.topw = table.row_weights + launch * MAXM;
+189	    p.row_token = table.row_token + launch * MAXM;
+190	    LaunchKernel(static_cast<uint32_t>(num_blocks), NTHREADS, device.unwrap(), SMEM_BYTES)(
+191	        moe_kernel, p, maps[0], maps[1], maps[2], maps[3]);
+192	  }
+193	}
+194	
+195	#else
+196	
+197	/// \brief Weighted sum of the post-normed outputs of this rank's routed NVFP4 experts.
+198	/// \param hidden_states [M, 4096] bf16, already through the pre-expert norm; M <= MAXM (MAX_CALL_TOKENS in the
+199	/// A-only builds): larger calls take the route-row build.
+200	/// \param topk_ids [M, 8] int32 global expert ids.
+201	/// \param topk_weights [M, 8] fp32 routing weights.
+202	/// \param w13, w2, w13_scale, w2_scale, post_norm_weight, inter, zbuf, token_tiles, inter_tiles, prev_routes, ctrl
+203	/// see ExpertOperands.
+204	/// \param out [M, 4096] bf16.
+205	/// \param replica_table [33] int32, see replica_moves; its entries name rows of the banks past the first 32.
+206	/// \param local_start first global expert id of this rank.
+207	/// \param num_blocks persistent grid size: the device's SM count, at most MAX_CTAS.
+208	inline void muse_spark_nvfp4_experts_forward(
+209	    tvm::ffi::TensorView hidden_states,
+210	    tvm::ffi::TensorView topk_ids,
+211	    tvm::ffi::TensorView topk_weights,
+212	    tvm::ffi::TensorView replica_table,
+213	    tvm::ffi::TensorView w13,
+214	    tvm::ffi::TensorView w2,
+215	    tvm::ffi::TensorView w13_scale,
+216	    tvm::ffi::TensorView w2_scale,
+217	    tvm::ffi::TensorView post_norm_weight,
+218	    tvm::ffi::TensorView inter,
+219	    tvm::ffi::TensorView zbuf,
+220	    tvm::ffi::TensorView token_tiles,
+221	    tvm::ffi::TensorView inter_tiles,
+222	    tvm::ffi::TensorView prev_routes,
+223	    tvm::ffi::TensorView ctrl,
+224	    tvm::ffi::TensorView out,
+225	    int64_t local_start,
+226	    int64_t num_blocks) {
+227	  using namespace host;
+228	
+229	  auto num_tokens = SymbolicSize{"num_tokens"};
+230	  auto device = SymbolicDevice{};
+231	  device.set_options<kDLCUDA>();
+232	  TensorMatcher({num_tokens, HD}).with_dtype<bf16_t>().with_device(device).verify(hidden_states).verify(out);
+233	  TensorMatcher({num_tokens, ROW_SLOTS}).with_dtype<int32_t>().with_device(device).verify(topk_ids);
+234	  TensorMatcher({num_tokens, ROW_SLOTS}).with_dtype<fp32_t>().with_device(device).verify(topk_weights);
+235	  TensorMatcher({1 + MAXRANKS * RMAX}).with_dtype<int32_t>().with_device(device).verify(replica_table);
+236	  const int64_t total_tokens = num_tokens.unwrap();
+237	  // One launch: the route lists live in shared memory (MAXM tokens), and the A-only builds hold fewer.
+238	#ifdef A_PATH_ONLY
+239	  constexpr int64_t max_tokens = MAX_CALL_TOKENS;
+240	#else
+241	  constexpr int64_t max_tokens = MAXM;
+242	#endif
+243	  CHECK_HOST(total_tokens <= max_tokens) << "this build takes at most " << max_tokens << " tokens";
+244	  if (total_tokens == 0) {
+245	    return;
+246	  }
+247	
+248	  CUtensorMap maps[4];
+249	  Params p = shared_params(
+250	      {w13, w2, w13_scale, w2_scale, post_norm_weight, inter, zbuf, token_tiles, inter_tiles, prev_routes, ctrl},
+251	      device,
+252	      local_start,
+253	      num_blocks,
+254	      maps);
+255	  p.M = static_cast<int>(total_tokens);
+256	  p.dqgrab = p.M == 1 ? 1 : 2;
+257	  p.x = static_cast<const __nv_bfloat16*>(hidden_states.data_ptr());
+258	  p.ids = static_cast<const int*>(topk_ids.data_ptr());
+259	  p.topw = static_cast<const float*>(topk_weights.data_ptr());
+260	  p.rep = static_cast<const int*>(replica_table.data_ptr());
+261	  p.out = static_cast<__nv_bfloat16*>(out.data_ptr());
+262	  LaunchKernel(static_cast<uint32_t>(num_blocks), NTHREADS, device.unwrap(), SMEM_BYTES)(
+263	      moe_kernel, p, maps[0], maps[1], maps[2], maps[3]);
+264	}
+265	
+266	#endif
+267	
+268	}  // namespace sglang

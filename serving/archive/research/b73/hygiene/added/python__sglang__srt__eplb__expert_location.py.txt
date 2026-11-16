@@ -1,0 +1,15 @@
+72	    # (layers, num_logical_experts) int32, the physical expert of each logical expert;
+73	    # None when a logical expert has several copies.
+74	    logical_to_single_physical_map: Optional[torch.Tensor] = None
+204	        current = get_global_expert_location_metadata()
+217	                # None before the first placement exists.
+218	                physical_to_logical_map=(
+219	                    None if current is None else current.physical_to_logical_map
+220	                ),
+294	        logical_to_single_physical_map = None
+295	        if bool((logical_to_all_physical_map_num_valid == 1).all()):
+296	            logical_to_single_physical_map = (
+297	                logical_to_all_physical_map_padded[:, :, 0].to(torch.int32).contiguous()
+298	            )
+321	            logical_to_single_physical_map=logical_to_single_physical_map,
+343	            "logical_to_single_physical_map",

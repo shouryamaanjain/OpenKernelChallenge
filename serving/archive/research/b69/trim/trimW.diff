@@ -1,0 +1,419 @@
+diff --git a/python/sglang/srt/layers/layernorm_sp.py b/python/sglang/srt/layers/layernorm_sp.py
+index 09a2d13..f3785f3 100644
+--- a/python/sglang/srt/layers/layernorm_sp.py
++++ b/python/sglang/srt/layers/layernorm_sp.py
+@@ -35,13 +35,11 @@ nothing in this module executes.
+ 
+ from __future__ import annotations
+ 
+-import functools
+ from typing import Optional
+ 
+ import msgspec
+ import torch
+ 
+-from sglang.srt.environ import envs
+ from sglang.srt.model_executor.runner_backend_utils.breakable_cuda_graph import (
+     eager_on_graph,
+ )
+@@ -88,28 +86,19 @@ class _SPModelConfig(msgspec.Struct, frozen=True):
+     # Run the plain collectives between the segments of a breakable prefill
+     # graph instead of capturing them.
+     eager_collectives: bool = False
+-    # Bytes of one hidden-state row; nonzero selects the block-cyclic row layout
+-    # and pipelines the participant linears' collectives (needs eager_collectives).
+-    pipelined_row_bytes: int = 0
+ 
+ 
+ _sp_config = _SPModelConfig()
+ 
+ 
+ def configure_sp(
+-    *,
+-    min_tokens: int,
+-    fused_collectives: bool,
+-    eager_collectives: bool = False,
+-    pipelined_row_bytes: int = 0,
++    *, min_tokens: int, fused_collectives: bool, eager_collectives: bool = False
+ ) -> None:
+-    assert eager_collectives or not pipelined_row_bytes
+     global _sp_config
+     _sp_config = _SPModelConfig(
+         min_tokens=min_tokens,
+         fused_collectives=fused_collectives,
+         eager_collectives=eager_collectives,
+-        pipelined_row_bytes=pipelined_row_bytes,
+     )
+ 
+ 
+@@ -152,51 +141,11 @@ def sp_num_tokens() -> int:
+     return _sp_state.num_tokens
+ 
+ 
+-# --- row layout ---------------------------------------------------------------
+-# The padded sequence is cut into `parts` equal sub-blocks and every rank holds
+-# its 1/tp slice of each one, in order (block-cyclic; one part is the contiguous
+-# split). A collective over one sub-block then moves a contiguous token range,
+-# so a participant linear can run its GEMM on the sub-blocks that have arrived
+-# while the others are in flight.
+-
+-# Sub-collective size and count cap. Arbitrary; no measurement behind either.
+-_PIPELINE_MIN_PART_BYTES = 64 << 20
+-_PIPELINE_MAX_PARTS = 4
+-
+-
+-def _pipelined_row_bytes() -> int:
+-    # The deterministic reduce-scatter is an all-reduce, whose summation order
+-    # follows an element's offset in the message: sub-blocks chosen by row count
+-    # would make a token's sum depend on the batch.
+-    if envs.SGLANG_ENABLE_DETERMINISTIC_INFERENCE.get():
+-        return 0
+-    return _sp_config.pipelined_row_bytes
+-
+-
+-def _padding_multiple(tp_size: int) -> int:
+-    # Every part count then divides a shard.
+-    return tp_size * (_PIPELINE_MAX_PARTS if _pipelined_row_bytes() else 1)
+-
+-
+-def _sp_parts(padded_tokens: int) -> int:
+-    """Sub-blocks of an SP forward of ``padded_tokens`` rows: a power of two that
+-    depends on the row count alone, so every site of one forward agrees, on CUDA
+-    graph replay included."""
+-    num_bytes = padded_tokens * _pipelined_row_bytes()
+-    parts = 1
+-    while (
+-        parts < _PIPELINE_MAX_PARTS
+-        and num_bytes >= 2 * parts * _PIPELINE_MIN_PART_BYTES
+-    ):
+-        parts *= 2
+-    return parts
+-
+-
+ # --- entry scatter / exit gather (once per forward, at the boundary) ----------
+ def sp_entry_scatter(hidden_states: torch.Tensor) -> torch.Tensor:
+     """Shard the replicated ``[M, h]`` hidden states along the token dim.
+ 
+-    Pads M up to the layout's multiple; the padding rows are dropped by the exit
++    Pads M up to a multiple of tp_size; the padding rows are dropped by the exit
+     gather. The input is replicated across the TP group, so this is a local slice.
+     """
+     num_tokens = hidden_states.shape[0]
+@@ -205,44 +154,20 @@ def sp_entry_scatter(hidden_states: torch.Tensor) -> torch.Tensor:
+     tp_size = tp_group.world_size
+     if tp_size == 1:
+         return hidden_states
+-    padded = ceil_align(num_tokens, _padding_multiple(tp_size))
++    padded = ceil_align(num_tokens, tp_size)
+     if padded != num_tokens:
+         hidden_states = torch.nn.functional.pad(
+             hidden_states, (0, 0, 0, padded - num_tokens)
+         )
+-    blocks = hidden_states.reshape(
+-        _sp_parts(padded), tp_size, -1, *hidden_states.shape[1:]
+-    )
+-    shard = blocks[:, tp_group.rank_in_group]
+-    return shard.reshape(padded // tp_size, *hidden_states.shape[1:]).contiguous()
++    return hidden_states.tensor_split(tp_size)[tp_group.rank_in_group].contiguous()
+ 
+ 
+-def _all_gather_into(output: torch.Tensor, shard: torch.Tensor, parts: int) -> None:
+-    """One all-gather per row sub-block. With the forward's part count the output
+-    is in token order; with 1 it is the ranks' shards end to end."""
+-    tp_group = get_parallel().tp_group
+-    rows = shard.shape[0] // parts
+-    block = rows * tp_group.world_size
+-    for part in range(parts):
+-        tp_group.all_gather_into_tensor(
+-            output[part * block : (part + 1) * block],
+-            shard[part * rows : (part + 1) * rows],
+-        )
++def _all_gather_into(output: torch.Tensor, shard: torch.Tensor) -> None:
++    get_parallel().tp_group.all_gather_into_tensor(output, shard)
+ 
+ 
+-def _reduce_scatter_into(
+-    output: torch.Tensor, partial: torch.Tensor, parts: int
+-) -> None:
+-    """One reduce-scatter per row sub-block; the row orders mirror
+-    ``_all_gather_into``."""
+-    tp_group = get_parallel().tp_group
+-    rows = output.shape[0] // parts
+-    block = rows * tp_group.world_size
+-    for part in range(parts):
+-        tp_group.reduce_scatter_tensor(
+-            output[part * rows : (part + 1) * rows],
+-            partial[part * block : (part + 1) * block],
+-        )
++def _reduce_scatter_into(output: torch.Tensor, partial: torch.Tensor) -> None:
++    get_parallel().tp_group.reduce_scatter_tensor(output, partial)
+ 
+ 
+ def _zero_output(output: torch.Tensor, *_) -> None:
+@@ -259,57 +184,48 @@ _eager_reduce_scatter_into = eager_on_graph(capture_stub=_zero_output)(
+ )
+ 
+ 
+-def _gather(shard: torch.Tensor, parts: int) -> torch.Tensor:
+-    shard = shard.contiguous()
+-    output = shard.new_empty(
+-        (shard.shape[0] * get_parallel().tp_group.world_size, *shard.shape[1:])
++def sp_exit_gather(hidden_states: torch.Tensor, num_tokens: int) -> torch.Tensor:
++    """g: all-gather the per-rank shards back to the full sequence along dim 0,
++    then narrow to ``num_tokens`` (dropping the entry-scatter padding)."""
++    tp_group = get_parallel().tp_group
++    tp_size = tp_group.world_size
++    if tp_size == 1:
++        return hidden_states[:num_tokens]
++    hidden_states = hidden_states.contiguous()
++    output = hidden_states.new_empty(
++        (hidden_states.shape[0] * tp_size, *hidden_states.shape[1:])
+     )
+     if _sp_config.eager_collectives:
+-        _eager_all_gather_into(output, shard, parts)
++        _eager_all_gather_into(output, hidden_states)
+     else:
+-        _all_gather_into(output, shard, parts)
+-    return output
++        _all_gather_into(output, hidden_states)
++    return output[:num_tokens]
+ 
+ 
+-def _scatter(partial: torch.Tensor, parts: int) -> torch.Tensor:
++def sp_reduce_scatter(partial: torch.Tensor) -> torch.Tensor:
++    """g-bar: sum the per-rank ``[M_pad, h]`` partials across the TP group and
++    keep this rank's ``[M_pad / tp, h]`` shard. ``M_pad`` is a multiple of tp_size."""
+     partial = partial.contiguous()
+     output = partial.new_empty(
+         (partial.shape[0] // get_parallel().tp_group.world_size, *partial.shape[1:])
+     )
+     if _sp_config.eager_collectives:
+-        _eager_reduce_scatter_into(output, partial, parts)
++        _eager_reduce_scatter_into(output, partial)
+     else:
+-        _reduce_scatter_into(output, partial, parts)
++        _reduce_scatter_into(output, partial)
+     return output
+ 
+ 
+-def sp_exit_gather(hidden_states: torch.Tensor, num_tokens: int) -> torch.Tensor:
+-    """g: all-gather the per-rank shards back to the full sequence along dim 0,
+-    then narrow to ``num_tokens`` (dropping the entry-scatter padding)."""
+-    tp_size = get_parallel().tp_group.world_size
+-    if tp_size == 1:
+-        return hidden_states[:num_tokens]
+-    parts = _sp_parts(hidden_states.shape[0] * tp_size)
+-    return _gather(hidden_states, parts)[:num_tokens]
+-
+-
+-def sp_reduce_scatter(partial: torch.Tensor) -> torch.Tensor:
+-    """g-bar: sum the per-rank ``[M_pad, h]`` partials across the TP group and
+-    keep this rank's ``[M_pad / tp, h]`` shard. ``M_pad`` is a multiple of the
+-    layout's padding multiple."""
+-    return _scatter(partial, _sp_parts(partial.shape[0]))
+-
+-
+ def sp_gather_shards(shard: torch.Tensor) -> torch.Tensor:
+-    """All-gather the ranks' shards end to end, in one collective. The rows are
+-    in token order only in the contiguous layout; pair with
+-    ``sp_reduce_scatter_shards`` for work that does not depend on the row order."""
+-    return _gather(shard, 1)
++    """All-gather the ranks' shards end to end, in one collective (token order)."""
++    return sp_exit_gather(
++        shard, num_tokens=shard.shape[0] * get_parallel().tp_group.world_size
++    )
+ 
+ 
+ def sp_reduce_scatter_shards(partial: torch.Tensor) -> torch.Tensor:
+     """Inverse of ``sp_gather_shards`` for per-rank partial sums: one collective."""
+-    return _scatter(partial, 1)
++    return sp_reduce_scatter(partial)
+ 
+ 
+ def warm_up_collectives() -> None:
+@@ -322,7 +238,6 @@ def warm_up_collectives() -> None:
+     gathered = shard.new_empty(1024 * tp_group.world_size)
+     tp_group.all_gather_into_tensor(gathered, shard)
+     tp_group.reduce_scatter_tensor(shard, gathered)
+-    _collective_stream(shard.device.index)
+ 
+ 
+ def maybe_exit_gather(
+@@ -373,16 +288,12 @@ def sp_fused_matmul_eligible(linear) -> bool:
+     path. Both require an unquantized, bias-free bf16/fp16 linear. The decision
+     depends only on static layer properties and is identical across TP ranks.
+     """
+-    if not _sp_config.fused_collectives or not (
+-        _HAS_TORCH_SYMM_MEM_FUSED or getattr(linear, "_sp_use_cutlass", False)
++    if (
++        not _sp_config.fused_collectives
++        or not (_HAS_TORCH_SYMM_MEM_FUSED or getattr(linear, "_sp_use_cutlass", False))
++        or linear.bias is not None
+     ):
+         return False
+-    return _is_plain_half_linear(linear)
+-
+-
+-def _is_plain_half_linear(linear) -> bool:
+-    if linear.bias is not None:
+-        return False
+     from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
+ 
+     if not isinstance(linear.quant_method, UnquantizedLinearMethod):
+@@ -390,100 +301,18 @@ def _is_plain_half_linear(linear) -> bool:
+     return linear.weight.dtype in (torch.bfloat16, torch.float16)
+ 
+ 
+-# --- pipelined matmul + collective for the participant linears (eager route) --
+-# The sub-collectives run on a side stream, so the GEMM of one sub-block overlaps
+-# the transfer of the others. Rows are independent in both the GEMM and the
+-# collective: outputs equal a gather or scatter around one GEMM wherever the
+-# GEMM library computes a row the same way at both row counts.
+-
+-
+-def _pipelines(linear, padded_tokens: int) -> bool:
+-    return _sp_parts(padded_tokens) > 1 and _is_plain_half_linear(linear)
+-
+-
+-@functools.cache
+-def _collective_stream(device_index: int) -> torch.cuda.Stream:
+-    # High priority: a collective's few blocks start ahead of a GEMM that fills
+-    # the device.
+-    return torch.cuda.Stream(device=device_index, priority=-1)
+-
+-
+-def _gather_matmul_into(
+-    output: torch.Tensor, shard: torch.Tensor, linear, parts: int
+-) -> None:
+-    """output [tp * rows, N] = all_gather(shard [rows, K]) @ weight.T, token order.
+-
+-    Relies on a blocking collective running on the calling stream without
+-    blocking the host (PyNccl, and torch.distributed's NCCL backend); a
+-    collective that blocked the host would serialize the sub-blocks."""
+-    tp_group = get_parallel().tp_group
+-    rows = shard.shape[0] // parts
+-    block = rows * tp_group.world_size
+-    main, side = torch.cuda.current_stream(), _collective_stream(shard.device.index)
+-    side.wait_stream(main)
+-    gathered = shard.new_empty((parts * block, shard.shape[1]))
+-    arrivals = []
+-    for part in range(parts):
+-        with torch.cuda.stream(side):
+-            tp_group.all_gather_into_tensor(
+-                gathered[part * block : (part + 1) * block],
+-                shard[part * rows : (part + 1) * rows],
+-            )
+-        arrivals.append(side.record_event())
+-    for part, arrival in enumerate(arrivals):
+-        main.wait_event(arrival)
+-        span = slice(part * block, (part + 1) * block)
+-        linear.quant_method.apply_into(linear, gathered[span], output[span])
+-
+-
+-def _matmul_reduce_scatter_into(
+-    output: torch.Tensor, x: torch.Tensor, linear, parts: int
+-) -> None:
+-    """output [rows, N] = reduce_scatter(x [tp * rows, K] @ weight.T), sum."""
+-    tp_group = get_parallel().tp_group
+-    rows = output.shape[0] // parts
+-    block = rows * tp_group.world_size
+-    main, side = torch.cuda.current_stream(), _collective_stream(x.device.index)
+-    # Kept until the main stream has joined the side stream.
+-    partials = []
+-    for part in range(parts):
+-        partial = linear.quant_method.apply(
+-            linear, x[part * block : (part + 1) * block], None
+-        )
+-        side.wait_stream(main)
+-        with torch.cuda.stream(side):
+-            tp_group.reduce_scatter_tensor(
+-                output[part * rows : (part + 1) * rows], partial
+-            )
+-        partials.append(partial)
+-    # The join also keeps the group's collectives in one order on every rank:
+-    # nothing else of it may be in flight while the side stream has work.
+-    main.wait_stream(side)
+-
+-
+-_eager_gather_matmul_into = eager_on_graph(capture_stub=_zero_output)(
+-    _gather_matmul_into
+-)
+-_eager_matmul_reduce_scatter_into = eager_on_graph(capture_stub=_zero_output)(
+-    _matmul_reduce_scatter_into
+-)
+-
+-
+ def _all_to_all_matmul_into(
+-    output: torch.Tensor, x: torch.Tensor, full_weight: torch.Tensor, parts: int
++    output: torch.Tensor, x: torch.Tensor, full_weight: torch.Tensor
+ ) -> None:
+     """output [rows, N] = this rank's rows of sum over ranks (x_r @ weight_r.T), with
+     x [tp * rows, K] this rank's inputs and full_weight [N, tp * K] rank-major."""
+     tp_group = get_parallel().tp_group
+     tp_size, rows = tp_group.world_size, output.shape[0]
+     width = x.shape[1]
+-    # Group each owner's rows: its slice of every sub-block, in its shard's order.
+-    outgoing = x.view(parts, tp_size, rows // parts, width).transpose(0, 1)
+-    outgoing = outgoing.reshape(tp_size * rows, width)
+-    incoming = torch.empty_like(outgoing)
++    incoming = torch.empty_like(x)
+     # Flat views: PyNccl's all_to_all_single (used while graph capture enables it)
+     # cuts dim 0 into chunks of numel / tp elements.
+-    tp_group.all_to_all_single(incoming.view(-1), outgoing.view(-1))
++    tp_group.all_to_all_single(incoming.view(-1), x.view(-1))
+     # Chunk r of incoming is rank r's inputs for this rank's rows: side by side
+     # they are the full-width input.
+     features = incoming.view(tp_size, rows, width).transpose(0, 1)
+@@ -506,11 +335,11 @@ def sp_all_to_all_matmul(x: torch.Tensor, full_weight: torch.Tensor) -> torch.Te
+     tp_size = get_parallel().tp_group.world_size
+     x = x.contiguous()
+     num_tokens = x.shape[0]
+-    padded = ceil_align(num_tokens, _padding_multiple(tp_size))
++    padded = ceil_align(num_tokens, tp_size)
+     if padded != num_tokens:
+         x = torch.nn.functional.pad(x, (0, 0, 0, padded - num_tokens))
+     output = x.new_empty((padded // tp_size, full_weight.shape[0]))
+-    _eager_all_to_all_matmul_into(output, x, full_weight, _sp_parts(padded))
++    _eager_all_to_all_matmul_into(output, x, full_weight)
+     return output
+ 
+ 
+@@ -548,12 +377,6 @@ def column_parallel_g_matmul(
+             group_name=group_name,
+         )
+         return mm_outputs[0][:num_tokens]
+-    padded = input_parallel.shape[0] * get_parallel().tp_group.world_size
+-    if _pipelines(linear, padded):
+-        shard = input_parallel.contiguous()
+-        output = shard.new_empty((padded, linear.weight.shape[0]))
+-        _eager_gather_matmul_into(output, shard, linear, _sp_parts(padded))
+-        return output[:num_tokens]
+     gathered = sp_exit_gather(input_parallel, num_tokens=num_tokens)
+     return linear.quant_method.apply(linear, gathered, bias)
+ 
+@@ -563,14 +386,14 @@ def row_parallel_gbar_matmul(linear, input_: torch.Tensor, bias) -> torch.Tensor
+ 
+     Computes ``input_ @ weight.T`` and reduce-scatters (sum) the result across the
+     TP group along dim 0, leaving this rank's ``[M_pad/tp, h]`` shard. The token
+-    dim is padded to the layout's multiple (padding rows are zeros, dropped by the
++    dim is padded to a multiple of tp_size (padding rows are zeros, dropped by the
+     exit gather). Eligible Muse Spark layers use one CUTLASS GEMM with a
+     multicast reduce-scatter epilogue; other models retain their existing path.
+     """
+     tp_size = linear.tp_group.world_size if linear.tp_group is not None else 1
+     x = input_.contiguous()
+     num_tokens = x.shape[0]
+-    padded = ceil_align(num_tokens, _padding_multiple(tp_size))
++    padded = ceil_align(num_tokens, tp_size)
+     if padded != num_tokens:
+         x = torch.nn.functional.pad(x, (0, 0, 0, padded - num_tokens))
+     if sp_fused_matmul_eligible(linear):
+@@ -596,8 +419,4 @@ def row_parallel_gbar_matmul(linear, input_: torch.Tensor, bias) -> torch.Tensor
+             scatter_dim=0,
+             group_name=group_name,
+         )
+-    if tp_size > 1 and _pipelines(linear, padded):
+-        output = x.new_empty((padded // tp_size, linear.weight.shape[0]))
+-        _eager_matmul_reduce_scatter_into(output, x, linear, _sp_parts(padded))
+-        return output
+     return sp_reduce_scatter(linear.quant_method.apply(linear, x, bias))

@@ -1,0 +1,20 @@
+249	        "TP4/EP4 or TP8/EP8 on NVLink/NVSwitch, with the FlashInfer TRT-LLM MoE "
+250	        "runner and FlashInfer A2A or MegaMoE, or with the Marlin runner.",
+252	    layernorm_sp_min_tokens: A[
+253	        Optional[int],
+254	        "Prefill forwards with fewer rows stay replicated under --enable-layernorm-sp. "
+255	        "Default: 4096 for Muse Spark with the Marlin runner, else 0.",
+256	    ] = None
+257	    layernorm_sp_lend_experts: A[
+258	        bool,
+259	        "Muse Spark, --enable-layernorm-sp, Marlin runner: in large prefill passes the "
+260	        "busiest ranks lend experts to the idlest (CUDA IPC). Not with EPLB or "
+261	        "deterministic inference.",
+262	    ] = False
+263	    layernorm_sp_expert_replicas: A[
+264	        int,
+265	        "With --layernorm-sp-lend-experts: rows per rank and layer (1-4, 28 MB each) "
+266	        "holding copies of other ranks' experts, chosen from the routing of the "
+267	        "layer's first lending pass. Calls of up to 1,024 tokens then move routed "
+268	        "experts from the busiest ranks to the copies.",
+269	    ] = 0

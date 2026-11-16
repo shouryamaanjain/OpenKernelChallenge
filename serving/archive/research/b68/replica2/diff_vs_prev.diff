@@ -1,0 +1,354 @@
+--- ../replica/src/nvfp4_experts.cuh	2026-11-16 01:54:00.098447042 +0000
++++ src_m/nvfp4_experts.cuh	2026-11-16 03:35:53.221111511 +0000
+@@ -194,11 +194,13 @@
+ constexpr int RMAX = 4;      // replica rows a bank can hold after its NEXP own experts
+ constexpr int MAXRANKS = 8;  // replica_moves packs one byte per rank into a 64-bit word
+ constexpr int NO_ID = 1 << 30;
+-// The token builds of at most 32 tokens take replicas; warp 0 holds all their ids at kernel start.
++// The token builds take replicas. Those of at most 32 tokens decide the moves in warp 0 at kernel start, which
++// holds all their ids; the wide build after every warp has read its ids.
++constexpr bool REPLICAS = !ROUTE_ROWS;
+ #ifdef A_PATH_ONLY
+-constexpr bool REPLICAS = true;
++constexpr bool REPLICAS_EARLY = REPLICAS;
+ #else
+-constexpr bool REPLICAS = false;
++constexpr bool REPLICAS_EARLY = false;
+ #endif
+ 
+ struct Desc {
+@@ -261,8 +263,12 @@
+   // Replicas (see replica_moves), per call:
+   unsigned char amap[NEXP];  // bank row a slot's weights and scales come from: its own, or a replica row
+   unsigned lent;             // own slots whose routes the host of their replica computes
+-  int hg[RMAX];              // per replica row: the global id it computes in slot ha, NO_ID if idle
++  // Per replica row: the global id it computes in slot ha, NO_ID if idle. Wide build: the id its row holds.
++  int hg[RMAX];
+   unsigned char ha[RMAX];
++  // Wide build: the call's routed experts per rank, and warp 0's copy of the table for the other warps.
++  unsigned tm[MAXRANKS];
++  int nrep, rep[MAXRANKS * RMAX];
+ };
+ 
+ // The (token, slot) pair, or the row, at position i of the per-expert lists (expert e's start at S.off[e]).
+@@ -275,15 +281,22 @@
+   return REPLICAS ? (int)S.amap[e] : e;
+ }
+ 
++// A thread's copy of what local_slot needs of Sched.
++struct Hosted {
++  int hg[RMAX];
++  unsigned ha;  // byte k: Sched::ha[k]
++  unsigned lent;
++};
++
+ // The local slot that computes routes to global expert id in this call, NEXP if another rank does.
+-__device__ __forceinline__ int local_slot(const Sched& S, int id, int local_start) {
++// Wide build, where the moves are not known yet: the own slot, or NEXP + 1 + k for the id of replica row k.
++__device__ __forceinline__ int local_slot(const Hosted& h, int id, int local_start) {
+   const int le = id - local_start;
+-  if (!REPLICAS) return (unsigned)le < (unsigned)NEXP ? le : NEXP;
+-  if ((unsigned)le < (unsigned)NEXP) return (S.lent >> le & 1u) ? NEXP : le;
++  int slot = (unsigned)le < (unsigned)NEXP && !(h.lent >> (le & 31) & 1u) ? le : NEXP;
+ #pragma unroll
+-  for (int k = 0; k < RMAX; k++)
+-    if (id == S.hg[k]) return S.ha[k];
+-  return NEXP;
++  for (int k = 0; REPLICAS && k < RMAX; k++)
++    slot = id == h.hg[k] ? (REPLICAS_EARLY ? (int)(h.ha >> (8 * k) & 255u) : NEXP + 1 + k) : slot;
++  return slot;
+ }
+ 
+ // What this rank's slots compute in a call with replicas.
+@@ -291,6 +304,7 @@
+   unsigned lent;   // as Sched::lent
+   unsigned alias;  // idle own slots that compute a replica row
+   unsigned ha;     // byte k: the alias slot of replica row NEXP + k, NEXP if the row is idle
++  int hg;          // lane k < RMAX: the id replica row NEXP + k computes, NO_ID if idle
+ };
+ 
+ __device__ __forceinline__ int alias_row(unsigned ha, int e) {
+@@ -301,57 +315,69 @@
+   return row;
+ }
+ 
++// A call's routed experts, as replica_moves needs them: accumulated rank by rank.
++struct Routed {
++  unsigned long long counts;  // byte r: experts rank r computes
++  unsigned own;               // this rank's routed experts
++  unsigned entry;             // those of the owner of the lane's table entry
++};
++
++// Adds rank r's routed experts; rank: this rank, ent: the lane's table entry.
++__device__ __forceinline__ void add_rank(Routed& routed, int r, unsigned experts, int rank, int ent) {
++  routed.counts |= (unsigned long long)__popc(experts) << (8 * r);
++  routed.own = r == rank ? experts : routed.own;
++  routed.entry = r == (ent & 255) / NEXP ? experts : routed.entry;
++}
++
+ // Replicas: a rank's bank can hold copies of other ranks' experts, listed for all ranks in table p.rep (count, then
+ // id | host rank << 8 | bank row << 16, most popular first). Per call, one pass in that order: a routed entry moves
+ // to its host if the host then computes fewer experts than the owner did. Every rank reads the same ids and table,
+-// so all agree on who computes each route. Run by all lanes of warp 0; ids: the call's ids, 32 per element.
+-template <int N>
+-__device__ __forceinline__ Moves
+-replica_moves(Sched& S, const int (&ids)[N], int nids, int nent, int ent, int local_start, int lane) {
+-  Moves mv{0u, 0u, NEXP * 0x01010101u};
+-  int hg = NO_ID;
+-  if (nent > 0) {
+-    const int rank = local_start / NEXP, g = ent & 255;
+-    unsigned long long counts = 0;  // byte r: experts rank r computes
+-    unsigned own = 0, routed = 0;
+-#pragma unroll
+-    for (int r = 0; r < MAXRANKS; r++) {
+-      unsigned m = 0;
+-#pragma unroll
+-      for (int j = 0; j < N; j++)
+-        m |= (32 * j + lane < nids && (unsigned)ids[j] / NEXP == (unsigned)r) ? 1u << ((unsigned)ids[j] % NEXP) : 0u;
+-      m = __reduce_or_sync(FULL, m);
+-      counts |= (unsigned long long)__popc(m) << (8 * r);
+-      own = r == rank ? m : own;
+-      routed = r == g / NEXP ? m : routed;
+-    }
+-    unsigned todo = __ballot_sync(FULL, lane < nent && (routed >> (g % NEXP) & 1u));
+-    while (todo) {
+-      const int en = __shfl_sync(FULL, ent, __ffs(todo) - 1);
+-      todo &= todo - 1;
+-      const int eg = en & 255, host = en >> 8 & 255, owner = eg / NEXP;
+-      if ((int)(counts >> (8 * host) & 255) + 1 < (int)(counts >> (8 * owner) & 255)) {
+-        counts += (1ull << (8 * host)) - (1ull << (8 * owner));
+-        if (owner == rank) mv.lent |= 1u << (eg % NEXP);
+-        if (host == rank) {
+-          // an idle slot always exists: the host computes fewer than NEXP experts
+-          const int k = (en >> 16) - NEXP, a = __ffs((~own | mv.lent) & ~mv.alias) - 1;
+-          mv.alias |= 1u << a;
+-          mv.ha = (mv.ha & ~(255u << (8 * k))) | (unsigned)a << (8 * k);
+-          hg = lane == k ? eg : hg;
+-        }
++// so all agree on who computes each route. Run by all lanes of a warp; ent: the lane's table entry.
++__device__ __forceinline__ Moves replica_moves(const Routed& routed, int nent, int ent, int rank, int lane) {
++  Moves mv{0u, 0u, NEXP * 0x01010101u, NO_ID};
++  unsigned long long counts = routed.counts;
++  unsigned todo = __ballot_sync(FULL, lane < nent && (routed.entry >> ((ent & 255) % NEXP) & 1u));
++  while (todo) {
++    const int en = __shfl_sync(FULL, ent, __ffs(todo) - 1);
++    todo &= todo - 1;
++    const int eg = en & 255, host = en >> 8 & 255, owner = eg / NEXP;
++    if ((int)(counts >> (8 * host) & 255) + 1 < (int)(counts >> (8 * owner) & 255)) {
++      counts += (1ull << (8 * host)) - (1ull << (8 * owner));
++      if (owner == rank) mv.lent |= 1u << (eg % NEXP);
++      if (host == rank) {
++        // an idle slot always exists: the host computes fewer than NEXP experts
++        const int k = (en >> 16) - NEXP, a = __ffs((~routed.own | mv.lent) & ~mv.alias) - 1;
++        mv.alias |= 1u << a;
++        mv.ha = (mv.ha & ~(255u << (8 * k))) | (unsigned)a << (8 * k);
++        mv.hg = lane == k ? eg : mv.hg;
+       }
+     }
+   }
+-  S.amap[lane] = (unsigned char)alias_row(mv.ha, lane);
+-  if (lane < RMAX) {
+-    S.hg[lane] = hg;
+-    S.ha[lane] = (unsigned char)(mv.ha >> (8 * lane) & 255u);
+-  }
+-  if (lane == 0) S.lent = mv.lent;
+   return mv;
+ }
+ 
++// Adds id to a thread's routed experts per rank, two ranks per word.
++__device__ __forceinline__ void see_id(unsigned long long (&seen)[MAXRANKS / 2], int id, bool valid) {
++#pragma unroll
++  for (int q = 0; q < MAXRANKS / 2; q++)
++    seen[q] |= valid && (unsigned)id / (2 * NEXP) == (unsigned)q ? 1ull << ((unsigned)id % (2 * NEXP)) : 0ull;
++}
++
++// The routed experts of a call whose ids one warp holds, 32 per element of ids (a lane's ids below nids count).
++template <int N>
++__device__ __forceinline__ Routed routed_experts(const int (&ids)[N], int nids, int rank, int ent, int lane) {
++  Routed routed{};
++#pragma unroll
++  for (int r = 0; r < MAXRANKS; r++) {
++    unsigned m = 0;
++#pragma unroll
++    for (int j = 0; j < N; j++)
++      m |= (32 * j + lane < nids && (unsigned)ids[j] / NEXP == (unsigned)r) ? 1u << ((unsigned)ids[j] % NEXP) : 0u;
++    add_rank(routed, r, __reduce_or_sync(FULL, m), rank, ent);
++  }
++  return routed;
++}
++
+ constexpr int RING_OFF = 0;
+ constexpr int PART_OFF = RING_OFF + NSLOT * SLOT;  // partial sums [NPART][NCW][32 lanes] float4
+ constexpr int BAR_OFF = PART_OFF + NPART * NCW * 32 * 16;
+@@ -858,9 +884,8 @@
+ #else
+     const bool w = d.kind >= 3;
+ #endif
+-    const uint8_t* base =
+-        ph == 0 ? p.w1 + ((size_t)bank_row(S, d.e) * NMT1 + d.mt) * ASTG
+-                : p.w2 + ((size_t)bank_row(S, d.e) * NMT2 + d.mt) * ASTG;
++    const uint8_t* base = ph == 0 ? p.w1 + ((size_t)bank_row(S, d.e) * NMT1 + d.mt) * ASTG
++                                  : p.w2 + ((size_t)bank_row(S, d.e) * NMT2 + d.mt) * ASTG;
+     for (int st = 0; st < (w ? WSTAGES : 1); st++, n++) {
+       const int slot = n % NSLOT;
+       const uint32_t full = bars_s + slot * 8, empty = bars_s + (NSLOT + slot) * 8,
+@@ -893,7 +918,7 @@
+         mbar_expect_tx(full, wmt(d.nv) * GRAN);  // the token tile: the loader warp's own arrival and bytes
+         // the unit's m-tiles x granule st: one box of the [m-tile row][granule][1152 B] view of the expert bank
+         const CUtensorMap* tm = ph == 0 ? (wide ? tm1w : tm1) : (wide ? tm2w : tm2);
+-        tma_load3_ef(dst, tm, 0, st, d.e * (ph == 0 ? NMT1 : NMT2) + d.mt, full, pol);
++        tma_load3_ef(dst, tm, 0, st, bank_row(S, d.e) * (ph == 0 ? NMT1 : NMT2) + d.mt, full, pol);
+       }
+     }
+   };
+@@ -1966,7 +1991,11 @@
+         if (!S.early2) {  // (else requested at kernel start, with the loader's arrival)
+           mbar_expect_tx(bars_s + 8, ASTG);
+           tma_load_ef(
+-              ring_s + SLOT, p.w1 + ((size_t)bank_row(S, d1.e) * NMT1 + d1.mt) * ASTG, ASTG, bars_s + 8, l2_evict_first());
++              ring_s + SLOT,
++              p.w1 + ((size_t)bank_row(S, d1.e) * NMT1 + d1.mt) * ASTG,
++              ASTG,
++              bars_s + 8,
++              l2_evict_first());
+ #ifdef EARLYARR
+           mbar_arrive(bars_s + 8);
+ #endif
+@@ -2015,8 +2044,10 @@
+ #pragma unroll
+   for (int j = 1; j < NIDW; j++)
+     idw[j] = (warp == 0 && 32 * j + lane < npairs) ? __ldg(p.ids + 32 * j + lane) : 0;
+-  const int rep_n = warp == 0 ? __ldg(p.rep) : 0, rep_e = warp == 0 ? __ldg(p.rep + 1 + lane) : 0;
+ #endif
++  // the replica table, read by warp 0: its count and, per lane, an entry
++  const bool reps = REPLICAS && warp == 0;
++  int rep_n = reps ? __ldg(p.rep) : 0, rep_e = reps ? __ldg(p.rep + 1 + lane) : 0;
+ 
+   if (tid == 0) {
+     for (int s = 0; s < NSLOT; s++) {
+@@ -2041,9 +2072,26 @@
+     S.prdone = 0;
+     S.cdone = 0;
+   }
++  Moves mv{0u, 0u, NEXP * 0x01010101u, NO_ID};
+ #ifdef A_PATH_ONLY
+-  Moves mv{};
+-  if (warp == 0) mv = replica_moves(S, idw, npairs, rep_n, rep_e, p.local_start, lane);
++  if (REPLICAS && warp == 0) {
++    Routed routed{};
++    if (rep_n > 0) routed = routed_experts(idw, npairs, p.local_start / NEXP, rep_e, lane);
++    mv = replica_moves(routed, rep_n, rep_e, p.local_start / NEXP, lane);
++  }
++#else
++  if (REPLICAS && warp == 0) {
++    // the ids this rank's replica rows hold, for the fill below; the moves follow once all ids are read
++    const bool here = lane < rep_n && (rep_e >> 8 & 255) == p.local_start / NEXP;
++#pragma unroll
++    for (int k = 0; k < RMAX; k++) {
++      const int id = __reduce_max_sync(FULL, here && (rep_e >> 16) == NEXP + k ? rep_e & 255 : -1);
++      if (lane == k) S.hg[k] = id < 0 ? NO_ID : id;
++    }
++    if (lane < MAXRANKS) S.tm[lane] = 0u;
++    S.rep[lane] = rep_e;
++    if (lane == 0) S.nrep = rep_n;
++  }
+ #endif
+ #if defined(A_PATH_ONLY) && !defined(MPASS)
+   // One token: every routed expert has one token, so build_order's expert order is ascending local index and this
+@@ -2071,8 +2119,7 @@
+       if (a1 > a0) {
+         const int e = (int)__fns(lm, 0, a0 / NMT1 + 1), mt = a0 % NMT1;
+         mbar_expect_tx(bars_s, ASTG);
+-        tma_load_ef(
+-            ring_s, p.w1 + ((size_t)alias_row(mv.ha, e) * NMT1 + mt) * ASTG, ASTG, bars_s, l2_evict_first());
++        tma_load_ef(ring_s, p.w1 + ((size_t)alias_row(mv.ha, e) * NMT1 + mt) * ASTG, ASTG, bars_s, l2_evict_first());
+ #ifdef EARLYARR
+         mbar_arrive(bars_s);
+ #endif
+@@ -2091,13 +2138,36 @@
+     }
+   }
+ #endif
++#ifdef A_PATH_ONLY
++  if (REPLICAS && warp == 0) {  // (after the first weights are requested: the other warps read these past the barrier)
++    S.amap[lane] = (unsigned char)alias_row(mv.ha, lane);
++    if (lane < RMAX) {
++      S.hg[lane] = mv.hg;
++      S.ha[lane] = (unsigned char)(mv.ha >> (8 * lane) & 255u);
++    }
++    if (lane == 0) S.lent = mv.lent;
++  }
++#endif
+   __syncthreads();
++  Hosted hosted{};
++  if (REPLICAS) {
++#pragma unroll
++    for (int k = 0; k < RMAX; k++) {
++      hosted.hg[k] = S.hg[k];
++      hosted.ha |= REPLICAS_EARLY ? (unsigned)S.ha[k] << (8 * k) : 0u;
++    }
++    hosted.lent = REPLICAS_EARLY ? S.lent : 0u;
++    if (!REPLICAS_EARLY) rep_n = S.nrep;
++  }
++  // Wide build with replicas: this thread's routed experts per rank, two ranks per word.
++  unsigned long long seen[MAXRANKS / 2] = {};
+   // routing ids -> shared memory once (all loads in flight together), then counts with one shared atomic per
+   // distinct expert per 32 ids (hot experts would serialize otherwise)
+ #pragma unroll
+   for (int u = 0; u < NIDV; u++) {
+     const int i = tid + u * NTHREADS;
+-    if (i < nlist) S.eid[i] = (unsigned char)local_slot(S, idv[u], p.local_start);
++    if (i < nlist) S.eid[i] = (unsigned char)local_slot(hosted, idv[u], p.local_start);
++    if (!REPLICAS_EARLY && rep_n > 0) see_id(seen, idv[u], i < nlist);
+   }
+ #ifndef A_PATH_ONLY  // the A-only builds take at most 256 routing ids: the loads above cover them
+   // the rest in groups of 8 loads in flight (one load per iteration is a serial L2 round trip each)
+@@ -2113,7 +2183,15 @@
+ #pragma unroll
+     for (int u = 0; u < NIDG; u++) {
+       const int i = i0 + u * NTHREADS;
+-      if (i < nlist) S.eid[i] = (unsigned char)local_slot(S, idg[u], p.local_start);
++      if (i < nlist) S.eid[i] = (unsigned char)local_slot(hosted, idg[u], p.local_start);
++      if (rep_n > 0) see_id(seen, idg[u], i < nlist);
++    }
++  }
++  if (rep_n > 0) {
++#pragma unroll
++    for (int r = 0; r < MAXRANKS; r++) {
++      const unsigned m = __reduce_or_sync(FULL, (unsigned)(seen[r / 2] >> (32 * (r % 2))));
++      if (lane == 0 && m) atomicOr(&S.tm[r], m);
+     }
+   }
+ #else
+@@ -2126,10 +2204,30 @@
+   }
+   __syncthreads();
+   if (blockIdx.x == gridDim.x - 1 && tid < CSET) p.ctrl[CSET0 + CSET - (S.cbase - CSET0) + tid] = 0;
++  if (REPLICAS && !REPLICAS_EARLY) {
++    // the moves, in every warp alike; warp 0 publishes the bank rows
++    Routed routed{};
++    if (rep_n > 0) {
++      rep_e = S.rep[lane];
++#pragma unroll
++      for (int r = 0; r < MAXRANKS; r++)
++        add_rank(routed, r, S.tm[r], p.local_start / NEXP, rep_e);
++    }
++    mv = replica_moves(routed, rep_n, rep_e, p.local_start / NEXP, lane);
++    if (warp == 0) S.amap[lane] = (unsigned char)alias_row(mv.ha, lane);
++  }
+ #pragma unroll 1
+   for (int b = warp * 32; b < nlist; b += NTHREADS) {
+     const int i = b + lane;
+-    const int e = i < nlist ? S.eid[i] : NEXP;
++    int e = i < nlist ? S.eid[i] : NEXP;
++    if (REPLICAS && !REPLICAS_EARLY && rep_n > 0) {
++      // the fill's slots with the moves applied: a lent slot's routes leave, a replica row's take its alias slot
++      const int moved = e < NEXP   ? ((mv.lent >> e & 1u) ? NEXP : e)
++                        : e > NEXP ? (int)(mv.ha >> (8 * (e - NEXP - 1)) & 255u)
++                                   : NEXP;
++      if (moved != e) S.eid[i] = (unsigned char)moved;
++      e = moved;
++    }
+     const unsigned m = __match_any_sync(FULL, e);
+     if (e < NEXP && lane == __ffs(m) - 1) atomicAdd(&S.cnt[e], __popc(m));
+   }

@@ -1,0 +1,14 @@
+55	def load_kernels(
+56	    *, num_experts: int, topk: int, router_score_normalization: str
+57	) -> None:
+58	    """Build and load the kernel for both CTA shapes, so the first batch past
+59	    ``_LARGE_BATCH_TOKENS`` does not compile one while serving."""
+60	    for num_tokens in (1, _LARGE_BATCH_TOKENS + 1):
+61	        _jit_module(
+62	            topk,
+63	            _experts_per_lane(num_experts),
+64	            _NORMALIZATION_MODES[router_score_normalization],
+65	            _warps_per_block(num_tokens),
+66	        )
+67	
+68	

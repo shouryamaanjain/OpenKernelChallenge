@@ -1,0 +1,46 @@
+=== 1. dummy 8K: snap-CE5 without and with --layernorm-sp-pull-gather 1 14:53:59
+ready after 128s
+a (/work/serving/snap-CE5): tracebacks 0; hidden dumps 18
+ready after 123s
+b (/work/serving/snap-CE5): tracebacks 0; hidden dumps 18
+pipelined-path log lines (tree b): 0
+aux-0.pt: rows    320 width  40960 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+aux-1.pt: rows   1536 width  40960 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+aux-2.pt: rows   6000 width  40960 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+aux-3.pt: rows   8192 width  40960 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+aux-4.pt: rows    832 width  40960 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+aux-5.pt: rows   3200 width  40960 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+aux-6.pt: rows   8192 width  40960 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+aux-7.pt: rows   8192 width  40960 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+aux-8.pt: rows   3616 width  40960 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+hs-0.pt: rows    320 width   8192 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+hs-1.pt: rows   1536 width   8192 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+hs-2.pt: rows   6000 width   8192 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+hs-3.pt: rows   8192 width   8192 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+hs-4.pt: rows    832 width   8192 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+hs-5.pt: rows   3200 width   8192 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+hs-6.pt: rows   8192 width   8192 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+hs-7.pt: rows   8192 width   8192 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+hs-8.pt: rows   3616 width   8192 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00
+PASS
+PASS
+SPPAIR done 15:03:59
+>>> 1 pair: hs-8.pt: rows   3616 width   8192 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00;PASS;PASS;SPPAIR done 15:03:59;
+>>> 1 path: pulled qkv gathers 10 (shard rows 512)
+>>> 1 load: SP g of 4096 rows per rank: all-gathered 872.718 ms; pulled with 1 / 2 / 3 copies in flight 12.433 / 14.679 / 12.433 ms; its copies 0.351 ms, its GEMMs 0.902 ms (least of 4 ranks)
+>>> 1 late repeat: 25 lines with minima (4 ranks x 5 at load + 5 from rank 0 at the first verify forward = 25); last one 250 of 403 log lines, ready line at 339
+=== 1b. the same with every peer's copy in flight (3 at 4 ranks) 15:03:59
+>>> 1b pair, 3 in flight: hs-8.pt: rows   3616 width   8192 finite True  rel L2 0.00e+00  worst row 0.00e+00  per shard 0.0e+00 0.0e+00 0.0e+00 0.0e+00;PASS;PASS;SPPAIR done 15:09:10;
+=== 2. NEGATIVE CONTROL (wrong peer), must FAIL 15:09:10
+>>> 2 control: hs-8.pt: rows   3616 width   8192 finite True  rel L2 1.27e+00  worst row 1.37e+00  per shard 1.3e+00 1.3e+00 1.3e+00 1.3e+00;FAIL;FAIL;SPPAIR done 15:14:22;
+=== 3. dummy 16K: lending + o_proj + 2 replica rows, without and with --layernorm-sp-pull-gather 1 15:14:22
+>>> 3 pair 16K: [2026-11-16 15:28:08] CUDA coredump pipe not found for PID 598702: /tmp/corepipe.cuda.2ddc9b4d2901.598702. Ensure CUDA_ENABLE_USER;[2026-11-16 15:28:08] CUDA coredump pipe not found for PID 598703: /tmp/corepipe.cuda.2ddc9b4d2901.598703. Ensure CUDA_ENABLE_USER;[2026-11-16 15:28:08] Waiting 60.0 seconds for CUDA coredumps before exiting.;[2026-11-16 15:29:08] kill_process_tree called: parent_pid=598659, include_parent=True, pid=598659;
+>>> 3 path: 
+>>> 3 load: SP g of 256 rows per rank: all-gathered 57.028 ms; pulled with 1 / 2 / 3 copies in flight 13.904 / 11.658 / 13
+=== 4. soak with every flag 15:29:11
+grep: logs/vattn-tp4-e128h64-pullCE5/load.out: No such file or directory
+>>> 4 soak: ; tracebacks 4; pulled qkv gathers 10 (shard rows 512)
+=== 5. real-like weights, every flag 15:30:59
+>>> 5 real:                    ^^^^^^^^^^^^^^^^^^^^^^^;torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 198.00 MiB. GPU 0 has a total capacity of 79.18 GiB of which 80.31 M;;[2026-11-16 15:37:13] Received sigquit from a child process. It usually means the child failed.;[2026-11-16 15:37:13] kill_process_tree called: parent_pid=602042, include_parent=True, pid=602042;
+>>> 5 first layer: FAIL
+chain_pull CE5 done 15:37:25

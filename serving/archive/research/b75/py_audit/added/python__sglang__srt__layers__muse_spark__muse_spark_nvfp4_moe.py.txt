@@ -1,0 +1,49 @@
+9	from sglang.kernels.ops.moe.muse_spark_nvfp4_experts import (
+10	    kernel_global_scale,
+11	    muse_spark_nvfp4_experts_scratch,
+12	    pack_muse_spark_nvfp4_experts,
+13	)
+14	from sglang.srt.layers.muse_spark import muse_spark_expert_lending as expert_lending
+15	from sglang.srt.layers.muse_spark import muse_spark_expert_replicas as expert_replicas
+21	from sglang.srt.runtime_context import get_parallel
+149	    def _process_weights_for_experts_kernel(self, layer):
+150	        """Pack for the persistent expert kernel, with Marlin's effective weights."""
+151	        # The loader frees the previous layer's native tensors only after its packing
+152	        # returned. A packed tensor carved from one of those cached blocks would pin
+153	        # the rest of the block (~0.2 GB per layer), so release them first.
+154	        torch.cuda.empty_cache()
+155	        replica_rows = get_parallel().layernorm_sp_expert_replicas
+156	        w13, w2 = pack_muse_spark_nvfp4_experts(
+157	            w13=layer.gate_up_proj.data,
+158	            w13_scale=layer.gate_up_proj_weight_scale.data,
+159	            w2=layer.down_proj.data,
+160	            w2_scale=layer.down_proj_weight_scale.data,
+161	            spare_rows=replica_rows,
+162	        )
+163	        # Marlin carries one global scale per expert: the gate column of w13's.
+164	        gate_scale = layer.gate_up_proj_weight_scale_2.data[:, 0]
+165	        w13_scale = kernel_global_scale(gate_scale)
+166	        w2_scale = kernel_global_scale(layer.down_proj_weight_scale_2.data)
+167	        if replica_rows:
+168	            layer.replicas = replicas = expert_replicas.allocate(
+169	                w13=w13, w2=w2, w13_scale=w13_scale, w2_scale=w2_scale
+170	            )
+171	            # The layer's tables are the banks' first rows: one copy of the experts.
+172	            w13, w2, w13_scale, w2_scale = (
+173	                bank[: w13_scale.shape[0]]
+174	                for bank in (w13, w2, replicas.w13_scale, replicas.w2_scale)
+175	            )
+176	        copy_or_rebind_param(module=layer, name="experts_w13", new_value=w13)
+177	        copy_or_rebind_param(module=layer, name="experts_w2", new_value=w2)
+178	        copy_or_rebind_param(
+179	            module=layer, name="experts_w13_scale", new_value=w13_scale
+180	        )
+181	        copy_or_rebind_param(module=layer, name="experts_w2_scale", new_value=w2_scale)
+182	        for _, native in self._MARLIN_PARAM_ALIASES:
+183	            del layer._parameters[native]
+184	        muse_spark_nvfp4_experts_scratch(w13.device)
+185	        if get_parallel().layernorm_sp_lend_experts:
+186	            expert_lending.prepare(layer)
+187	
+192	            if layer.use_experts_kernel:
+193	                return self._process_weights_for_experts_kernel(layer)

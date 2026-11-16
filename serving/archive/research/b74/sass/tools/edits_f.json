@@ -1,0 +1,98 @@
+[
+ {
+  "file": "verify_attention.cuh",
+  "old": "  const bool reordered = p.window != 0 && ntiles > 1 && p0 + TILE * (ntiles - 1) >= s;\n  auto ptile = [&](int tl) { return reordered ? (tl == 0 ? ntiles - 1 : tl - 1) : tl; };\n",
+  "new": "",
+  "count": 1,
+  "region": [
+   "attn8w_kernel(Params p) {",
+   "// ---------------------------------------------------------------- lean8s"
+  ]
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "const int ptl = ptile(tl), base = p0 + ptl * TILE;",
+  "new": "const int base = p0 + tl * TILE;",
+  "count": 1,
+  "region": [
+   "attn8w_kernel(Params p) {",
+   "// ---------------------------------------------------------------- lean8s"
+  ]
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "ptl * TILE + TILE <= p1 - p0",
+  "new": "tl * TILE + TILE <= p1 - p0",
+  "count": 1,
+  "region": [
+   "attn8w_kernel(Params p) {",
+   "// ---------------------------------------------------------------- lean8s"
+  ]
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "ptile(tl)",
+  "new": "tl",
+  "count": 2,
+  "region": [
+   "attn8w_kernel(Params p) {",
+   "// ---------------------------------------------------------------- lean8s"
+  ]
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "ptile(it)",
+  "new": "it",
+  "count": 1,
+  "region": [
+   "attn8w_kernel(Params p) {",
+   "// ---------------------------------------------------------------- lean8s"
+  ]
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "    if (p.rope) {\n      for (int k = tid - 128; k < L * 32; k += NT8 - 128) {\n        const int j = k >> 5, i = k & 31;\n        const float* row = p.cos_sin + spos[j] * 64;\n        sct[2 * k] = __ldg(row + i);\n        sct[2 * k + 1] = __ldg(row + 32 + i);\n      }\n      named_bar(2, NT8 - 128);\n    }\n",
+  "new": "",
+  "count": 1,
+  "region": [
+   "attn8w_kernel(Params p) {",
+   "// ---------------------------------------------------------------- lean8s"
+  ]
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "  const int safe_lo = p.window ? (s + L - p.window) : -2147483647;\n",
+  "new": "",
+  "count": 1,
+  "region": [
+   "attn8w_kernel(Params p) {",
+   "// ---------------------------------------------------------------- lean8s"
+  ]
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "if ((pos0 + TILE > safe_hi) || (pos0 < safe_lo)) {",
+  "new": "if (pos0 + TILE > safe_hi) {",
+  "count": 1,
+  "region": [
+   "attn8w_kernel(Params p) {",
+   "// ---------------------------------------------------------------- lean8s"
+  ]
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": " && (p.window == 0 || kp > s + j - p.window);",
+  "new": ";",
+  "count": 1,
+  "region": [
+   "attn8w_kernel(Params p) {",
+   "// ---------------------------------------------------------------- lean8s"
+  ]
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "  if (kernel == 2) {\n    CHECK_HOST(window == 2048 && num_clusters == 1 && cluster_size == 16)",
+  "new": "  // attn8w has no sliding-window or RoPE path.\n  CHECK_HOST(kernel != 1 || window == 0) << \"attn8w takes full layers only, got window \" << window;\n  if (kernel == 2) {\n    CHECK_HOST(window == 2048 && num_clusters == 1 && cluster_size == 16)",
+  "count": 1
+ }
+]

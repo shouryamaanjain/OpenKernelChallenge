@@ -1,0 +1,79 @@
+torch 2.14.1+cu130, cuda available: False
+  V7        /work/serving/snap-V7/python/sglang/srt/layers/layernorm_sp.py
+  W5        /work/serving/snap-W5/python/sglang/srt/layers/layernorm_sp.py
+  trim2     /work/serving/research/b69/trim/layernorm_sp.trim2.py
+  trim_b68  /work/serving/research/b68/size3/layernorm_sp.trim.py
+  trim2.W   /work/serving/research/b69/trim/layernorm_sp.trim2.W.py
+  eager_on_graph: real, from /work/serving/snap-V7/python/sglang/srt/model_executor/runner_backend_utils/breakable_cuda_graph/breakable_cuda_graph.py
+[PASS] premise: V7 helpers at pipelined_row_bytes 0: _sp_parts == 1 for 160072 (padded, config, env) points; _padding_multiple(tp) == tp (0.1s)
+[PASS] configure_sp / runs_sp / sp_fused_matmul_eligible: 368 decisions identical (incl. attribute-read order of sp_fused_matmul_eligible) (0.0s)
+[PASS] sp_entry_scatter dense 1..20000: 560000 (world, M, rank, contiguous?) shards identical, M = 1..20000, world 8/4/2; size-1-dim stride differs only at (world, M, input contiguous) = [(2, 2, False), (4, 4, False), (8, 8, False)] (59.1s)
+    size-1-dim stride differs (V7 vs trim2): entry_noncontig x224, e.g. shape (1, 8): ref (8, 1) vs cand (11, 1)
+    sample rank-0 event log (V7 vs trim2, world 8, M=37, marlin, capture+replay):
+      ('segment_end',)
+      ('segment_begin',)
+      ('segment_end',)
+      ('segment_begin',)
+      ('segment_end',)
+      ('segment_begin',)
+      ('segment_end',)
+      ('segment_begin',)
+      ('segment_end',)
+      ('segment_begin',)
+      ('segment_end',)
+      ('segment_begin',)
+      ('segment_end',)
+      ('segment_begin',)
+      ('segment_end',)
+      ('segment_begin',)
+      ('segment_end',)
+      ('segment_begin',)
+      ('segment_end',)
+      ('segment_begin',)
+      ('segment_end',)
+      ('segment_begin',)
+      ('segment_end',)
+      ('segment_begin',)
+      ('forward.set', 'sp_active', False)
+      ('segment_end',)
+      ('segment_begin',)
+      ('forward.set', 'sp_active', False)
+      ('replay', 13)
+      ('all_gather_into_tensor', ((40, 8), 'torch.bfloat16', (8, 1), 0), ((5, 8), 'torch.bfloat16', (8, 1), 0))
+      ('all_gather_into_tensor', ((40, 8), 'torch.bfloat16', (8, 1), 0), ((5, 8), 'torch.bfloat16', (8, 1), 0))
+      ('all_gather_into_tensor', ((40, 8), 'torch.bfloat16', (8, 1), 0), ((5, 8), 'torch.bfloat16', (8, 1), 0))
+      ('all_gather_into_tensor', ((40, 6), 'torch.int32', (6, 1), 0), ((5, 6), 'torch.int32', (6, 1), 0))
+      ('reduce_scatter_tensor', ((5, 8), 'torch.bfloat16', (8, 1), 0), ((40, 8), 'torch.bfloat16', (8, 1), 0))
+      ('reduce_scatter_tensor', ((5, 8), 'torch.bfloat16', (8, 1), 0), ((40, 8), 'torch.bfloat16', (8, 1), 0))
+      ('all_gather_into_tensor', ((40, 8), 'torch.bfloat16', (8, 1), 0), ((5, 8), 'torch.bfloat16', (8, 1), 0))
+      ('reduce_scatter_tensor', ((5, 8), 'torch.bfloat16', (8, 1), 0), ((40, 8), 'torch.bfloat16', (8, 1), 0))
+      ('reduce_scatter_tensor', ((5, 8), 'torch.bfloat16', (8, 1), 0), ((40, 8), 'torch.bfloat16', (8, 1), 0))
+      ('all_gather_into_tensor', ((40, 8), 'torch.bfloat16', (8, 1), 0), ((5, 8), 'torch.bfloat16', (8, 1), 0))
+      ('all_gather_into_tensor', ((40, 8), 'torch.bfloat16', (8, 1), 0), ((5, 8), 'torch.bfloat16', (8, 1), 0))
+      ('all_gather_into_tensor', ((40, 8), 'torch.bfloat16', (8, 1), 0), ((5, 8), 'torch.bfloat16', (8, 1), 0))
+      ('all_gather_into_tensor', ((40, 8), 'torch.bfloat16', (8, 1), 0), ((5, 8), 'torch.bfloat16', (8, 1), 0))
+[PASS] V7 vs trim2: all non-fused entry points, world 8/4/2: 8800 cases, 863360 tensors bit-identical, 576776 collective calls + 221920 other events in identical order (540.2s)
+    size-1-dim stride differs (V7 vs trim(b68)): entry_noncontig x56, e.g. shape (1, 8): ref (8, 1) vs cand (11, 1)
+[PASS] V7 vs trim(b68) (your original file): same suite, reduced rows: 930 cases, 82460 tensors bit-identical, 56420 collective calls + 36512 other events in identical order (43.6s)
+    world 8 cfg=default: rank-0 V7 []
+    world 8 cfg=default: rank-0 trim2 []
+    world 8 cfg=marlin: rank-0 V7 [('all_gather_into_tensor', ((8192,), 'torch.bfloat16', (1,), 0), ((1024,), 'torch.bfloat16', (1,), 0)), ('reduce_scatter_tensor', ((1024,), 'torch.bfloat16', (1,), 0), ((8192,), 'torch.bfloat16', (1,), 0))]
+    world 8 cfg=marlin: rank-0 trim2 [('all_gather_into_tensor', ((8192,), 'torch.bfloat16', (1,), 0), ((1024,), 'torch.bfloat16', (1,), 0)), ('reduce_scatter_tensor', ((1024,), 'torch.bfloat16', (1,), 0), ((8192,), 'torch.bfloat16', (1,), 0))]
+    world 8 cfg=marlin_min: rank-0 V7 [('all_gather_into_tensor', ((8192,), 'torch.bfloat16', (1,), 0), ((1024,), 'torch.bfloat16', (1,), 0)), ('reduce_scatter_tensor', ((1024,), 'torch.bfloat16', (1,), 0), ((8192,), 'torch.bfloat16', (1,), 0))]
+    world 8 cfg=marlin_min: rank-0 trim2 [('all_gather_into_tensor', ((8192,), 'torch.bfloat16', (1,), 0), ((1024,), 'torch.bfloat16', (1,), 0)), ('reduce_scatter_tensor', ((1024,), 'torch.bfloat16', (1,), 0), ((8192,), 'torch.bfloat16', (1,), 0))]
+    world 8 cfg=plain: rank-0 V7 []
+    world 8 cfg=plain: rank-0 trim2 []
+[PASS] warm_up_collectives (call sequence): identical collective sequences; V7's only extra event is one side-stream creation per process on the first call, where eager is on: [(8, 'marlin')] (0.1s)
+[PASS] W line: W5 vs trim2.W sp_all_to_all_matmul: 1280 cases, 7040 tensors bit-identical, 7040 all_to_all_single calls in identical order (11.9s)
+    size-1-dim stride differs (W5 vs trim2.W): entry_noncontig x56, e.g. shape (1, 8): ref (8, 1) vs cand (11, 1)
+[PASS] W line: W5 vs trim2.W, the V7 suite: 738 cases, 65436 tensors bit-identical, 44772 collective calls + 28448 other events in identical order (35.2s)
+    pipelined V7 under SGLANG_ENABLE_DETERMINISTIC_INFERENCE: (parts, multiple) = (1, 8)
+    pipelined V7 (parts=4) flagged as different: world=8 M=37 torch.float32 cfg=marlin capture=False: out[0].entry: shape (8, 8) vs (5, 8)
+    M=0 sp_entry_scatter (torch 2.14.1+cu130): V7 and trim2 both return shape (0, 4), identical at world 8/4/2
+    tp=1 sp_gather_shards: equal values; V7 log [('all_gather_into_tensor', ((5, 3), 'torch.float32', (3, 1), 0), ((5, 3), 'torch.float32', (3, 1), 0))] aliases=False; trim2 log [] aliases=True
+    29-row partial at tp 8: V7 silently reduces rows 0..23 -> (3, 4); trim2 fails (input numel != output numel * tp)
+[PASS] negative controls and out-of-contract inputs: harness detects a layout change; out-of-contract differences listed above (0.2s)
+
+env reads by V7's _pipelined_row_bytes during the run: 2291696
+total time 691s
+RESULT: PASS

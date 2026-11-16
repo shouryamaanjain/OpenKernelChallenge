@@ -1,0 +1,16 @@
+1	14	1297	565	// Speculative-verify attention of one Muse Spark attention-TP rank, from the fused QKV projection to the output
+103	103	80	20	// ---------------------------------------------------------------- PTX helpers
+338	338	86	26	// ---------------------------------------------------------------- merges and output
+414	415	233	116	// One output row (token, query head), 16 threads x 4 dims: FA3's epilogue x = bf16(o * rcp(l)) at v_scale 1, then the
+443	446	436	258	// ---------------------------------------------------------------- prologue (shared by both kernels)
+474	476	334	225	// The stock chain's rounding points for one q / k row segment (8 columns per lane): x * rsqrt(div.full(sumsq, 64) +
+493	494	139	116	// All threads: stage the block's q rows, new k/v rows, the new tokens' cache rows and positions, and the gate rows this
+531	534	349	232	// Consumer threads (ct = 0..255). Q8 gets the 128 e4m3 query rows (64B-swizzled, per KV head);
+617	617	110	50	// ---------------------------------------------------------------- attn8: one consumer warpgroup per KV head
+902	903	209	102	// ---- push f32 partial rows (o, m, l) to their owner CTA: row (token 2*warp + hf, head h*8 + g); thread t holds
+964	964	119	59	// ---------------------------------------------------------------- attn8w: two consumer warpgroups on alternate tiles
+1409	1413	472	278	// ---------------------------------------------------------------- lean8s: sliding window of exactly 2048 keys
+1457	1458	216	117	// Two softmax numerators P = ex2(S * cs + n) in f32 (n = 8 - m*cs, FA3's FP8 form): added unrounded to the row sum,
+1618	1619	147	116	// S = Q.K^T (raw units) for this warp's 16 rows x 32 keys (+ 8 new keys): two accumulators per n-tile (dims 0-31,
+1837	1840	263	167	/// \brief Clusters of `cluster_size` CTAs of one verify-attention kernel that fit on the current device at once.
+1863	1880	1537	542	/// \brief One layer's verify attention: QK-norm (+ RoPE), FP8 K/V cache write, attention, output norm and gate.

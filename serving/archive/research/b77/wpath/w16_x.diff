@@ -1,0 +1,186 @@
+diff -ru src_w16/nvfp4_experts.cuh src_w16x/nvfp4_experts.cuh
+--- src_w16/nvfp4_experts.cuh	2026-11-16 11:56:17.818311561 +0000
++++ src_w16x/nvfp4_experts.cuh	2026-11-16 12:04:00.831782322 +0000
+@@ -107,6 +107,27 @@
+ #define W16_NSLOT 3
+ #endif
+ constexpr int NSLOT = W16_NSLOT;
++// b77 w16x register-pressure options for the 80..128-token run_w passes (all off by default):
++//   W16_JJLOAD    (b) code words and scale word loaded per jj, just before the jj body that uses them
++//   W16_WUR1      (c) no two-stage unroll of the stage loop
++//   W16_NOINLINE  (d) run_w<NV> called as a __noinline__ function
++//   W16_DESC_SMEM (e) the W unit's Desc parked in shared memory (per warp) and re-read after the stage loop
++//   W16_BQ_INIT   (e) the A path's B fragments zero-initialized (no undefined value live into the consumer loop)
++#ifndef W16_JJLOAD
++#define W16_JJLOAD 0
++#endif
++#ifndef W16_WUR1
++#define W16_WUR1 0
++#endif
++#ifndef W16_NOINLINE
++#define W16_NOINLINE 0
++#endif
++#ifndef W16_DESC_SMEM
++#define W16_DESC_SMEM 0
++#endif
++#ifndef W16_BQ_INIT
++#define W16_BQ_INIT 0
++#endif
+ // Ring slot: an A unit, or one W stage (its weights, then its token tile); the widest W stage is the largest.
+ constexpr int SLOT = HAS_W_PATH ? wst(WMAXN) + WMAXN * 256 : STAGE;
+ #ifndef MAXM_N
+@@ -235,6 +256,9 @@
+   float cred[2][NCW][TOPK];     // combine: per-warp partial sums of squares, per local slot
+   float ctopw[8 * ROW_SLOTS];   // combine: routing weights of this CTA's first 8 tokens (t = b, b + G, ...)
+   Desc pdesc[NPART];            // descriptor of the item in each partial-sum buffer (consumers -> reducer)
++#if W16_DESC_SMEM
++  Desc wdesc[NCW];  // b77 w16x (e): each consumer warp's current W unit descriptor
++#endif
+   float gs1[NEXP], gs2[NEXP];   // global scales (x 2^7)
+   alignas(16) float postw[HD];  // 1 + post_norm_w
+   int ready1[NEXP];             // cnt1 / cnt2 of the expert reached its total (set by the first warp that saw it)
+@@ -1364,7 +1388,10 @@
+   const int m0 = 8 * wg + wi, m1 = m0 + 4;
+   {
+     // Two stages per loop iteration: one loop-top yield / branch per two stages
+-    constexpr int WUR = 2;
++    // b77 w16x (c): one stage per iteration for the 80..128-token passes with W16_WUR1
++    constexpr int WUR = (NV > 64 && W16_WUR1) ? 1 : 2;
++    // b77 w16x (b): per-jj loads of the code words and the scale word for the 80..128-token passes
++    constexpr bool JJL = NV > 64 && W16_JJLOAD;
+ #pragma unroll WUR
+     for (int st = 0; st < NST; st++) {
+       // ring index arithmetic on non-negative values (NSLOT a power of two): masks instead of signed div / mod
+@@ -1374,13 +1401,16 @@
+       const uint64_t d0 = bdesc(ring_s + slot * SLOT + wst(NV));
+       const unsigned char* ga = ring + slot * SLOT + m0 * GRAN;
+       const unsigned char* gb = ring + slot * SLOT + m1 * GRAN;
+-      const uint32_t sa = *reinterpret_cast<const uint32_t*>(ga + 1024 + lane * 4);
+-      const uint32_t sb = *reinterpret_cast<const uint32_t*>(gb + 1024 + lane * 4);
++      uint32_t sa = 0, sb = 0;
+       uint4 qa[2], qb[2];
++      if constexpr (!JJL) {
++        sa = *reinterpret_cast<const uint32_t*>(ga + 1024 + lane * 4);
++        sb = *reinterpret_cast<const uint32_t*>(gb + 1024 + lane * 4);
+ #pragma unroll
+-      for (int jj = 0; jj < 2; jj++) {
+-        qa[jj] = *reinterpret_cast<const uint4*>(ga + jj * 512 + lane * 16);
+-        qb[jj] = *reinterpret_cast<const uint4*>(gb + jj * 512 + lane * 16);
++        for (int jj = 0; jj < 2; jj++) {
++          qa[jj] = *reinterpret_cast<const uint4*>(ga + jj * 512 + lane * 16);
++          qb[jj] = *reinterpret_cast<const uint4*>(gb + jj * 512 + lane * 16);
++        }
+       }
+       if constexpr (NV == 16) {
+         // 16 tokens: mma.sync (m16n8k16, two n-tiles) instead of RS wgmma, whose ~20 issue cycles per instruction do
+@@ -1422,6 +1452,12 @@
+         constexpr int GS = NV > 64 ? W16_GS_WIDE : NV >= 48 ? 2 : 4;  // k-steps per commit group: register budget with two m-tiles
+ #pragma unroll
+         for (int jj = 0; jj < 2; jj++) {
++          if constexpr (JJL) {
++            sa = *reinterpret_cast<const uint32_t*>(ga + 1024 + lane * 4);
++            sb = *reinterpret_cast<const uint32_t*>(gb + 1024 + lane * 4);
++            qa[jj] = *reinterpret_cast<const uint4*>(ga + jj * 512 + lane * 16);
++            qb[jj] = *reinterpret_cast<const uint4*>(gb + jj * 512 + lane * 16);
++          }
+           const uint32_t Sga = scale2(sa, 2 * jj), Sha = scale2(sa, 2 * jj + 1);
+           const uint32_t Sgb = scale2(sb, 2 * jj), Shb = scale2(sb, 2 * jj + 1);
+ #pragma unroll
+@@ -1449,6 +1485,12 @@
+       }
+     }
+   }
++  {
++#if W16_DESC_SMEM
++    // b77 w16x (e): the descriptor comes back from shared memory (the stage loop's asm volatile memory clobbers
++    // force the load), so the caller's Desc need not stay in registers across the loop
++    const Desc d = S.wdesc[warp];
++#endif
+   if (d.kind == 3) {
+     // the partial-sum buffers are the staging tile: every one of them must be back from the reducer (posts na-4..na-1)
+ #pragma unroll
+@@ -1470,8 +1512,32 @@
+     epilogue_wc<NV>(p, S, d, acc0, d.mt + m0, lane);
+     epilogue_wc<NV>(p, S, d, acc1, d.mt + m1, lane);
+   }
++  }
+ }
+ 
++#if W16_NOINLINE
++// b77 w16x (d): the 80..128-token W unit as a called function, so the caller's persistent state is saved around
++// the call (once per unit) instead of inside the stage loop
++template <int NV>
++__device__ __noinline__ void run_w_ni(
++    const Params& p,
++    const Sched& S,
++    const Desc& d,
++    const unsigned char* ring,
++    uint32_t ring_s,
++    uint32_t bars_s,
++    int n0,
++    int warp,
++    int lane,
++    float4* part,
++    int na) {
++  run_w<NV>(p, S, d, ring, ring_s, bars_s, n0, warp, lane, part, na);
++}
++#define RUN_W_WIDE run_w_ni
++#else
++#define RUN_W_WIDE run_w
++#endif
++
+ // Wide W unit: 8 m-tiles, full K in 32 stages; warp w takes m-tile w for all 65-128 tokens of the pass. The k order and
+ // arithmetic per (row, token) match run_w, so a route gets the same bits whichever of the two runs its expert.
+ template <int NV>
+@@ -1592,7 +1658,11 @@
+     if (d.kind == 0) break;
+     if (d.kind <= 2) {
+       // a run of A units: the B fragments (this warp's 512-K slice of up to 8 tokens) stay in registers
++#if W16_BQ_INIT
++      uint4 bq[8][2] = {};  // b77 w16x (e): no undefined B fragments
++#else
+       uint4 bq[8][2];
++#endif
+       int key_prev = -1, tok_prev = -2;
+       for (;;) {
+         const int key = (d.kind << 24) | (d.e << 16) | d.col0;
+@@ -1621,6 +1691,11 @@
+     }
+     // a W unit (32 stages)
+ #ifndef A_PATH_ONLY
++#if W16_DESC_SMEM
++    // b77 w16x (e): park the unit's descriptor; it is read back after the unit (here and in run_w's epilogue)
++    if (lane == 0) S.wdesc[warp] = d;
++    __syncwarp();
++#endif
+     // The A-only builds compile out every W variant: a smaller kernel starts faster (its code is fetched cold).
+     switch (d.nv) {
+       case 16:
+@@ -1637,20 +1712,23 @@
+         break;
+       // b77 w16: 80..128-token passes through run_w (two m-tiles per warp, 16 m-tile units)
+       case 80:
+-        run_w<80>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        RUN_W_WIDE<80>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+       case 96:
+-        run_w<96>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        RUN_W_WIDE<96>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+       case 112:
+-        run_w<112>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        RUN_W_WIDE<112>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+       default:
+-        run_w<128>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        RUN_W_WIDE<128>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+     }
+ #endif
+     n += WSTAGES;
++#if W16_DESC_SMEM && !defined(A_PATH_ONLY)
++    d = S.wdesc[warp];  // b77 w16x (e)
++#endif
+     if (d.kind == 3) {
+       // the inter rows of this unit are published by the reducer (named barrier 2, then a GPU fence)
+       while (*reinterpret_cast<volatile int*>(&S.w13_ack) < nw13)

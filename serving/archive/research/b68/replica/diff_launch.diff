@@ -1,0 +1,74 @@
+--- snap-V5/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh	2026-11-15 22:17:13.041342956 +0000
++++ wt-m/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh	2026-11-16 01:48:08.576504679 +0000
+@@ -12,10 +12,11 @@
+ 
+ // The weights and the per-device scratch every entry point takes.
+ struct ExpertOperands {
+-  tvm::ffi::TensorView w13;               // [32, 512, 32, 1152] uint8 packed gate/up weights of the local experts
+-  tvm::ffi::TensorView w2;                // [32, 256, 32, 1152] uint8 packed down weights
+-  tvm::ffi::TensorView w13_scale;         // [32] fp32, 128 x the BF16 global scale of the gate/up weights
+-  tvm::ffi::TensorView w2_scale;          // [32] fp32, 128 x the BF16 global scale of the down weights
++  // The banks: the 32 local experts, then up to RMAX replica rows (copies of other ranks' experts).
++  tvm::ffi::TensorView w13;               // [rows, 512, 32, 1152] uint8 packed gate/up weights
++  tvm::ffi::TensorView w2;                // [rows, 256, 32, 1152] uint8 packed down weights
++  tvm::ffi::TensorView w13_scale;         // [rows] fp32, 128 x the BF16 global scale of the gate/up weights
++  tvm::ffi::TensorView w2_scale;          // [rows] fp32, 128 x the BF16 global scale of the down weights
+   tvm::ffi::TensorView post_norm_weight;  // [4096] fp32, applied before the post-expert norm
+   tvm::ffi::TensorView inter;             // [2 * (SCRATCH_PAIRS + 1), 4096] bf16 scratch, 0xFFFF between calls
+   tvm::ffi::TensorView zbuf;              // as inter
+@@ -36,9 +37,12 @@
+   using namespace host;
+ 
+   auto tile_bytes = SymbolicSize{"tile_bytes"};
+-  TensorMatcher({NEXP, NMT1, 32, GRAN}).with_dtype<uint8_t>().with_device(device).verify(ops.w13);
+-  TensorMatcher({NEXP, NMT2, 32, GRAN}).with_dtype<uint8_t>().with_device(device).verify(ops.w2);
+-  TensorMatcher({NEXP}).with_dtype<fp32_t>().with_device(device).verify(ops.w13_scale).verify(ops.w2_scale);
++  auto bank_rows = SymbolicSize{"bank_rows"};
++  TensorMatcher({bank_rows, NMT1, 32, GRAN}).with_dtype<uint8_t>().with_device(device).verify(ops.w13);
++  TensorMatcher({bank_rows, NMT2, 32, GRAN}).with_dtype<uint8_t>().with_device(device).verify(ops.w2);
++  TensorMatcher({bank_rows}).with_dtype<fp32_t>().with_device(device).verify(ops.w13_scale).verify(ops.w2_scale);
++  const int64_t rows = bank_rows.unwrap();
++  CHECK_HOST(rows >= NEXP && rows <= NEXP + RMAX) << "bank rows = " << rows;
+   TensorMatcher({HD}).with_dtype<fp32_t>().with_device(device).verify(ops.post_norm_weight);
+   TensorMatcher({2 * (SCRATCH_PAIRS + 1), HD})  //
+       .with_dtype<bf16_t>()
+@@ -67,7 +71,7 @@
+   for (int i = 0; i < 4; i++) {
+     const int b = i & 1;
+     const auto& bank = b == 0 ? ops.w13 : ops.w2;
+-    const cuuint64_t dims[3] = {GRAN / 8, 32, static_cast<cuuint64_t>(NEXP) * (b == 0 ? NMT1 : NMT2)};
++    const cuuint64_t dims[3] = {GRAN / 8, 32, static_cast<cuuint64_t>(rows) * (b == 0 ? NMT1 : NMT2)};
+     const cuuint64_t strides[2] = {GRAN, 32 * GRAN};
+     const cuuint32_t box[3] = {GRAN / 8, 1, static_cast<cuuint32_t>(i < 2 ? WMT : WMT_WIDE)};
+     const cuuint32_t elem_strides[3] = {1, 1, 1};
+@@ -198,12 +202,14 @@
+ /// \param w13, w2, w13_scale, w2_scale, post_norm_weight, inter, zbuf, token_tiles, inter_tiles, prev_routes, ctrl
+ /// see ExpertOperands.
+ /// \param out [M, 4096] bf16.
++/// \param replica_table [33] int32, see replica_moves; its entries name rows of the banks past the first 32.
+ /// \param local_start first global expert id of this rank.
+ /// \param num_blocks persistent grid size: the device's SM count, at most MAX_CTAS.
+ inline void muse_spark_nvfp4_experts_forward(
+     tvm::ffi::TensorView hidden_states,
+     tvm::ffi::TensorView topk_ids,
+     tvm::ffi::TensorView topk_weights,
++    tvm::ffi::TensorView replica_table,
+     tvm::ffi::TensorView w13,
+     tvm::ffi::TensorView w2,
+     tvm::ffi::TensorView w13_scale,
+@@ -226,6 +232,7 @@
+   TensorMatcher({num_tokens, HD}).with_dtype<bf16_t>().with_device(device).verify(hidden_states).verify(out);
+   TensorMatcher({num_tokens, ROW_SLOTS}).with_dtype<int32_t>().with_device(device).verify(topk_ids);
+   TensorMatcher({num_tokens, ROW_SLOTS}).with_dtype<fp32_t>().with_device(device).verify(topk_weights);
++  TensorMatcher({1 + MAXRANKS * RMAX}).with_dtype<int32_t>().with_device(device).verify(replica_table);
+   const int64_t total_tokens = num_tokens.unwrap();
+   // One launch: the route lists live in shared memory (MAXM tokens), and the A-only builds hold fewer.
+ #ifdef A_PATH_ONLY
+@@ -250,6 +257,7 @@
+   p.x = static_cast<const __nv_bfloat16*>(hidden_states.data_ptr());
+   p.ids = static_cast<const int*>(topk_ids.data_ptr());
+   p.topw = static_cast<const float*>(topk_weights.data_ptr());
++  p.rep = static_cast<const int*>(replica_table.data_ptr());
+   p.out = static_cast<__nv_bfloat16*>(out.data_ptr());
+   LaunchKernel(static_cast<uint32_t>(num_blocks), NTHREADS, device.unwrap(), SMEM_BYTES)(
+       moe_kernel, p, maps[0], maps[1], maps[2], maps[3]);

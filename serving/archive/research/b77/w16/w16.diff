@@ -1,0 +1,167 @@
+--- a/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh
+@@ -72,14 +72,16 @@
+ constexpr int STAGE = 32 * GRAN;             // A unit: one m-tile x full K (36 KB)
+ constexpr int ASTG = STAGE;
+ constexpr int WMT = 16;      // m-tiles per W unit of at most 64 tokens (two per consumer warp)
+-constexpr int WMT_WIDE = 8;  // ... of a wide W unit, 65-128 tokens (one per consumer warp)
++constexpr int WMT_WIDE = 8;  // ... of a wide W unit, 65-128 tokens (one per consumer warp; not in route-row builds)
+ // setmaxnreg split of the launch allocation (384 threads x 168): support warpgroup 56, consumer warpgroups 224
+ constexpr int REG_LAUNCH = 168, REG_SUPPORT = 56, REG_CONSUMER = 224;
+ static_assert(NCW * 32 * REG_CONSUMER + NSUP * 32 * REG_SUPPORT <= ((NCW + NSUP) * 32) * REG_LAUNCH, "register pool");
+ // W stage: a unit's m-tiles x one granule (128 K) of weights (one 3-D tensor-map copy), then the token tile
+ // (NV x 128 bf16). A wide stage (65-128 tokens) has half the m-tiles: each decoded weight word serves twice the tokens.
++// Route-row builds run 65-128 tokens as 16-m-tile units instead (run_w, two m-tiles per warp): half the units and
++// token-tile reads per route, and the same wgmma (m64 tiles of 4 aligned m-tiles, N = the pass width) per row.
+ __host__ __device__ constexpr int wmt(int nv) {
+-  return nv > 64 ? WMT_WIDE : WMT;
++  return nv > 64 && !ROUTE_ROWS ? WMT_WIDE : WMT;
+ }
+ constexpr int WSTAGES = HD / 128;  // stages of a W unit: one granule (128 K) each
+ __host__ __device__ constexpr int wst(int nv) {
+@@ -94,7 +96,7 @@
+ constexpr bool HAS_W_PATH = true;
+ constexpr int WMIN = 9;  // experts with at least this many tokens take the W path; at most 9: an A unit holds 8
+ #endif
+-constexpr int NSLOT = 4;
++constexpr int NSLOT = ROUTE_ROWS ? 3 : 4;  // route rows: three 51,200-B slots (16-m-tile stages at 128 tokens)
+ // Ring slot: an A unit, or one W stage (its weights, then its token tile); the widest W stage is the largest.
+ constexpr int SLOT = HAS_W_PATH ? wst(WMAXN) + WMAXN * 256 : STAGE;
+ #ifndef MAXM_N
+@@ -149,7 +151,10 @@
+ constexpr int WC16 = 152, WC32 = 182, WC48 = 208, WC64 = 244;
+ // Wide units (8 m-tiles): WC64 x stage cycles / 1383, stage cycles measured on H100 (920 at 96, 1088 at 128 tokens);
+ // 80 and 112 are picked by hand between them (linear: 147 and 177). Not measured on H200.
+-constexpr int WC80 = 145, WC96 = 162, WC112 = 173, WC128 = 192;
++// Route rows (16-m-tile units at 65-128 tokens): WC64 x stage cycles / 1383 with the stage replica's 16-m-tile cycles
++// (H100, 3 slots, DRAM-streamed weights: 1634 at 96, 1875 at 112, 2098 at 128 tokens; 80 between 64 and 96).
++constexpr int WC80 = ROUTE_ROWS ? 266 : 145, WC96 = ROUTE_ROWS ? 288 : 162, WC112 = ROUTE_ROWS ? 331 : 173,
++              WC128 = ROUTE_ROWS ? 370 : 192;
+ // The hidden-state row of a (token, slot) pair of this launch.
+ __device__ __forceinline__ int pair_token(const int* row_token, int pair) {
+   return ROUTE_ROWS ? __ldg(row_token + pair) : pair / ROW_SLOTS;
+@@ -350,7 +355,18 @@
+ 
+ constexpr int RING_OFF = 0;
+ constexpr int PART_OFF = RING_OFF + NSLOT * SLOT;  // partial sums [NPART][NCW][32 lanes] float4
+-constexpr int BAR_OFF = PART_OFF + NPART * NCW * 32 * 16;
++// Bytes a W13 unit of nv tokens stages for W2 (its m-tiles x 8 inter features x nv tokens, bf16): a 16-m-tile unit
++// stages a whole W2 token-tile stage (nv x 256 B), a wide unit half of one. The staging tile overlays the partial sums
++// and extends past them when it is larger (route rows at 128 tokens: 32 KB against 16 KB).
++__host__ __device__ constexpr int w13_stage_bytes(int nv) {
++  return wmt(nv) * 8 * nv * 2;
++}
++constexpr int PART_SUMS = NPART * NCW * 32 * 16;
++constexpr int W13T = !HAS_W_PATH                                    ? 0
++                     : w13_stage_bytes(WMAXN) > w13_stage_bytes(64) ? w13_stage_bytes(WMAXN)
++                                                                    : w13_stage_bytes(64);
++constexpr int PART_BYTES = PART_SUMS > W13T ? PART_SUMS : W13T;
++constexpr int BAR_OFF = PART_OFF + PART_BYTES;
+ constexpr int NBARS = 4 * NSLOT + 2 * NPART;  // full, empty, desc, bfull per slot; part full/empty
+ constexpr int DESC_OFF = BAR_OFF + NBARS * 8;
+ constexpr int SCHED_OFF = (DESC_OFF + NSLOT * (int)sizeof(Desc) + 15) / 16 * 16;
+@@ -358,9 +374,9 @@
+ static_assert(SMEM_BYTES <= 232448, "shared memory");
+ static_assert(
+     STAGE <= SLOT && (!HAS_W_PATH || (wst(64) + 64 * 256 <= SLOT && wst(WMAXN) + WMAXN * 256 <= SLOT)), "ring slot");
+-// A wide W13 unit is 64 inter features: half of a W2 token-tile stage, staged in the partial-sum buffers.
++// The W13 staging tile holds what the widest unit of each geometry stages (run_w / run_wide check it again).
+ static_assert(
+-    !HAS_W_PATH || (NPART * NCW * 32 * 16 >= 64 * 256 && NPART * NCW * 32 * 16 >= WMAXN * 128), "W13 staging tile");
++    !HAS_W_PATH || (PART_BYTES >= w13_stage_bytes(64) && PART_BYTES >= w13_stage_bytes(WMAXN)), "W13 staging tile");
+ static_assert(NSLOT >= 2, "the first two A units are requested into slots 0 and 1 at kernel start");
+ 
+ struct Params {
+@@ -865,7 +881,7 @@
+         tma_load_ef(dst, base, ASTG, full, pol);
+ #endif
+       } else {
+-        const bool wide = d.nv > 64;
++        const bool wide = wmt(d.nv) == WMT_WIDE;
+         mbar_expect_tx(full, wmt(d.nv) * GRAN);  // the token tile: the loader warp's own arrival and bytes
+         // the unit's m-tiles x granule st: one box of the [m-tile row][granule][1152 B] view of the expert bank
+         const CUtensorMap* tm = ph == 0 ? (wide ? tm1w : tm1) : (wide ? tm2w : tm2);
+@@ -1274,7 +1290,7 @@
+   // feature within the W2 stage (mtl: m-tile within the 16 of that stage). A wide unit is the stage's first or second
+   // 8 m-tiles = its first or second four k-steps, and T holds just that half.
+   const int k = 8 * mtl + g;
+-  const int ks = (4 * (k >> 6) + (k >> 2 & 3)) & (NV > 64 ? 3 : 7);
++  const int ks = (4 * (k >> 6) + (k >> 2 & 3)) & (wmt(NV) == WMT_WIDE ? 3 : 7);
+   unsigned char* ptr = T + (k >> 1 & 1) * 128 + (k >> 4 & 3) * 4 + (k & 1) * 2 + ks * (NV / 8) * 256 + 2 * c * 16;
+ #pragma unroll 1
+   for (int j = 0; j < NV / 8; j += 2) {
+@@ -1350,9 +1366,8 @@
+     constexpr int WUR = 2;
+ #pragma unroll WUR
+     for (int st = 0; st < NST; st++) {
+-      // ring index arithmetic on non-negative values (NSLOT a power of two): masks instead of signed div / mod
+-      static_assert((NSLOT & (NSLOT - 1)) == 0, "WSLOTU");
+-      const int n = n0 + st, slot = (int)((unsigned)n & (NSLOT - 1));
++      // ring index arithmetic on non-negative values: unsigned modulo (a mask when NSLOT is a power of two)
++      const int n = n0 + st, slot = (int)((unsigned)n % NSLOT);
+       mbar_wait(bars_s + slot * 8, (n / NSLOT) & 1);  // weights (producer) and token tile (loader)
+       const uint64_t d0 = bdesc(ring_s + slot * SLOT + wst(NV));
+       const unsigned char* ga = ring + slot * SLOT + m0 * GRAN;
+@@ -1429,6 +1444,7 @@
+     }
+   }
+   if (d.kind == 3) {
++    static_assert(NV * 256 <= PART_BYTES, "run_w: the W13 staging tile holds a whole W2 token-tile stage");
+     // the partial-sum buffers are the staging tile: every one of them must be back from the reducer (posts na-4..na-1)
+ #pragma unroll
+     for (int i = 1; i <= NPART; i++) {
+@@ -1508,6 +1524,7 @@
+     mbar_arrive_lane0(bars_s + (NSLOT + slot) * 8, lane);
+   }
+   if (d.kind == 3) {
++    static_assert(NV * 128 <= PART_BYTES, "run_wide: the W13 staging tile holds half a W2 token-tile stage");
+     // the partial-sum buffers are the staging tile: every one of them must be back from the reducer (posts na-4..na-1)
+ #pragma unroll
+     for (int i = 1; i <= NPART; i++) {
+@@ -1572,6 +1589,13 @@
+     if (d.kind <= 2) {
+       // a run of A units: the B fragments (this warp's 512-K slice of up to 8 tokens) stay in registers
+       uint4 bq[8][2];
++      if constexpr (ROUTE_ROWS) {
++        // load_b fills them before first use (key_prev = -1); left undefined, ptxas keeps their registers live
++        // through the W loops, and the 16-m-tile 128-token loop spills
++#pragma unroll
++        for (int i = 0; i < 8; i++)
++          bq[i][0] = bq[i][1] = make_uint4(0u, 0u, 0u, 0u);
++      }
+       int key_prev = -1, tok_prev = -2;
+       for (;;) {
+         const int key = (d.kind << 24) | (d.e << 16) | d.col0;
+@@ -1615,16 +1639,28 @@
+         run_w<64>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+       case 80:
+-        run_wide<80>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        if constexpr (ROUTE_ROWS)
++          run_w<80>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        else
++          run_wide<80>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+       case 96:
+-        run_wide<96>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        if constexpr (ROUTE_ROWS)
++          run_w<96>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        else
++          run_wide<96>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+       case 112:
+-        run_wide<112>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        if constexpr (ROUTE_ROWS)
++          run_w<112>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        else
++          run_wide<112>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+       default:
+-        run_wide<128>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        if constexpr (ROUTE_ROWS)
++          run_w<128>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
++        else
++          run_wide<128>(p, S, d, ring, ring_s, bars_s, n, warp, lane, part, na);
+         break;
+     }
+ #endif

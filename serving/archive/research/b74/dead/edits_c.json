@@ -1,0 +1,68 @@
+[
+ {
+  "file": "nvfp4_experts.cuh",
+  "old": "__device__ __forceinline__ int acost(int u, int n16u) {\n  return u * CA;\n}\n__device__ __forceinline__ int aunit(int c, int n16u) {\n  return c / CA;\n}",
+  "new": "__device__ __forceinline__ int acost(int u) {\n  return u * CA;\n}\n__device__ __forceinline__ int aunit(int c) {\n  return c / CA;\n}",
+  "count": 1
+ },
+ {
+  "file": "nvfp4_experts.cuh",
+  "old": "  int n16;                  // A16 experts (9-16 tokens): the first n16 experts of the A order\n",
+  "new": "",
+  "count": 1
+ },
+ {
+  "file": "nvfp4_experts.cuh",
+  "old": "  const int n16u = S.n16 * (ph == 0 ? NMT1 : NMT2), Atot = acost(nA, n16u);",
+  "new": "  const int Atot = acost(nA);",
+  "count": 1
+ },
+ {
+  "file": "nvfp4_experts.cuh",
+  "old": "  const int n16 = 0;\n  if (lane == 0) S.n16 = n16;\n",
+  "new": "",
+  "count": 1
+ },
+ {
+  "file": "nvfp4_experts.cuh",
+  "old": "      const int n16u = n16 * NMT1, cP = acost(P, n16u), cA = acost(nA, n16u);\n      const int a0 = two ? aunit(b * cP / G, n16u) : aunit(b * cA / G, n16u);\n      const int a1 = two ? aunit((b + 1) * cP / G, n16u) : aunit((b + 1) * cA / G, n16u);",
+  "new": "      const int cP = acost(P), cA = acost(nA);\n      const int a0 = two ? aunit(b * cP / G) : aunit(b * cA / G);\n      const int a1 = two ? aunit((b + 1) * cP / G) : aunit((b + 1) * cA / G);",
+  "count": 1
+ },
+ {
+  "file": "nvfp4_experts.cuh",
+  "old": "        const int n16u = n16 * NMT, cP = acost(P, n16u), cA = acost(nA, n16u);\n        S.a0[ph] = aunit(b * cP / G, n16u);\n        S.a1[ph] = aunit((b + 1) * cP / G, n16u);\n        S.a2[ph] = aunit(cP + b * (cA - cP) / G, n16u);\n        S.a3[ph] = aunit(cP + (b + 1) * (cA - cP) / G, n16u);",
+  "new": "        const int cP = acost(P), cA = acost(nA);\n        S.a0[ph] = aunit(b * cP / G);\n        S.a1[ph] = aunit((b + 1) * cP / G);\n        S.a2[ph] = aunit(cP + b * (cA - cP) / G);\n        S.a3[ph] = aunit(cP + (b + 1) * (cA - cP) / G);",
+  "count": 1
+ },
+ {
+  "file": "nvfp4_experts.cuh",
+  "old": "        const int n16u = n16 * NMT, cA = acost(nA, n16u);\n        S.a0[ph] = aunit(b * cA / G, n16u);\n        S.a1[ph] = aunit((b + 1) * cA / G, n16u);",
+  "new": "        const int cA = acost(nA);\n        S.a0[ph] = aunit(b * cA / G);\n        S.a1[ph] = aunit((b + 1) * cA / G);",
+  "count": 1
+ },
+ {
+  "file": "nvfp4_experts.cuh",
+  "old": "      const int cP = acost(P, 0), cA = acost(nA, 0);\n      const int a0 = two ? aunit(b * cP / G, 0) : aunit(b * cA / G, 0);\n      const int a1 = two ? aunit((b + 1) * cP / G, 0) : aunit((b + 1) * cA / G, 0);",
+  "new": "      const int cP = acost(P), cA = acost(nA);\n      const int a0 = two ? aunit(b * cP / G) : aunit(b * cA / G);\n      const int a1 = two ? aunit((b + 1) * cP / G) : aunit((b + 1) * cA / G);",
+  "count": 1
+ },
+ {
+  "file": "nvfp4_experts_ptx.cuh",
+  "old": "__device__ __forceinline__ void\nwgmma_n16(float* d, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t desc) {\n  asm volatile(\n      \"wgmma.mma_async.sync.aligned.m64n16k16.f32.bf16.bf16 \"\n      \"{%0,%1,%2,%3,%4,%5,%6,%7}, \"\n      \"{%8,%9,%10,%11}, %12, 1, 1, 1, 0;\\n\"\n      : \"+f\"(d[0]), \"+f\"(d[1]), \"+f\"(d[2]), \"+f\"(d[3]), \"+f\"(d[4]), \"+f\"(d[5]), \"+f\"(d[6]), \"+f\"(d[7])\n      : \"r\"(a0), \"r\"(a1), \"r\"(a2), \"r\"(a3), \"l\"(desc));\n}\n",
+  "new": "",
+  "count": 1
+ },
+ {
+  "file": "nvfp4_experts_ptx.cuh",
+  "old": "  if constexpr (N == 16)\n    wgmma_n16(d, a0, a1, a2, a3, desc);\n  else if constexpr (N == 32)",
+  "new": "  if constexpr (N == 32)",
+  "count": 1
+ },
+ {
+  "file": "nvfp4_experts.cuh",
+  "old": "        mbar_arrive_lane0(bars_s + (NSLOT + slot) * 8, lane);\n        continue;\n      }\n      constexpr int GS = NV >= 48 ? 2 : 4;  // k-steps per commit group: register budget with two m-tiles\n#pragma unroll\n      for (int jj = 0; jj < 2; jj++) {\n        const uint32_t Sga = scale2(sa, 2 * jj), Sha = scale2(sa, 2 * jj + 1);\n        const uint32_t Sgb = scale2(sb, 2 * jj), Shb = scale2(sb, 2 * jj + 1);\n#pragma unroll\n        for (int s0 = 0; s0 < 4; s0 += GS) {\n          uint32_t A[GS][8];\n#pragma unroll\n          for (int u = 0; u < GS; u++) {\n            dequant(sel4(qa[jj], s0 + u), Sga, Sha, A[u][0], A[u][1], A[u][2], A[u][3]);\n            dequant(sel4(qb[jj], s0 + u), Sgb, Shb, A[u][4], A[u][5], A[u][6], A[u][7]);\n          }\n          wg_fence();\n#pragma unroll\n          for (int u = 0; u < GS; u++) {\n            const uint64_t desc = (d0 & 0xFFFFFFFF00000000ull) |\n                                  (uint32_t)((uint32_t)d0 + (uint32_t)(((4 * jj + s0 + u) * (NV / 8) * 256) >> 4));\n            wgmma<NV>(acc0, A[u][0], A[u][1], A[u][2], A[u][3], desc);\n            wgmma<NV>(acc1, A[u][4], A[u][5], A[u][6], A[u][7], desc);\n          }\n          wg_commit();\n          wg_wait<1>();\n        }\n      }\n      wg_wait<0>();\n      mbar_arrive_lane0(bars_s + (NSLOT + slot) * 8, lane);\n    }\n  }\n  if (d.kind == 3) {",
+  "new": "        mbar_arrive_lane0(bars_s + (NSLOT + slot) * 8, lane);\n      } else {\n        constexpr int GS = NV >= 48 ? 2 : 4;  // k-steps per commit group: register budget with two m-tiles\n  #pragma unroll\n        for (int jj = 0; jj < 2; jj++) {\n          const uint32_t Sga = scale2(sa, 2 * jj), Sha = scale2(sa, 2 * jj + 1);\n          const uint32_t Sgb = scale2(sb, 2 * jj), Shb = scale2(sb, 2 * jj + 1);\n  #pragma unroll\n          for (int s0 = 0; s0 < 4; s0 += GS) {\n            uint32_t A[GS][8];\n  #pragma unroll\n            for (int u = 0; u < GS; u++) {\n              dequant(sel4(qa[jj], s0 + u), Sga, Sha, A[u][0], A[u][1], A[u][2], A[u][3]);\n              dequant(sel4(qb[jj], s0 + u), Sgb, Shb, A[u][4], A[u][5], A[u][6], A[u][7]);\n            }\n            wg_fence();\n  #pragma unroll\n            for (int u = 0; u < GS; u++) {\n              const uint64_t desc = (d0 & 0xFFFFFFFF00000000ull) |\n                                    (uint32_t)((uint32_t)d0 + (uint32_t)(((4 * jj + s0 + u) * (NV / 8) * 256) >> 4));\n              wgmma<NV>(acc0, A[u][0], A[u][1], A[u][2], A[u][3], desc);\n              wgmma<NV>(acc1, A[u][4], A[u][5], A[u][6], A[u][7], desc);\n            }\n            wg_commit();\n            wg_wait<1>();\n          }\n        }\n        wg_wait<0>();\n        mbar_arrive_lane0(bars_s + (NSLOT + slot) * 8, lane);\n      }\n    }\n  }\n  if (d.kind == 3) {",
+  "count": 1
+ }
+]

@@ -1,0 +1,93 @@
+diff --git a/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh b/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
++++ b/python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh
+@@ -1024,8 +1024,6 @@
+   const int* ptab = p.page_table + (size_t)b * p.pt_stride;
+   int p0, p1, ntiles;
+   key_range(p, s, nparts, q, p0, p1, ntiles);
+-  const bool reordered = p.window != 0 && ntiles > 1 && p0 + TILE * (ntiles - 1) >= s;
+-  auto ptile = [&](int tl) { return reordered ? (tl == 0 ? ntiles - 1 : tl - 1) : tl; };
+   const int maxpos = p.pt_stride;
+   const uint8_t* kbase = p.k_cache + grp * (HG * 64);
+   const uint8_t* vbase = p.v_cache + grp * (HG * 64);
+@@ -1042,7 +1040,7 @@
+   auto issue_idx = [&](int tl) {
+     if (tl < ntiles && (lane & 7) < 4) {
+       const int k = lane & 7, tk = ftk + 16 * k;
+-      const int pos = p0 + ptile(tl) * TILE + tk;
++      const int pos = p0 + tl * TILE + tk;
+       const bool ok = pos < maxpos;
+       cp_async4(smem_u32(idxr + (tl % (2 * ST8)) * TILE + 4 * ftk + k), ptab + (ok ? pos : 0), ok ? 4 : 0);
+     }
+@@ -1050,10 +1048,10 @@
+   auto issue_gather = [&](int tl, bool with_new) {
+     if (tl < ntiles) {
+       const uint32_t kst = kring_u + (tl % ST8) * KSTAGE, vst = vland_u + (tl % NVL) * KSTAGE;
+-      const int ptl = ptile(tl), base = p0 + ptl * TILE;
++      const int base = p0 + tl * TILE;
+       const int4 r4 = *reinterpret_cast<const int4*>(idxr + (tl % (2 * ST8)) * TILE + 4 * ftk);
+       const uint32_t r[4] = {(uint32_t)r4.x, (uint32_t)r4.y, (uint32_t)r4.z, (uint32_t)r4.w};
+-      if (base + TILE <= min(s, maxpos) && ptl * TILE + TILE <= p1 - p0) {
++      if (base + TILE <= min(s, maxpos) && tl * TILE + TILE <= p1 - p0) {
+ #pragma unroll
+         for (int k = 0; k < 4; k++) {
+           const uint64_t off = (uint64_t)r[k] * (uint32_t)row_bytes;
+@@ -1103,21 +1101,11 @@
+       cp_commit();
+     }
+   } else {
+-    if (p.rope) {
+-      for (int k = tid - 128; k < L * 32; k += NT8 - 128) {
+-        const int j = k >> 5, i = k & 31;
+-        const float* row = p.cos_sin + spos[j] * 64;
+-        sct[2 * k] = __ldg(row + i);
+-        sct[2 * k + 1] = __ldg(row + 32 + i);
+-      }
+-      named_bar(2, NT8 - 128);
+-    }
+     prep_rows(p, tid - 128, has_new, writer, grp, qstg, kvstg, sct, scl, Q8, newkv, ks, vs);
+   }
+   named_bar(1, NT8);
+   fence_async_smem();
+   __syncthreads();
+-  const int safe_lo = p.window ? (s + L - p.window) : -2147483647;
+   const int safe_hi = min(p1, s + 1);
+   if (wg == 0) {
+     asm volatile("setmaxnreg.dec.sync.aligned.u32 56;\n" ::: "memory");
+@@ -1126,7 +1114,7 @@
+       for (int tl = 0; tl < min(ntiles, PD8); tl++) {
+ #pragma unroll
+         for (int k = 0; k < 4; k++) {
+-          const int tk = ftk + 16 * k, pos = p0 + ptile(tl) * TILE + tk;
++          const int tk = ftk + 16 * k, pos = p0 + tl * TILE + tk;
+           if (pos >= s && pos < s + L && pos < p1) {
+             *reinterpret_cast<uint4*>(kring + (tl % ST8) * KSTAGE + so[k]) =
+                 reinterpret_cast<const uint4*>(newkv + (pos - s) * 256)[fc];
+@@ -1232,15 +1220,15 @@
+     for (int it = cw; it < ntiles; it += 2) {
+       fence_f(sa);
+       fence_f(sb);
+-      const int pos0 = p0 + ptile(it) * TILE;
+-      if ((pos0 + TILE > safe_hi) || (pos0 < safe_lo)) {
++      const int pos0 = p0 + it * TILE;
++      if (pos0 + TILE > safe_hi) {
+ #pragma unroll
+         for (int i = 0; i < 8; i++)
+ #pragma unroll
+           for (int e = 0; e < 4; e++) {
+             const int kp = pos0 + 8 * i + 2 * t + (e & 1);
+             const int j = 2 * warp + (e >> 1);
+-            const bool ok = kp >= p0 && kp < p1 && kp <= s + j && (p.window == 0 || kp > s + j - p.window);
++            const bool ok = kp >= p0 && kp < p1 && kp <= s + j;
+             if (!ok) {
+               sa[4 * i + e] = -INFINITY;
+               sb[4 * i + e] = -INFINITY;
+@@ -1968,6 +1956,8 @@
+   CHECK_HOST(qkv_width.unwrap() == (2 * num_q_heads + 2 * num_kv_heads) * 64) << "qkv width " << qkv_width.unwrap();
+   CHECK_HOST(kernel >= 0 && kernel <= 2) << "kernel " << kernel;
+   CHECK_HOST(norm_lanes == 16 || norm_lanes == 32) << "norm_lanes " << norm_lanes;
++  // attn8w has no sliding-window or RoPE path.
++  CHECK_HOST(kernel != 1 || window == 0) << "attn8w takes full layers only, got window " << window;
+   if (kernel == 2) {
+     CHECK_HOST(window == 2048 && num_clusters == 1 && cluster_size == 16)
+         << "lean8s takes window 2048 in one cluster of 16, got window " << window;

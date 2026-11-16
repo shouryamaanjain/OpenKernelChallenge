@@ -1,0 +1,107 @@
+1	"""Route bookkeeping of per-pass expert lending (see
+2	``srt/layers/muse_spark/muse_spark_expert_lending.py``): the routes a donor stops
+3	running, and the rows a borrower runs instead, packed for the expert kernel."""
+4	
+5	from __future__ import annotations
+6	
+7	from typing import TYPE_CHECKING
+8	
+9	import torch
+10	
+11	from sglang.kernels.jit.utils import cache_once, load_jit
+12	
+13	if TYPE_CHECKING:
+14	    from tvm_ffi.module import Module
+15	
+16	# A lent expert's routes are split by row index modulo this: the kernels'
+17	# kSplitUnits.
+18	SPLIT_UNITS = 8
+19	# Loans a rank takes part in per pass: the kernels' kMaxLent / kMaxBorrowed.
+20	MAX_LENT_EXPERTS = 4
+21	MAX_BORROWED_EXPERTS = 2
+22	# An id no route has: an unused (expert, split) pair.
+23	_NO_EXPERT = -2
+24	
+25	
+26	def _flat_pairs(pairs: list[tuple[int, int]], count: int) -> list[int]:
+27	    assert len(pairs) <= count
+28	    padded = pairs + [(_NO_EXPERT, 0)] * (count - len(pairs))
+29	    return [value for pair in padded for value in pair]
+30	
+31	
+32	@cache_once
+33	def _jit_module() -> Module:
+34	    return load_jit(
+35	        "muse_spark_expert_lending",
+36	        cuda_files=["muse_spark/expert_lending.cuh"],
+37	        cuda_wrappers=[
+38	            ("route_histogram", "muse_spark_route_histogram"),
+39	            ("mask_lent_routes", "muse_spark_lent_routes_mask"),
+40	            ("pack_borrowed_rows", "muse_spark_borrowed_rows_pack"),
+41	        ],
+42	    )
+43	
+44	
+45	def load_kernels() -> None:
+46	    """Compile and load the lending kernels. Their first use is inside a large
+47	    prefill forward, which would otherwise wait for the compiler."""
+48	    _jit_module()
+49	
+50	
+51	def route_histogram(topk_ids: torch.Tensor, *, num_experts: int) -> torch.Tensor:
+52	    """Routes of ``topk_ids`` int32 ``[rows, 8]`` per expert and row unit
+53	    (``row % SPLIT_UNITS``): int32 ``[num_experts, SPLIT_UNITS]``."""
+54	    histogram = torch.zeros(
+55	        (num_experts, SPLIT_UNITS), dtype=torch.int32, device=topk_ids.device
+56	    )
+57	    _jit_module().route_histogram(topk_ids, histogram)
+58	    return histogram
+59	
+60	
+61	def mask_lent_routes(
+62	    topk_ids: torch.Tensor, lent: list[tuple[int, int]]
+63	) -> torch.Tensor:
+64	    """``topk_ids`` int32 ``[rows, 8]`` with the routes lent away set to -1.
+65	
+66	    ``lent`` holds up to ``MAX_LENT_EXPERTS`` ``(expert, split)`` pairs: the routes
+67	    to ``expert`` of rows with ``row % SPLIT_UNITS < split`` go to its borrower.
+68	    """
+69	    out = torch.empty_like(topk_ids)
+70	    _jit_module().mask_lent_routes(
+71	        topk_ids, out, _flat_pairs(pairs=lent, count=MAX_LENT_EXPERTS)
+72	    )
+73	    return out
+74	
+75	
+76	def pack_borrowed_rows(
+77	    topk_ids: torch.Tensor,
+78	    topk_weights: torch.Tensor,
+79	    *,
+80	    borrowed: list[tuple[int, int]],
+81	    num_slots: int,
+82	) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+83	    """The rows with a route a borrower takes over, one slot per row, in row order.
+84	
+85	    ``borrowed`` holds up to ``MAX_BORROWED_EXPERTS`` ``(expert, split)`` pairs: the
+86	    borrower takes the routes to ``expert`` of rows with ``row % SPLIT_UNITS < split``,
+87	    and pair ``j``'s expert is slot ``j`` of the borrowed tables. ``num_slots`` is an
+88	    upper bound on the taken rows.
+89	
+90	    Returns ``rows`` int64 ``[num_slots]`` (any row past the last taken one), ids int32
+91	    ``[num_slots, 8]`` for the borrowed tables (``j`` in column ``j`` where the
+92	    row's route of pair ``j`` is taken, -1 elsewhere) and weights fp32
+93	    ``[num_slots, 8]`` (the taken routes' weights in the same columns).
+94	    """
+95	    device = topk_ids.device
+96	    rows = torch.empty(num_slots, dtype=torch.int64, device=device)
+97	    ids = torch.empty((num_slots, topk_ids.shape[1]), dtype=torch.int32, device=device)
+98	    weights = torch.empty_like(ids, dtype=torch.float32)
+99	    _jit_module().pack_borrowed_rows(
+100	        topk_ids,
+101	        topk_weights,
+102	        rows,
+103	        ids,
+104	        weights,
+105	        _flat_pairs(pairs=borrowed, count=MAX_BORROWED_EXPERTS),
+106	    )
+107	    return rows, ids, weights

@@ -1,0 +1,12 @@
+diff -ru src_x13/nvfp4_experts.cuh src_x13bq/nvfp4_experts.cuh
+--- src_x13/nvfp4_experts.cuh	2026-11-16 11:49:03.490554941 +0000
++++ src_x13bq/nvfp4_experts.cuh	2026-11-16 12:05:41.266251377 +0000
+@@ -1571,7 +1571,7 @@
+     if (d.kind == 0) break;
+     if (d.kind <= 2) {
+       // a run of A units: the B fragments (this warp's 512-K slice of up to 8 tokens) stay in registers
+-      uint4 bq[8][2];
++      uint4 bq[8][2] = {};  // b77: no undefined B fragments (ptxas keeps undefined registers live)
+       int key_prev = -1, tok_prev = -2;
+       for (;;) {
+         const int key = (d.kind << 24) | (d.e << 16) | d.col0;

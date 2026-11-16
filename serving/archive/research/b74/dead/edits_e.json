@@ -1,0 +1,128 @@
+[
+ {
+  "file": "verify_attention.cuh",
+  "old": "//   split partials in f32; output O * (rcp(l) * v_scale) rounded to bf16, then RMS norm x sigmoid(gate).",
+  "new": "//   split partials in f32; output O * rcp(l) rounded to bf16, then RMS norm x sigmoid(gate). K / V cache scales are 1.",
+  "count": 1
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "  const float* k_scale;  // [] f32 (1 in serving)\n  const float* v_scale;\n",
+  "new": "",
+  "count": 1
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "// One output row (token, query head), 16 threads x 4 dims: FA3's epilogue x = bf16(o * (rcp(l) * v_scale)), then the\n// serving norm-gate",
+  "new": "// One output row (token, query head), 16 threads x 4 dims: FA3's epilogue x = bf16(o * rcp(l)) at v_scale 1, then the\n// output norm-gate",
+  "count": 1
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "finalize_row(const Params& p, const Part4& a, float vs, uint2 gv, size_t tok, int qh, int d4, bool act) {\n  const float inv = (act && a.l > 0.f) ? rcp_approx(a.l) * vs : 0.f;",
+  "new": "finalize_row(const Params& p, const Part4& a, uint2 gv, size_t tok, int qh, int d4, bool act) {\n  const float inv = (act && a.l > 0.f) ? rcp_approx(a.l) : 0.f;",
+  "count": 1
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "//   q, k: stock_qk -> (k only) [/ k_scale -> bf16] -> e4m3 (RN, satfinite); v: bf16 -> [/ v_scale -> bf16] -> e4m3",
+  "new": "//   q, k: stock_qk -> e4m3 (RN, satfinite); v: bf16 -> e4m3 (unit cache scales)",
+  "count": 1
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "    uint8_t* newkv,\n    float ks,\n    float vs) {",
+  "new": "    uint8_t* newkv) {",
+  "count": 1
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "      stock_qk(x, ssum, p.eps, p.rope != 0, reinterpret_cast<const float2*>(sct) + j * 32 + 4 * u, z);\n      if (kind == 1 && ks != 1.f) {\n#pragma unroll\n        for (int e = 0; e < 8; e++)\n          z[e] = bf16r(__fdiv_rn(z[e], ks));\n      }\n    } else {\n#pragma unroll\n      for (int e = 0; e < 8; e++)\n        z[e] = (vs != 1.f) ? bf16r(__fdiv_rn(x[e], vs)) : x[e];\n    }",
+  "new": "      stock_qk(x, ssum, p.eps, p.rope != 0, reinterpret_cast<const float2*>(sct) + j * 32 + 4 * u, z);\n    } else {\n#pragma unroll\n      for (int e = 0; e < 8; e++)\n        z[e] = x[e];\n    }",
+  "count": 1
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "  const float ks = __ldg(p.k_scale), vs = __ldg(p.v_scale);\n",
+  "new": "",
+  "count": 3
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "  const float cs = p.qk_scale * ks * 1.4426950408889634f;",
+  "new": "  const float cs = p.qk_scale * 1.4426950408889634f;",
+  "count": 3
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "sct, scl, Q8, newkv, ks, vs);",
+  "new": "sct, scl, Q8, newkv);",
+  "count": 2
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "finalize_row(p, a, vs, gv,",
+  "new": "finalize_row(p, a, gv,",
+  "count": 4
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "      stock_qk(x, ssum, p.eps, p.rope != 0, sct + tk * 32 + ch * 4, z);\n      if (ks != 1.f) {\n#pragma unroll\n        for (int e = 0; e < 8; e++)\n          z[e] = bf16r(__fdiv_rn(z[e], ks));\n      }\n    } else {\n#pragma unroll\n      for (int e = 0; e < 8; e++)\n        z[e] = (vs != 1.f) ? bf16r(__fdiv_rn(x[e], vs)) : x[e];\n    }",
+  "new": "      stock_qk(x, ssum, p.eps, p.rope != 0, sct + tk * 32 + ch * 4, z);\n    } else {\n#pragma unroll\n      for (int e = 0; e < 8; e++)\n        z[e] = x[e];\n    }",
+  "count": 1
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "    const float inv = ls > 0.f ? rcp_approx(ls) * vs : 0.f;",
+  "new": "    const float inv = ls > 0.f ? rcp_approx(ls) : 0.f;",
+  "count": 1
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "/// \\param k_cache, v_cache [rows, Hkv * 64] fp8 e4m3; the 8 B new rows are written.\n/// \\param k_scale, v_scale [1] fp32 cache scales.\n",
+  "new": "/// \\param k_cache, v_cache [rows, Hkv * 64] fp8 e4m3 with scale 1; the 8 B new rows are written.\n",
+  "count": 1
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "    tvm::ffi::TensorView v_cache,\n    tvm::ffi::TensorView k_scale,\n    tvm::ffi::TensorView v_scale,\n",
+  "new": "    tvm::ffi::TensorView v_cache,\n",
+  "count": 1
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "  TensorMatcher({1}).with_dtype<fp32_t>().with_device(device).verify(k_scale).verify(v_scale);\n",
+  "new": "",
+  "count": 1
+ },
+ {
+  "file": "verify_attention.cuh",
+  "old": "  p.k_scale = static_cast<const float*>(k_scale.data_ptr());\n  p.v_scale = static_cast<const float*>(v_scale.data_ptr());\n",
+  "new": "",
+  "count": 1
+ },
+ {
+  "file": "muse_spark_verify_attention.py",
+  "old": "    counters: torch.Tensor\n    unit_scale: torch.Tensor\n",
+  "new": "    counters: torch.Tensor\n",
+  "count": 1
+ },
+ {
+  "file": "muse_spark_verify_attention.py",
+  "old": "        counters=torch.zeros(num_sms, dtype=torch.int32, device=device),\n        unit_scale=torch.ones(1, dtype=torch.float32, device=device),\n",
+  "new": "        counters=torch.zeros(num_sms, dtype=torch.int32, device=device),\n",
+  "count": 1
+ },
+ {
+  "file": "muse_spark_verify_attention.py",
+  "old": "        v_cache,\n        workspace.unit_scale,\n        workspace.unit_scale,\n",
+  "new": "        v_cache,\n",
+  "count": 1
+ },
+ {
+  "file": "muse_spark_verify_attention.py",
+  "old": "    ``k_cache`` / ``v_cache`` fp8 e4m3 ``[rows, Hkv * 64]`` (the block's rows are\n    written).",
+  "new": "    ``k_cache`` / ``v_cache`` fp8 e4m3 ``[rows, Hkv * 64]`` with unit scales (the\n    block's rows are written).",
+  "count": 1
+ }
+]

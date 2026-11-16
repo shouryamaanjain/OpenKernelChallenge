@@ -1,0 +1,107 @@
+diff --git a/python/sglang/kernels/ops/moe/muse_spark_routing_jit.py b/python/sglang/kernels/ops/moe/muse_spark_routing_jit.py
+index a7d1bc0..efe8e38 100644
+--- a/python/sglang/kernels/ops/moe/muse_spark_routing_jit.py
++++ b/python/sglang/kernels/ops/moe/muse_spark_routing_jit.py
+@@ -52,6 +52,20 @@ def _jit_module(
+     )
+ 
+ 
++def load_kernels(
++    *, num_experts: int, topk: int, router_score_normalization: str
++) -> None:
++    """Build and load the kernel for both CTA shapes, so the first batch past
++    ``_LARGE_BATCH_TOKENS`` does not compile one while serving."""
++    for num_tokens in (1, _LARGE_BATCH_TOKENS + 1):
++        _jit_module(
++            topk,
++            _experts_per_lane(num_experts),
++            _NORMALIZATION_MODES[router_score_normalization],
++            _warps_per_block(num_tokens),
++        )
++
++
+ def _experts_per_lane(num_experts: int) -> int:
+     per_lane = max(4, -(-num_experts // 32))
+     return -(-per_lane // 4) * 4
+diff --git a/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py b/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py
+index df9fb8a..e242515 100644
+--- a/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py
++++ b/python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py
+@@ -300,6 +300,30 @@ class FusedQKNorm(BaseFusedOp):
+             and self._head_dim % 2 == 0
+         )
+ 
++    @torch.no_grad()
++    def warm_up(
++        self, *, device: torch.device, cos_sin_cache: Optional[torch.Tensor] = None
++    ) -> None:
++        """Compile and load the Triton specializations that only eager prefill
++        forwards (no KV store) reach: the two largest row blocks, each with a row
++        count divisible by 16 and one that is not (Triton specializes on it)."""
++        d = self._head_dim
++        heads = self._num_q_heads + self._num_kv_heads
++        width = (self._num_q_heads + 2 * self._num_kv_heads) * d
++        for rows in (8192, 65536):
++            tokens = -(-2 * rows // heads)
++            for extra in range(16):
++                if (tokens + extra) * heads % 16 != 0:
++                    break
++            for count in sorted({tokens, tokens + extra}):
++                qkv = torch.zeros((count, width), dtype=torch.bfloat16, device=device)
++                positions = (
++                    torch.zeros(count, dtype=torch.int64, device=device)
++                    if cos_sin_cache is not None
++                    else None
++                )
++                self._forward_triton(qkv, positions, cos_sin_cache)
++
+     def forward_triton(
+         self,
+         qkv: torch.Tensor,
+diff --git a/python/sglang/srt/models/muse_spark.py b/python/sglang/srt/models/muse_spark.py
+index f1a5d5d..8f91f34 100644
+--- a/python/sglang/srt/models/muse_spark.py
++++ b/python/sglang/srt/models/muse_spark.py
+@@ -1971,6 +1971,42 @@ class MuseSparkTextForCausalLM(nn.Module):
+             logger.info("Skipped %d non-text or unused checkpoint tensors", skipped)
+         self.post_load_weights()
+ 
++    @torch.no_grad()
++    def prepare_before_cuda_graph_capture(self, model_runner) -> None:
++        """Build the kernels that only eager prefill forwards reach: prefill graphs end
++        at --cuda-graph-max-bs-prefill, and a kernel compiled or first loaded while
++        serving runs beside the other ranks' collectives."""
++        from sglang.kernels.ops.moe import muse_spark_routing_jit
++
++        device = torch.device("cuda", torch.cuda.current_device())
++        routers, warmed = set(), set()
++        for layer in self.model.language_model.layers:
++            mlp = layer.mlp
++            if layer.is_moe_layer and hasattr(mlp, "_routing_op"):
++                router = mlp._routing_op()
++                key = (
++                    int(router.expert_bias.shape[0]),
++                    int(mlp.top_k),
++                    router.router_score_normalization,
++                )
++                if key not in routers:
++                    routers.add(key)
++                    muse_spark_routing_jit.load_kernels(
++                        num_experts=key[0],
++                        topk=key[1],
++                        router_score_normalization=key[2],
++                    )
++            attn = layer.self_attn
++            if attn._fused_qk_norm is None:
++                continue
++            rope = (
++                attn.rotary_emb.cos_sin_cache if attn.rotary_emb is not None else None
++            )
++            key = (attn.num_heads, attn.num_kv_heads, attn.head_dim, rope is not None)
++            if key not in warmed:
++                warmed.add(key)
++                attn._fused_qk_norm.warm_up(device=device, cos_sin_cache=rope)
++
+     def post_load_weights(self) -> None:
+         layernorm_sp.warm_up_collectives()
+         for layer in self.model.language_model.layers:

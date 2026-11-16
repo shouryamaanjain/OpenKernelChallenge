@@ -1,0 +1,12 @@
+diff -ru src_w16/nvfp4_experts.cuh src_w16_c/nvfp4_experts.cuh
+--- src_w16/nvfp4_experts.cuh	2026-11-16 11:56:17.818311561 +0000
++++ src_w16_c/nvfp4_experts.cuh	2026-11-16 12:08:33.597471399 +0000
+@@ -1364,7 +1364,7 @@
+   const int m0 = 8 * wg + wi, m1 = m0 + 4;
+   {
+     // Two stages per loop iteration: one loop-top yield / branch per two stages
+-    constexpr int WUR = 2;
++    constexpr int WUR = NV > 64 ? 1 : 2;  // b77 w16 (c): no two-stage unroll for 80..128 tokens
+ #pragma unroll WUR
+     for (int st = 0; st < NST; st++) {
+       // ring index arithmetic on non-negative values (NSLOT a power of two): masks instead of signed div / mod

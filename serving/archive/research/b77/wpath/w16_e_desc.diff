@@ -1,0 +1,50 @@
+diff -ru src_w16/nvfp4_experts.cuh src_w16_e_desc/nvfp4_experts.cuh
+--- src_w16/nvfp4_experts.cuh	2026-11-16 11:56:17.818311561 +0000
++++ src_w16_e_desc/nvfp4_experts.cuh	2026-11-16 12:08:33.605233575 +0000
+@@ -235,6 +235,7 @@
+   float cred[2][NCW][TOPK];     // combine: per-warp partial sums of squares, per local slot
+   float ctopw[8 * ROW_SLOTS];   // combine: routing weights of this CTA's first 8 tokens (t = b, b + G, ...)
+   Desc pdesc[NPART];            // descriptor of the item in each partial-sum buffer (consumers -> reducer)
++  Desc wdesc[NCW];              // b77 w16 (e, Desc): each consumer warp's current W unit descriptor
+   float gs1[NEXP], gs2[NEXP];   // global scales (x 2^7)
+   alignas(16) float postw[HD];  // 1 + post_norm_w
+   int ready1[NEXP];             // cnt1 / cnt2 of the expert reached its total (set by the first warp that saw it)
+@@ -1449,6 +1450,10 @@
+       }
+     }
+   }
++  {
++    // b77 w16 (e, Desc): the descriptor comes back from shared memory (the stage loop's asm volatile memory
++    // clobbers force the load), so the caller's Desc need not stay in registers across the loop
++    const Desc d = S.wdesc[warp];
+   if (d.kind == 3) {
+     // the partial-sum buffers are the staging tile: every one of them must be back from the reducer (posts na-4..na-1)
+ #pragma unroll
+@@ -1470,6 +1475,7 @@
+     epilogue_wc<NV>(p, S, d, acc0, d.mt + m0, lane);
+     epilogue_wc<NV>(p, S, d, acc1, d.mt + m1, lane);
+   }
++  }
+ }
+ 
+ // Wide W unit: 8 m-tiles, full K in 32 stages; warp w takes m-tile w for all 65-128 tokens of the pass. The k order and
+@@ -1621,6 +1627,9 @@
+     }
+     // a W unit (32 stages)
+ #ifndef A_PATH_ONLY
++    // b77 w16 (e, Desc): park the unit's descriptor; it is read back after the unit (here and in run_w)
++    if (lane == 0) S.wdesc[warp] = d;
++    __syncwarp();
+     // The A-only builds compile out every W variant: a smaller kernel starts faster (its code is fetched cold).
+     switch (d.nv) {
+       case 16:
+@@ -1651,6 +1660,9 @@
+     }
+ #endif
+     n += WSTAGES;
++#ifndef A_PATH_ONLY
++    d = S.wdesc[warp];  // b77 w16 (e, Desc)
++#endif
+     if (d.kind == 3) {
+       // the inter rows of this unit are published by the reducer (named barrier 2, then a GPU fence)
+       while (*reinterpret_cast<volatile int*>(&S.w13_ack) < nw13)
