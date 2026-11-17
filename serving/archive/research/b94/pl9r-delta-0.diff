@@ -1,0 +1,381 @@
+diff --git a/python/sglang/srt/layers/layernorm_sp.py b/python/sglang/srt/layers/layernorm_sp.py
+index c9d9618..d016356 100644
+--- a/python/sglang/srt/layers/layernorm_sp.py
++++ b/python/sglang/srt/layers/layernorm_sp.py
+@@ -180,6 +180,32 @@ _MIN_PART_TOKENS = 4096
+ _pipeline: Optional[Pipeline] = None
+ 
+ 
++class PassPlan(msgspec.Struct, frozen=True):
++    """What later steps read of a prefill pass beyond its K / V rows."""
++
++    num_tokens: int
++    # Pass rows [start, end) whose draft context the drafter's window reaches.
++    draft_rows: tuple[tuple[int, int], ...]
++    # Pass rows [start, end) whose last-layer output is read: the last row of a
++    # prompt the pass completes, the rows whose input logprobs are returned.
++    tail_rows: tuple[tuple[int, int], ...]
++
++
++_pass_plan: Optional[PassPlan] = None
++
++
++def set_pass_plan(plan: Optional[PassPlan]) -> None:
++    global _pass_plan
++    _pass_plan = plan
++
++
++def take_pass_plan(num_tokens: int) -> Optional[PassPlan]:
++    """The plan of the pass that starts, once; None for a pass of another size."""
++    global _pass_plan
++    plan, _pass_plan = _pass_plan, None
++    return plan if plan is not None and plan.num_tokens == num_tokens else None
++
++
+ @contextlib.contextmanager
+ def _exchange():
+     """Scope of one collective with the TP group. A pipelined pass issues it on
+diff --git a/python/sglang/srt/managers/schedule_batch.py b/python/sglang/srt/managers/schedule_batch.py
+index f913abe..48150c7 100644
+--- a/python/sglang/srt/managers/schedule_batch.py
++++ b/python/sglang/srt/managers/schedule_batch.py
+@@ -111,6 +111,7 @@ from sglang.srt.mem_cache.base_prefix_cache import (
+     CacheRequestHandle,
+     TreeLock,
+ )
++from sglang.srt.mem_cache import radix_cache
+ from sglang.srt.mem_cache.common import (
+     RetractionBackup,
+     backup_kv_cache,
+@@ -959,6 +960,9 @@ class ReqKvInfo:
+     # This request already inserted [0, here) into the tree; later inserts count
+     # a hit only on the nodes past it, so a request counts each node once.
+     cache_inserted_len: int = 0
++    # Rows before this one are prefilled without draft context: the drafter's
++    # window never reaches them in this request.
++    draft_from: int = 0
+     kv_committed_len: int = 0  # KV content committed up to here, <= kv_allocated_len
+     kv_allocated_len: int = 0
+ 
+@@ -1738,6 +1742,25 @@ class Req(ReqDllmMixin):
+                 cow_mamba=cow_mamba,
+                 max_prefix_len=key_limit,
+             )
++            window_start = max(input_len - radix_cache.draft_window, 0)
++            if (
++                radix_cache.draft_window
++                and self.prefix_len > window_start
++                and tree_cache.lacks_draft(
++                    self.last_node, start=window_start, end=self.prefix_len
++                )
++            ):
++                # Cached rows in the drafter's window hold no draft context (their
++                # writer's prompt went on past them): prefill them again on rows of
++                # this request's own, which the tree keeps out.
++                match_result = match_kv_cache(
++                    self,
++                    tree_cache,
++                    token_ids_to_match,
++                    cow_mamba=cow_mamba,
++                    max_prefix_len=min(key_limit, window_start),
++                )
++                self.skip_radix_cache_insert = True
+             self.mamba_branching_seqlen = match_result.mamba_branching_seqlen
+             if match_result.cache_protected_len is None:
+                 self.kv.cache_protected_len = self.prefix_len
+diff --git a/python/sglang/srt/mem_cache/radix_cache.py b/python/sglang/srt/mem_cache/radix_cache.py
+index b447f01..b3680dc 100644
+--- a/python/sglang/srt/mem_cache/radix_cache.py
++++ b/python/sglang/srt/mem_cache/radix_cache.py
+@@ -247,6 +247,12 @@ class RadixKey:
+         return plain if self.extra_key is None else (self.extra_key, plain)
+ 
+ 
++# Rows of context a windowed drafter reads, set by its worker; 0 without one.
++draft_window = 0
++# Whether this process's tree records the rows that hold no draft context.
++tracks_draft_rows = False
++
++
+ class TreeNode:
+     counter = 0
+ 
+@@ -256,6 +262,9 @@ class TreeNode:
+         self.key: RadixKey = None
+         self.value: Optional[torch.Tensor] = None
+         self.lock_ref = 0
++        # Leading rows of the key written without draft context (outside the
++        # drafter's window when they were prefilled).
++        self.no_draft = 0
+         self.last_access_time = time.monotonic()
+         self.creation_time = time.monotonic()
+ 
+@@ -315,6 +324,11 @@ class RadixCache(BasePrefixCache):
+ 
+         self.evictable_leaves = set()
+         self.reset()
++        global tracks_draft_rows
++        # Subclasses split and insert on paths of their own.
++        tracks_draft_rows = (
++            type(self) is RadixCache and self.page_size == 1 and not self.is_eagle
++        )
+ 
+     @classmethod
+     def create_simulated(
+@@ -482,6 +496,12 @@ class RadixCache(BasePrefixCache):
+             )
+         )
+         req.kv.cache_inserted_len = max(req.kv.cache_inserted_len, key_len)
++        if result.prefix_len < key_len:
++            # The new node holds this request's rows [prefix_len, key_len).
++            result.last_device_node.no_draft = min(
++                max(req.kv.draft_from - result.prefix_len, 0),
++                key_len - result.prefix_len,
++            )
+         if split_prompt:
+             # Split the leaf at the prompt boundary so eviction can drop the
+             # output KV without the prompt; a prefix re-insert only changes topology.
+@@ -648,6 +668,16 @@ class RadixCache(BasePrefixCache):
+         values.reverse()
+         return torch.cat(values)
+ 
++    def lacks_draft(self, node: TreeNode, *, start: int, end: int) -> bool:
++        """Whether a row in [start, end) of the path that ends at ``node`` (its
++        last row is row ``end - 1``) was written without draft context."""
++        while node is not self.root_node and end > start:
++            begin = end - len(node.key)
++            if begin + node.no_draft > max(start, begin):
++                return True
++            node, end = node.parent, begin
++        return False
++
+     def _match_prefix_helper(self, node: TreeNode, key: RadixKey):
+         access_time = time.monotonic()
+         node.last_access_time = access_time
+@@ -684,6 +714,8 @@ class RadixCache(BasePrefixCache):
+         new_node.lock_ref = child.lock_ref
+         new_node.key = child.key[:split_len]
+         new_node.value = child.value[:split_len].clone()
++        new_node.no_draft = min(child.no_draft, split_len)
++        child.no_draft = max(child.no_draft - split_len, 0)
+         child.parent = new_node
+         child.key = child.key[split_len:]
+         child.value = child.value[split_len:].clone()
+diff --git a/python/sglang/srt/models/muse_spark.py b/python/sglang/srt/models/muse_spark.py
+index 5b4e00e..1202c3b 100644
+--- a/python/sglang/srt/models/muse_spark.py
++++ b/python/sglang/srt/models/muse_spark.py
+@@ -1284,9 +1284,13 @@ class MuseSpark1xDecoderLayer(nn.Module):
+         stream: torch.Tensor,
+         attn_input: torch.Tensor,
+         forward_batch: ForwardBatch,
++        attn_only: bool = False,
+     ) -> Tuple[torch.Tensor, Optional[torch.Tensor]]:
+         """Returns the updated residual stream and the next layer's attention input."""
+         attn_output = self.self_attn(positions, attn_input, forward_batch)
++        if attn_only:
++            # The layer's K / V rows are written; nothing reads its output.
++            return stream, None
+         router_dtype = self._router_dtype
+         if router_dtype is not None and _use_split_bf16_router(attn_output.shape[0]):
+             router_dtype = None
+@@ -1519,11 +1523,13 @@ class MuseSpark1xModel(nn.Module):
+             and get_global_experts_capturer() is None
+         ):
+             batches = self._split_pass(forward_batch)
++        plan = layernorm_sp.take_pass_plan(hidden_states.shape[0])
+         if batches is not None:
+             hidden_states, aux_hidden_states = self._forward_pipelined(
+                 hidden_states=hidden_states,
+                 positions=positions,
+                 batches=batches,
++                plan=plan,
+             )
+         else:
+             hidden_states, aux_hidden_states = self._forward_layers(
+@@ -1543,16 +1549,27 @@ class MuseSpark1xModel(nn.Module):
+         positions: torch.Tensor,
+         forward_batch: ForwardBatch,
+         sp_active: bool,
++        taps: bool = True,
++        tail: bool = True,
+     ) -> Tuple[torch.Tensor, List[torch.Tensor]]:
++        """``taps``: whether the drafter reads these rows' captured states;
++        ``tail``: whether anything reads their last-layer output."""
+         if sp_active:
+             hidden_states = layernorm_sp.sp_entry_scatter(hidden_states)
+         stream = hidden_states.to(self.residual_dtype)
+         attn_input = self.layers[0].self_attn_input_norm(stream)
+         aux_hidden_states = []
++        last = len(self.layers) - 1
+         for layer_idx, layer in enumerate(self.layers):
+             layernorm_sp.keep_part_order(layer_idx)
+-            stream, attn_input = layer(positions, stream, attn_input, forward_batch)
+-            if layer_idx in self.layers_to_capture:
++            stream, attn_input = layer(
++                positions,
++                stream,
++                attn_input,
++                forward_batch,
++                attn_only=layer_idx == last and not tail,
++            )
++            if taps and layer_idx in self.layers_to_capture:
+                 # Draft context projection reads operator dtype, not residual_dtype.
+                 aux_hidden_states.append(stream.to(self.operator_dtype))
+         norm_input = stream.to(self.operator_dtype)
+@@ -1577,6 +1594,7 @@ class MuseSpark1xModel(nn.Module):
+         hidden_states: torch.Tensor,
+         positions: torch.Tensor,
+         batches: list,
++        plan: Optional[layernorm_sp.PassPlan],
+     ) -> Tuple[torch.Tensor, Optional[torch.Tensor]]:
+         """The SP pass as parts of its rows whose layers take turns at the TP
+         exchanges. Returns all rows' hidden states and packed taps, gathered."""
+@@ -1595,6 +1613,9 @@ class MuseSpark1xModel(nn.Module):
+                 outputs[name] = shard.new_empty((padded_rows, shard.shape[1]))
+             layernorm_sp.sp_gather_into(outputs[name][rows], shard)
+ 
++        # The last layer's output cannot be dropped where it is captured.
++        tails = plan is None or len(self.layers) - 1 in self.layers_to_capture
++
+         def run_part(part: int) -> None:
+             start, end = bounds[part]
+             batch = batches[part]
+@@ -1605,6 +1626,10 @@ class MuseSpark1xModel(nn.Module):
+                     positions=positions[start:end],
+                     forward_batch=batch,
+                     sp_active=True,
++                    taps=plan is None
++                    or any(a < end and start < b for a, b in plan.draft_rows),
++                    tail=tails
++                    or any(a < end and start < b for a, b in plan.tail_rows),
+                 )
+                 rows = slice(start, start + shard.shape[0] * tp_size)
+                 gather("hidden", shard, rows)
+@@ -1614,11 +1639,13 @@ class MuseSpark1xModel(nn.Module):
+         layernorm_sp.run_pipelined(
+             [functools.partial(run_part, part) for part in range(len(batches))]
+         )
++        hidden = outputs["hidden"][:num_tokens]
+         taps = outputs.get("taps")
+-        return (
+-            outputs["hidden"][:num_tokens],
+-            None if taps is None else taps[:num_tokens],
+-        )
++        if taps is None and self.layers_to_capture:
++            # No part's taps are read: rows of the expected shape, without storage.
++            width = len(self.layers_to_capture) * hidden.shape[1]
++            return hidden, hidden.new_zeros((1, width)).expand(num_tokens, -1)
++        return hidden, None if taps is None else taps[:num_tokens]
+ 
+ 
+ class MuseSparkModel(nn.Module):
+diff --git a/python/sglang/srt/speculative/dflash_worker_v2.py b/python/sglang/srt/speculative/dflash_worker_v2.py
+index 27b845e..f7b4ef2 100644
+--- a/python/sglang/srt/speculative/dflash_worker_v2.py
++++ b/python/sglang/srt/speculative/dflash_worker_v2.py
+@@ -30,6 +30,8 @@ from sglang.srt.lora.layers import unwrap_lora_layer
+ from sglang.srt.managers.schedule_batch import ScheduleBatch
+ from sglang.srt.managers.scheduler import GenerationBatchResult
+ from sglang.srt.managers.tp_worker import TpModelWorker
++from sglang.srt.layers import layernorm_sp
++from sglang.srt.mem_cache import radix_cache
+ from sglang.srt.mem_cache.kv_loc_plan import KVLocPlan
+ from sglang.srt.mem_cache.memory_pool import KVWriteLoc
+ from sglang.srt.model_executor.cuda_graph_config import Backend
+@@ -1813,6 +1815,57 @@ class DFlashWorkerV2(BaseSpecWorker):
+ 
+         return out_tokens
+ 
++    def _draft_context_window(self) -> int:
++        """Rows before a draft block that the drafter can read; 0 when a layer of
++        it reads every row, or the prefix cache does not record the rows left
++        without draft context."""
++        lefts = [layer.self_attn.sliding_window_size for layer in self.draft_model.layers]
++        if (
++            min(lefts) < 0
++            or self.lilicorr is not None
++            or not radix_cache.tracks_draft_rows
++        ):
++            return 0
++        # window_left, the current token, a block, and the page a compact
++        # suffix may start in.
++        return max(lefts) + 1 + self.block_size + self.page_size
++
++    def _plan_prefill_pass(
++        self, batch: ScheduleBatch
++    ) -> Optional[layernorm_sp.PassPlan]:
++        """Which rows of the pass a later step reads beyond their K / V: draft
++        context inside the drafter's window of each request's whole prompt, the
++        last-layer output where logits are taken. None: all of every row."""
++        planned = (
++            get_parallel().layernorm_sp_pipeline_part_tokens is not None
++            and not batch.forward_mode.is_mixed()
++            and not batch.return_hidden_states
++        )
++        # 0: every row gets draft context.
++        window = self._draft_context_window() if planned else 0
++        radix_cache.draft_window = max(radix_cache.draft_window, window)
++        draft_rows, tail_rows, row = [], [], 0
++        for i, (req, prefix_len, extend_len) in enumerate(
++            zip(batch.reqs, batch.prefix_lens or [], batch.extend_lens or [])
++        ):
++            total = len(req.full_untruncated_fill_ids)
++            req.kv.draft_from = max(total - window, 0) if window else 0
++            first = max(req.kv.draft_from - prefix_len, 0)
++            if first < extend_len:
++                draft_rows.append((row + first, row + extend_len))
++            # The next token's logits at the end of a prompt, input logprobs before it.
++            tail = extend_len - (prefix_len + extend_len == total)
++            if batch.return_logprob:
++                tail = min(tail, batch.extend_logprob_start_lens[i])
++            if tail < extend_len:
++                tail_rows.append((row + tail, row + extend_len))
++            row += extend_len
++        if not planned or row == 0:
++            return None
++        return layernorm_sp.PassPlan(
++            num_tokens=row, draft_rows=tuple(draft_rows), tail_rows=tuple(tail_rows)
++        )
++
+     def _draft_write_ids(self, plan: KVLocPlan) -> torch.Tensor:
+         """The plan's write ids as the draft pool indexes them: the target's
+         physical ids for a fused draft, the virtual ids for a private one."""
+@@ -2344,6 +2397,8 @@ class DFlashWorkerV2(BaseSpecWorker):
+ 
+         if batch.forward_mode.is_extend() or batch.is_extend_in_batch:
+             self._wait_for_fused_hicache_load(batch)
++            plan = self._plan_prefill_pass(batch)
++            layernorm_sp.set_pass_plan(plan)
+             # Target prefill: capture DFlash aux hidden states for prompt tokens.
+             batch_output = self.target_worker.forward_batch_generation(
+                 batch,
+@@ -2405,12 +2460,22 @@ class DFlashWorkerV2(BaseSpecWorker):
+                 int(sum(batch.extend_lens)),
+             )
+             # The draft KV goes to the slots the target prefill just wrote.
+-            self._append_target_hidden_to_draft_kv_by_loc(
+-                target_hidden=logits_output.hidden_states,
+-                cache_loc=self._draft_write_ids(kv_loc_plan),
+-                positions=positions,
+-                extend_lens=ctx_lens,
+-            )
++            if plan is None or sum(b - a for a, b in plan.draft_rows) == plan.num_tokens:
++                self._append_target_hidden_to_draft_kv_by_loc(
++                    target_hidden=logits_output.hidden_states,
++                    cache_loc=self._draft_write_ids(kv_loc_plan),
++                    positions=positions,
++                    extend_lens=ctx_lens,
++                )
++            else:
++                # Only for the rows the drafter's window reaches.
++                draft_loc = self._draft_write_ids(kv_loc_plan)
++                for start, end in plan.draft_rows:
++                    self._append_target_hidden_to_draft_kv_by_loc(
++                        target_hidden=logits_output.hidden_states[start:end],
++                        cache_loc=draft_loc[start:end],
++                        positions=positions[start:end],
++                    )
+ 
+             # Avoid copying large hidden-state buffers to CPU in overlap scheduling.
+             logits_output.hidden_states = None

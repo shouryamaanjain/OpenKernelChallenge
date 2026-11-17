@@ -1,0 +1,303 @@
+diff -ruN -x __pycache__ wt-pl9q6/python/sglang/srt/arg_groups/fields/parallel.py wt-pl9q9/python/sglang/srt/arg_groups/fields/parallel.py
+--- wt-pl9q6/python/sglang/srt/arg_groups/fields/parallel.py	2026-11-17 19:00:22.423351801 +0000
++++ wt-pl9q9/python/sglang/srt/arg_groups/fields/parallel.py	2026-11-17 19:55:35.672334158 +0000
+@@ -277,7 +277,8 @@
+         "Hopper NVFP4 expert kernel: in SP prefill forwards of 5,120 or more tokens, "
+         "each MoE layer's busiest ranks lend experts to its least loaded ranks, which "
+         "read the weights over CUDA IPC. Every route is still computed once; only the "
+-        "rank whose partial sum it joins changes. Needs 32 routed experts per EP rank "
++        "rank whose partial sum it joins changes. From 8,192 tokens, BF16 expert layers "
++        "run one GEMM pair per expert. Needs 32 routed experts per EP rank "
+         "(TP8/EP8 for 256 experts). Not compatible with --enable-eplb, "
+         "--enable-deterministic-inference, --cpu-offload-gb or --enable-memory-saver.",
+     ] = False
+diff -ruN -x __pycache__ wt-pl9q6/python/sglang/srt/environ.py wt-pl9q9/python/sglang/srt/environ.py
+--- wt-pl9q6/python/sglang/srt/environ.py	2026-11-17 19:04:19.194187509 +0000
++++ wt-pl9q9/python/sglang/srt/environ.py	2026-11-17 19:55:35.745161309 +0000
+@@ -1573,8 +1573,7 @@
+     SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION = EnvBool(True)
+     # A/B: keep the DFLASH draft greedy head eager (not folded in-graph).
+     SGLANG_DFLASH_EAGER_DRAFT_SAMPLER = EnvBool(False)
+-    # Split the unquantized DFLASH draft fc over the draft TP ranks (ColumnParallelLinear) and
+-    # multicast all-gather the slices (MultimemAllGatherer, NCCL fallback).
++    # Split the unquantized DFLASH draft fc over the draft TP ranks and all-gather the slices.
+     SGLANG_OPT_DFLASH_SPLIT_FC = EnvBool(True)
+     SGLANG_ENABLE_LILICORR_SAMPLING = EnvBool(False)
+     SGLANG_LILICORR_REQUIRE_SAMPLING = EnvBool(False)
+diff -ruN -x __pycache__ wt-pl9q6/python/sglang/srt/layers/layernorm_sp.py wt-pl9q9/python/sglang/srt/layers/layernorm_sp.py
+--- wt-pl9q6/python/sglang/srt/layers/layernorm_sp.py	2026-11-17 19:03:59.685619324 +0000
++++ wt-pl9q9/python/sglang/srt/layers/layernorm_sp.py	2026-11-17 19:56:18.063705443 +0000
+@@ -206,35 +206,20 @@
+ _PULL_MIN_RATE = 50e9
+ 
+ 
+-def _timed_exchanges(capacity: int) -> list[float]:
+-    """Milliseconds of an exchange of a full outbox and of one byte, of the host's
+-    share of the latter, and of one kernel launch."""
++def _timed_exchange(capacity: int) -> float:
++    """Milliseconds of an exchange of a full outbox."""
+     tp_group = get_parallel().tp_group
+     payload = torch.zeros(capacity, dtype=torch.uint8, device="cuda")
+     received = payload.new_empty(capacity * tp_group.world_size)
+-    millis = []
+-    for nbytes in (capacity, 1):
+-        # The first call maps peers.
+-        for timed in (False, True):
+-            torch.distributed.barrier(group=tp_group.cpu_group)
+-            start = time.perf_counter()
+-            _pull_transport.exchange(
+-                pipeline=None,
+-                payload=payload[:nbytes],
+-                offset=0,
+-                into=received[: nbytes * tp_group.world_size],
+-            )
+-            issued = time.perf_counter()
+-            torch.cuda.synchronize()
+-            if timed:
+-                millis.append(1e3 * (time.perf_counter() - start))
+-    millis.append(1e3 * (issued - start))
+-    start = time.perf_counter()
+-    for _ in range(256):
+-        payload[:1024].add_(1)
+-    millis.append(1e3 * (time.perf_counter() - start) / 256)
+-    torch.cuda.synchronize()
+-    return millis
++    # The first call maps peers.
++    for _ in range(2):
++        torch.distributed.barrier(group=tp_group.cpu_group)
++        start = time.perf_counter()
++        _pull_transport.exchange(
++            pipeline=None, payload=payload, offset=0, into=received
++        )
++        torch.cuda.synchronize()
++    return 1e3 * (time.perf_counter() - start)
+ 
+ 
+ def _part_tokens(num_tokens: int) -> int:
+@@ -270,15 +255,14 @@
+     )
+     usable = _pull_transport.usable
+     if usable:
+-        millis = _min_over_ranks(_timed_exchanges(capacity))
++        millis = _min_over_ranks([_timed_exchange(capacity)])[0]
+         limit = 1e3 * capacity * (tp_group.world_size - 1) / _PULL_MIN_RATE
+-        usable = millis[0] <= limit
++        usable = millis <= limit
+         logger.info(
+-            "SP pipeline exchange over CUDA IPC: %d B from each peer in %.3f ms, "
+-            "one byte from each in %.3f ms, %.3f of it on the host; a kernel launch "
+-            "%.4f ms (least of %d ranks)",
++            "SP pipeline exchange over CUDA IPC: %d B from each peer in %.3f ms "
++            "(least of %d ranks)",
+             capacity,
+-            *millis,
++            millis,
+             tp_group.world_size,
+         )
+     if not usable:
+@@ -511,16 +495,14 @@
+     return [min(values) for values in zip(*gathered)]
+ 
+ 
+-# A shard of the warm-up's large messages: 2,048 rows of 8,192 bf16, an SP shard of a
+-# 16,384-row chunk on 8 ranks. Arbitrary beyond being large-message sized.
++# The warm-up's large message: an SP shard of a 16,384-row chunk on 8 ranks. Arbitrary.
+ _WARM_UP_SHARD_ELEMENTS = 2048 * 8192
+ 
+ 
+ def warm_up_collectives() -> None:
+-    """Create the TP group's NCCL communicator at load and run the eager all-gather
+-    and reduce-scatter, and the all-reduce, at a small and at a large message size:
+-    NCCL connects a protocol at its first use, which is otherwise inside the first
+-    prefill of that size."""
++    """Create the TP group's NCCL communicator at load and run the eager collectives
++    at a small and a large message size: NCCL connects a protocol at its first use,
++    otherwise inside the first prefill of that size."""
+     tp_group = get_parallel().tp_group
+     if not _sp_config.eager_collectives or tp_group.world_size == 1:
+         return
+diff -ruN -x __pycache__ wt-pl9q6/python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py wt-pl9q9/python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py
+--- wt-pl9q6/python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py	2026-11-17 19:26:37.101979670 +0000
++++ wt-pl9q9/python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py	2026-11-17 19:55:35.743115086 +0000
+@@ -1,11 +1,10 @@
+ """Per-pass expert lending for sequence-parallel prefill with rank-local experts.
+ 
+-A large SP prefill pass waits for the rank its routing loads most. Every rank holds a
+-layer's routes before its experts run, so the busiest ranks lend packed experts to the
+-idlest for this layer only: the borrower copies the expert's weights out of its owner's
+-tables and the expert's routes are split between them by row index. Every route is still
+-computed once, by the same kernel on the same weights; the plan comes from the pass's
+-own route counts, identical on every rank.
++A large SP pass waits for the rank its routing loads most, so for one layer the busiest
++ranks lend packed experts to the idlest: the borrower copies the expert's weights out of
++its owner's tables, and the expert's routes are split between them by row index. Every
++route is still computed once, by the same kernel on the same weights; the plan comes
++from the pass's own route counts, identical on every rank.
+ """
+ 
+ from __future__ import annotations
+diff -ruN -x __pycache__ wt-pl9q6/python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py wt-pl9q9/python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py
+--- wt-pl9q6/python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py	2026-11-17 19:26:37.093599114 +0000
++++ wt-pl9q9/python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py	2026-11-17 19:55:35.742916665 +0000
+@@ -1,14 +1,12 @@
+ """Replicas of other ranks' most routed experts, for calls of a few tokens.
+ 
+-With rank-local experts a decode layer waits for the rank with the most routed
+-experts (each is a pass over its weights). Every rank keeps a few rows after its
+-own experts, filled once at the layer's first lending pass with copies of other
+-ranks' experts; the expert kernel moves a routed expert to its copy's rank when
+-that leaves that rank computing fewer experts than the owner did.
+-The experts are chosen by simulating that rule on decode-shaped steps cut from
+-the pass's own routing, in integers: the same table on every rank. Every route
+-is still computed once, by the same kernel on the same weights; only the rank
+-whose partial sum it joins changes.
++A decode layer waits for the rank with the most routed experts. Every rank keeps
++a few rows after its own experts, filled at the layer's first lending pass with
++copies of other ranks' experts; the expert kernel moves a routed expert to its
++copy's rank when that leaves it fewer experts than the owner had. The choice
++simulates that rule on the pass's own routing, in integers: the same table on
++every rank. Every route is still computed once, by the same kernel on the same
++weights; only the rank whose partial sum it joins changes.
+ """
+ 
+ from __future__ import annotations
+@@ -107,10 +105,9 @@
+     from a pass's top-k physical expert ids (``[tokens, top_k]``).
+ 
+     Greedy, in integers so every rank derives the same table: each round runs the
+-    kernel's rule with the replicas so far on decode-shaped steps cut from the pass,
+-    credits each expert with the steps where it keeps its owner the busiest rank
+-    (weighted inversely to the batch size's mean busiest count) and replicates the
+-    most credited. Hosts are dealt in turn, skipping the owner and full ranks.
++    kernel's rule on decode-shaped steps cut from the pass and replicates the expert
++    that most often keeps its owner the busiest rank (steps weighted inversely to
++    their batch size's mean busiest count). Hosts in turn, skipping owner and full ranks.
+     """
+     num_experts = num_ranks * _LOCAL_EXPERTS
+     routes = np.bincount(ids.reshape(-1), minlength=num_experts)[:num_experts]
+diff -ruN -x __pycache__ wt-pl9q6/python/sglang/srt/models/muse_spark.py wt-pl9q9/python/sglang/srt/models/muse_spark.py
+--- wt-pl9q6/python/sglang/srt/models/muse_spark.py	2026-11-17 19:26:58.479338439 +0000
++++ wt-pl9q9/python/sglang/srt/models/muse_spark.py	2026-11-17 20:37:18.102267455 +0000
+@@ -135,8 +135,10 @@
+ # routing): slowest rank's expert time x0.98 at 4,608 rows, x0.87 at 5,120, x0.80 at 6,144.
+ _SP_LENDING_MIN_TOKENS = 5120
+ # From here an eager SP pass runs BF16 experts by expert. Measured on an H100 against
+-# the fused kernel: time x0.76 at 8,192 rows, x0.63 at 16,384; a third of the scratch.
++# the fused kernel: time x0.73 at 8,192 rows, x0.61 at 16,384.
+ _SP_SORTED_BF16_MIN_TOKENS = 8192
++# Routes per block of GEMMs there. Arbitrary: large GEMMs, small buffers.
++_SP_SORTED_BF16_BLOCK = 8192
+ 
+ 
+ class _SpRoutes(msgspec.Struct, frozen=True):
+@@ -1164,64 +1166,72 @@
+         self, expert_input: torch.Tensor, routes: _SpRoutes
+     ) -> torch.Tensor:
+         """This rank's BF16 experts over an SP pass: one cuBLAS GEMM pair per expert
+-        on its rows, with the fused path's activation and finalize; scratch per
+-        local route, not rows x top-k."""
++        on its rows, with the fused path's activation and finalize, a block of routes
++        and of rows at a time (a fifth of the fused path's scratch at 16,384 rows)."""
+         experts = self.experts
+         first, local = experts.local_expert_offset, experts.num_local_experts
+         counts = expert_lending.read_counts(
+             pending=routes.counts, readback=self._side_stream()
+         )
+-        counts = counts.sum(axis=1)[first : first + local].tolist()
++        ends = [0, *counts.sum(axis=1)[first : first + local].cumsum().tolist()]
++        total = ends[-1]
+         rows, top_k = routes.topk_ids.shape
+         ids = routes.topk_ids.reshape(-1) - first
+         # This rank's routes by expert, in row order within one.
+         order = torch.sort(
+             torch.where((ids >= 0) & (ids < local), ids, local), stable=True
+-        ).indices[: sum(counts)]
+-        total = len(order)
+-        # One buffer size per pass size (twice the mean rank's routes), so the allocator
+-        # reuses them; GEMM sums in fp32, as in the fused kernel.
+-        size = max(total, 2 * rows)
+-        gate = experts.gate_up_proj.shape[1]
+-        selected, gate_up, hidden, down = (
+-            expert_input.new_empty((size, width))[:total]
+-            for width in (expert_input.shape[1], gate, gate // 2, experts.down_proj.shape[1])
++        ).indices[:total]
++        block = _SP_SORTED_BF16_BLOCK
++        gate, width = experts.gate_up_proj.shape[1], experts.down_proj.shape[1]
++        selected, gate_up, hidden = (
++            expert_input.new_empty((block, size))
++            for size in (expert_input.shape[1], gate, gate // 2)
+         )
+-        torch.index_select(expert_input, 0, order // top_k, out=selected)
++        # Twice the mean rank's routes (one size per pass size), and a zero row.
++        down = expert_input.new_empty((max(total, 2 * rows) + 1, width))
+         matmul = torch.backends.cuda.matmul
+         reduced = matmul.allow_bf16_reduced_precision_reduction
++        # GEMM sums in fp32, as in the fused kernel.
+         matmul.allow_bf16_reduced_precision_reduction = False
+         try:
+-            for source, weights, out in (
+-                (selected, experts.gate_up_proj, gate_up),
+-                (hidden, experts.down_proj, down),
+-            ):
+-                start = 0
+-                for expert, count in enumerate(counts):
+-                    if count:
+-                        torch.mm(
+-                            source[start : start + count],
+-                            weights[expert].t(),
+-                            out=out[start : start + count],
+-                        )
+-                        start += count
+-                if out is gate_up:
+-                    silu_and_mul(gate_up, hidden)
++            for start in range(0, total, block):
++                size = min(block, total - start)
++                picked = order[start : start + size] // top_k
++                torch.index_select(expert_input, 0, picked, out=selected[:size])
++                for source, weights, out in (
++                    (selected, experts.gate_up_proj, gate_up),
++                    (hidden, experts.down_proj, down[start:]),
++                ):
++                    for expert in range(local):
++                        a = max(ends[expert] - start, 0)
++                        b = min(ends[expert + 1] - start, size)
++                        if a < b:
++                            torch.mm(source[a:b], weights[expert].t(), out=out[a:b])
++                    if out is gate_up:
++                        silu_and_mul(gate_up[:size], hidden[:size])
+         finally:
+             matmul.allow_bf16_reduced_precision_reduction = reduced
+-        outputs = down.new_zeros((rows * top_k, down.shape[1]))
+-        outputs.index_copy_(0, order, down)
+         weight, eps, weight_first = experts._finalize_norm_params(
+             experts.post_expert_norm
+         )
+-        return fused_post_expert_norm_weighted_sum(
+-            outputs.view(rows, top_k, -1),
+-            routes.topk_scores,
+-            norm_weight=weight,
+-            eps=eps,
+-            weight_first=weight_first,
+-            apply_norm=experts.post_expert_norm is not None,
+-        ).to(expert_input.dtype)
++        # The fused finalize reads [rows, top_k, hidden], gathered half a block of rows
++        # at a time: a slot's route, or the zero row for another rank's expert.
++        down[total] = 0
++        slot = order.new_full((rows * top_k,), total)
++        slot[order] = torch.arange(total, device=order.device)
++        step = block // 2 * top_k
++        partials = [
++            fused_post_expert_norm_weighted_sum(
++                down.index_select(0, slot[start : start + step]).view(-1, top_k, width),
++                routes.topk_scores[start // top_k : (start + step) // top_k],
++                norm_weight=weight,
++                eps=eps,
++                weight_first=weight_first,
++                apply_norm=experts.post_expert_norm is not None,
++            )
++            for start in range(0, rows * top_k, step)
++        ]
++        return torch.cat(partials).to(expert_input.dtype)
+ 
+     def _forward_sp_experts_gathered(
+         self, *, expert_input: torch.Tensor, routes: _SpRoutes

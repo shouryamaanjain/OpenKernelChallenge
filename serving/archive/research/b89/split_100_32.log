@@ -1,0 +1,39 @@
+NVIDIA H100 80GB HBM3, 132 SMs, torch 2.14.1+cu130; prefill expert grid 100, decode expert grid 32, decode stream priority 0 (range (0, -3))
+prefill window: layer 39 rank 4: 22310 local routes, per expert min 0 median 20 max 7320
+prefill window: layer 19 rank 0: 17920 local routes, per expert min 0 median 367 max 2486
+prefill window: layer  1 rank 1: 10456 local routes, per expert min 6 median 254 max 1137
+prefill window: layer 39 rank 7: 8510 local routes, per expert min 0 median 46 max 1659
+prefill window: layer 37 rank 7: 19817 local routes, per expert min 0 median 126 max 7512
+prefill window: layer 38 rank 4: 19616 local routes, per expert min 0 median 95 max 4023
+check: prefill experts with 100 CTAs vs 132: max |diff| 0 (bit-identical)
+PREFILL solo: layer median 5.696 ms p90 6.516 ms, back-to-back 5.263 ms/layer; components experts 4.161, qkv 0.793, attn 0.358, o_proj 0.396; host issue 0.191 ms/layer
+build + setup 3 s
+check m=8: decode experts with 32 CTAs vs 132: max |diff| 0 (bit-identical)
+replay-stream check: (1) light GEMM graph replayed under stream B (0.26 ms) done after 0.2 ms while stream A's 1-block sleep ran until 441.2 ms (A busy then: True); (2) decode graph replayed under stream X right after X's sleep ends 13.70 ms after the sleep; (3) expert op on A after A's sleep ends 4.54 ms after it -> replay on current stream: True
+decode graph on B beside a ONE-BLOCK sleep on A: step spans 13.9 ms, ends -423.58 ms after the sleep ends
+host: graph.replay() call 0.006 ms
+
+DECODE m=  8 (1 req): 7.6 distinct local experts/layer (busiest rank), 15 routes; solo step median 13.807 ms p90 13.811 ms (223 us/layer)
+  period    0 ms: decode step conc median  80.027 ms p90 105.927 (x5.80 solo, n=14) | prefill layer conc median 6.092 ms, span 5.755 ms/layer (x1.094) [experts 4.40, qkv 0.90, attn 0.41, o_proj 0.40] | prefill 91.4% + 12.9 decode steps/s (17.8% of solo decode) = 1.092 | serial same work 1281.9 ms (sum of solos 1259.6) vs concurrent 1151.0 ms -> x1.112
+  period   17 ms: decode step conc median  75.575 ms p90  88.933 (x5.47 solo, n=14) | prefill layer conc median 6.222 ms, span 5.774 ms/layer (x1.097) [experts 4.46, qkv 0.92, attn 0.42, o_proj 0.42] | prefill 91.1% + 13.6 decode steps/s (18.7% of solo decode) = 1.099 | serial same work 1294.3 ms (sum of solos 1273.4) vs concurrent 1154.8 ms -> x1.117
+  period   34 ms: decode step conc median  82.645 ms p90 103.349 (x5.99 solo, n=13) | prefill layer conc median 6.225 ms, span 5.787 ms/layer (x1.100) [experts 4.45, qkv 0.91, attn 0.42, o_proj 0.42] | prefill 90.9% + 12.8 decode steps/s (17.7% of solo decode) = 1.086 | serial same work 1285.4 ms (sum of solos 1259.6) vs concurrent 1157.4 ms -> x1.109
+check m=32: decode experts with 32 CTAs vs 132: max |diff| 0 (bit-identical)
+
+DECODE m= 32 (4 req): 14.1 distinct local experts/layer (busiest rank), 46 routes; solo step median 25.190 ms p90 25.376 ms (406 us/layer)
+  period    0 ms: decode step conc median  70.221 ms p90  98.680 (x2.79 solo, n=15) | prefill layer conc median 6.375 ms, span 5.971 ms/layer (x1.135) [experts 4.53, qkv 0.99, attn 0.48, o_proj 0.42] | prefill 88.1% + 13.4 decode steps/s (33.8% of solo decode) = 1.220 | serial same work 1477.2 ms (sum of solos 1455.5) vs concurrent 1194.3 ms -> x1.238
+  period   17 ms: decode step conc median  86.536 ms p90  97.637 (x3.44 solo, n=12) | prefill layer conc median 6.471 ms, span 5.956 ms/layer (x1.132) [experts 4.51, qkv 1.00, attn 0.48, o_proj 0.43] | prefill 88.4% + 11.7 decode steps/s (29.5% of solo decode) = 1.178 | serial same work 1436.8 ms (sum of solos 1405.2) vs concurrent 1191.2 ms -> x1.205
+  period   34 ms: decode step conc median  76.245 ms p90  93.079 (x3.03 solo, n=14) | prefill layer conc median 6.444 ms, span 5.990 ms/layer (x1.138) [experts 4.59, qkv 1.00, attn 0.49, o_proj 0.43] | prefill 87.9% + 12.7 decode steps/s (32.0% of solo decode) = 1.199 | serial same work 1452.7 ms (sum of solos 1430.4) vs concurrent 1198.0 ms -> x1.217
+check m=128: decode experts with 32 CTAs vs 132: max |diff| 0 (bit-identical)
+
+DECODE m=128 (16 req): 21.0 distinct local experts/layer (busiest rank), 181 routes; solo step median 38.480 ms p90 38.767 ms (621 us/layer)
+  period    0 ms: decode step conc median 118.004 ms p90 123.183 (x3.07 solo, n=9) | prefill layer conc median 6.399 ms, span 6.067 ms/layer (x1.153) [experts 4.52, qkv 1.01, attn 0.50, o_proj 0.48] | prefill 86.7% + 8.9 decode steps/s (34.2% of solo decode) = 1.210 | serial same work 1512.5 ms (sum of solos 1475.8) vs concurrent 1213.3 ms -> x1.240
+  period   17 ms: decode step conc median 119.732 ms p90 128.063 (x3.11 solo, n=9) | prefill layer conc median 6.534 ms, span 6.081 ms/layer (x1.155) [experts 4.58, qkv 1.03, attn 0.51, o_proj 0.48] | prefill 86.5% + 8.9 decode steps/s (34.1% of solo decode) = 1.207 | serial same work 1506.4 ms (sum of solos 1475.8) vs concurrent 1216.2 ms -> x1.232
+  period   34 ms: decode step conc median 112.620 ms p90 125.512 (x2.93 solo, n=9) | prefill layer conc median 6.541 ms, span 6.090 ms/layer (x1.157) [experts 4.59, qkv 1.03, attn 0.51, o_proj 0.48] | prefill 86.4% + 9.0 decode steps/s (34.5% of solo decode) = 1.209 | serial same work 1508.8 ms (sum of solos 1475.8) vs concurrent 1217.9 ms -> x1.236
+check m=256: decode experts with 32 CTAs vs 132: max |diff| 0 (bit-identical)
+
+DECODE m=256 (32 req): 23.9 distinct local experts/layer (busiest rank), 341 routes; solo step median 48.311 ms p90 48.447 ms (779 us/layer)
+  period    0 ms: decode step conc median 124.414 ms p90 135.024 (x2.58 solo, n=8) | prefill layer conc median 6.593 ms, span 6.215 ms/layer (x1.181) [experts 4.54, qkv 1.09, attn 0.51, o_proj 0.53] | prefill 84.7% + 8.0 decode steps/s (38.8% of solo decode) = 1.235 | serial same work 1586.6 ms (sum of solos 1535.6) vs concurrent 1242.9 ms -> x1.276
+  period   17 ms: decode step conc median 130.412 ms p90 135.880 (x2.70 solo, n=8) | prefill layer conc median 6.666 ms, span 6.189 ms/layer (x1.176) [experts 4.57, qkv 1.09, attn 0.51, o_proj 0.53] | prefill 85.0% + 7.8 decode steps/s (37.9% of solo decode) = 1.229 | serial same work 1572.5 ms (sum of solos 1535.6) vs concurrent 1237.8 ms -> x1.259
+  period   34 ms: decode step conc median 129.687 ms p90 131.324 (x2.68 solo, n=8) | prefill layer conc median 6.739 ms, span 6.241 ms/layer (x1.186) [experts 4.63, qkv 1.10, attn 0.52, o_proj 0.54] | prefill 84.3% + 8.0 decode steps/s (38.5% of solo decode) = 1.228 | serial same work 1567.6 ms (sum of solos 1535.6) vs concurrent 1248.2 ms -> x1.254
+
+max memory allocated 7.91 GB

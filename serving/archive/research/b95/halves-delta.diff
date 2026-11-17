@@ -1,0 +1,33 @@
+diff -ruN -x __pycache__ snap-PL9q1/python/sglang/srt/layers/layernorm_sp.py snap-PL9q3/python/sglang/srt/layers/layernorm_sp.py
+--- snap-PL9q1/python/sglang/srt/layers/layernorm_sp.py	2026-11-17 13:06:28.614468682 +0000
++++ snap-PL9q3/python/sglang/srt/layers/layernorm_sp.py	2026-11-17 14:16:45.697602559 +0000
+@@ -245,20 +245,26 @@
+ 
+ def pipeline_cuts(num_tokens: int) -> list[int]:
+     """The rows a pipelined pass is cut at, where chunks of the part size would
+-    end. A last part shorter than ``_MIN_PART_TOKENS`` joins the one before it."""
++    end. A last part shorter than ``_MIN_PART_TOKENS`` joins the one before it. A
++    pass that stays one part is cut in half, so each half's exchanges run behind
++    the other half's layers."""
+     part = _part_tokens(num_tokens)
+-    return [
++    cuts = [
+         cut
+         for cut in range(part, num_tokens, part)
+         if num_tokens - cut >= _MIN_PART_TOKENS
+     ]
++    if not cuts and num_tokens >= _MIN_PART_TOKENS:
++        cuts = [ceil_align(num_tokens // 2, get_parallel().tp_group.world_size)]
++    return cuts
+ 
+ 
+ def pipeline_outboxes(max_tokens: int) -> tuple[int, int]:
+     """Parts at most, and rows of the longest part, of passes of up to
+     ``max_tokens`` rows."""
+     part = _part_tokens(max_tokens)
+-    return -(-max_tokens // part), part + _MIN_PART_TOKENS
++    # At least two: a pass of one part runs as halves.
++    return max(2, -(-max_tokens // part)), part + _MIN_PART_TOKENS
+ 
+ 
+ def prepare_pull_transport(*, capacity: int, parts: int) -> None:

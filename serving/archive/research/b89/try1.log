@@ -1,0 +1,16 @@
+NVIDIA H100 80GB HBM3, 132 SMs, torch 2.14.1+cu130; prefill expert grid 132, decode expert grid 132, decode stream priority 0 (range (0, -3))
+prefill window: layer 39 rank 4: 22310 local routes, per expert min 0 median 20 max 7320
+prefill window: layer 19 rank 0: 17920 local routes, per expert min 0 median 367 max 2486
+prefill window: layer  1 rank 1: 10456 local routes, per expert min 6 median 254 max 1137
+prefill window: layer 39 rank 7: 8510 local routes, per expert min 0 median 46 max 1659
+prefill window: layer 37 rank 7: 19817 local routes, per expert min 0 median 126 max 7512
+prefill window: layer 38 rank 4: 19616 local routes, per expert min 0 median 95 max 4023
+PREFILL solo: layer median 4.888 ms p90 5.566 ms, back-to-back 4.555 ms/layer; components experts 3.320, qkv 0.803, attn 0.370, o_proj 0.410; host issue 0.193 ms/layer
+build + setup 3 s
+replay-stream check: graph replayed under stream B finished after 448.5 ms while stream A's sleep ran until 448.5 ms (A busy then: False); replay under stream X right after X's sleep spans 6.39 ms after the sleep (step 448.56 ms); expert op on A after A's sleep spans 3.82 ms -> replay on current stream: False
+host: graph.replay() call 0.008 ms
+
+DECODE m=  8 (1 req): 7.6 distinct local experts/layer (busiest rank), 15 routes; solo step median 6.383 ms p90 6.387 ms (103 us/layer)
+  period    0 ms: decode step conc median  60.750 ms p90  61.209 (x9.52 solo, n=4) | prefill layer conc median 5.336 ms, span 5.052 ms/layer (x1.109) [experts 3.68, qkv 0.82, attn 0.42, o_proj 0.42] | prefill 90.2% + 16.5 decode steps/s (10.5% of solo decode) = 1.007 | serial same work 312.4 ms (sum of solos 305.2) vs concurrent 303.1 ms -> x1.030
+
+max memory allocated 6.09 GB

@@ -1,0 +1,125 @@
+==WARNING== Note: Running with unmodified GPU clocks. If not controlled otherwise, profiling results may be inconsistent.
+==PROF== Connected to process 797169 (/opt/python/cpython-3.12.16-linux-x86_64-gnu/bin/python3.12)
+==WARNING== Unable to access the following 6 metrics: ctc__rx_bytes_data_user.sum, ctc__rx_bytes_data_user.sum.pct_of_peak_sustained_elapsed, ctc__rx_bytes_data_user.sum.per_second, ctc__tx_bytes_data_user.sum, ctc__tx_bytes_data_user.sum.pct_of_peak_sustained_elapsed, ctc__tx_bytes_data_user.sum.per_second.
+
+
+==PROF== Profiling "muse_spark_skinny_gemm_kernel": 0%....50%....100% - 33 passes
+==PROF== Disconnected from process 797169
+[797169] python3.12@127.0.0.1
+  void muse_spark_skinny_gemm_kernel<__nv_bfloat16, __nv_bfloat16, 8, 16, 2, 4, 8, 4, 1>(const T1 *, const T2 *, T1 *, int, int, int) (288, 1, 1)x(256, 1, 1), Context 1, Stream 7, Device 0, CC 9.0
+    Warning: Data collection happened without fixed GPU frequencies. Profiling results may be inconsistent.
+    Section: Command line profiler metrics
+    --------------------------------------------------- ----------- ------------
+    Metric Name                                         Metric Unit Metric Value
+    --------------------------------------------------- ----------- ------------
+    dram__bytes_read.sum                                      Mbyte        37.89
+    lts__t_bytes.sum                                          Mbyte        66.37
+    smsp__pcsamp_warps_issue_stalled_barrier                   warp          220
+    smsp__pcsamp_warps_issue_stalled_lg_throttle               warp            1
+    smsp__pcsamp_warps_issue_stalled_long_scoreboard           warp        1,149
+    smsp__pcsamp_warps_issue_stalled_math_pipe_throttle        warp           15
+    smsp__pcsamp_warps_issue_stalled_membar                    warp           95
+    smsp__pcsamp_warps_issue_stalled_mio_throttle              warp           17
+    smsp__pcsamp_warps_issue_stalled_short_scoreboard          warp          102
+    smsp__pcsamp_warps_issue_stalled_wait                      warp           59
+    --------------------------------------------------- ----------- ------------
+
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ----------- ------------
+    Metric Name             Metric Unit Metric Value
+    ----------------------- ----------- ------------
+    DRAM Frequency                  Ghz         2.61
+    SM Frequency                    Ghz         1.80
+    Elapsed Cycles                cycle       35,794
+    Memory Throughput                 %        60.33
+    DRAM Throughput                   %        60.33
+    Duration                         us        19.78
+    L1/TEX Cache Throughput           %        24.96
+    L2 Cache Throughput               %        64.35
+    SM Active Cycles              cycle    26,391.36
+    Compute (SM) Throughput           %         7.27
+    ----------------------- ----------- ------------
+
+    OPT   Memory is more heavily utilized than Compute: Look at the Memory Workload Analysis section to identify the    
+          DRAM bottleneck. Check memory replay (coalescing) metrics to make sure you're efficiently utilizing the       
+          bytes transferred. Also consider whether it is possible to do more work per memory access (kernel fusion) or  
+          whether there are values you can (re)compute.                                                                 
+
+    Section: Memory Workload Analysis Tables
+    OPT   Est. Speedup: 16.64%                                                                                          
+          The memory access pattern for shared stores might not be optimal and causes on average a 3.0 - way bank       
+          conflict across all 13824 shared store requests.This results in 27648 bank conflicts,  which represent        
+          66.67% of the overall 41472 wavefronts for shared stores. Check the Source Counters section for uncoalesced   
+          shared stores.                                                                                                
+
+    Section: Warp State Statistics
+    ---------------------------------------- ----------- ------------
+    Metric Name                              Metric Unit Metric Value
+    ---------------------------------------- ----------- ------------
+    Warp Cycles Per Issued Instruction             cycle        50.01
+    Warp Cycles Per Executed Instruction           cycle        50.41
+    Avg. Active Threads Per Warp                                   32
+    Avg. Not Predicated Off Threads Per Warp                    30.35
+    ---------------------------------------- ----------- ------------
+
+    WRN   The optional metric smsp__pcsamp_sample_count could not be found. Collecting it as an additional metric could 
+          enable the rule to provide more guidance.                                                                     
+    ----- --------------------------------------------------------------------------------------------------------------
+    ERR   'NoneType' object has no attribute 'num_instances'                                                            
+          /root/Documents/NVIDIA Nsight Compute/2025.3.1/Sections/CPIStall.py:184                                       
+
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                   256
+    Cluster Scheduling Policy                           PolicySpread
+    Cluster Size                                                   8
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                    288
+    Registers Per Thread             register/thread              62
+    Shared Memory Configuration Size           Kbyte          135.17
+    Driver Shared Memory Per Block       Kbyte/block            1.02
+    Dynamic Shared Memory Per Block      Kbyte/block           16.90
+    Static Shared Memory Per Block        byte/block               0
+    # SMs                                         SM             132
+    Stack Size                                                 1,024
+    Threads                                   thread          73,728
+    # TPCs                                                        66
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                                0.55
+    -------------------------------- --------------- ---------------
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Max Active Clusters                 cluster           62
+    Max Cluster Size                      block            8
+    Overall GPU Occupancy                     %         5.87
+    Cluster Occupancy                         %        11.74
+    Block Limit Barriers                  block           32
+    Block Limit SM                        block           32
+    Block Limit Registers                 block            4
+    Block Limit Shared Mem                block            7
+    Block Limit Warps                     block            8
+    Theoretical Active Warps per SM        warp           32
+    Theoretical Occupancy                     %           50
+    Achieved Occupancy                        %        28.87
+    Achieved Active Warps Per SM           warp        18.48
+    ------------------------------- ----------- ------------
+
+    OPT   Est. Local Speedup: 42.26%                                                                                    
+          The difference between calculated theoretical (50.0%) and measured achieved occupancy (28.9%) can be the      
+          result of warp scheduling overheads or workload imbalances during the kernel execution. Load imbalances can   
+          occur between warps within a block as well as across blocks of the same kernel. See the CUDA Best Practices   
+          Guide (https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#occupancy) for more details on     
+          optimizing occupancy.                                                                                         
+    ----- --------------------------------------------------------------------------------------------------------------
+    OPT   Est. Local Speedup: 50%                                                                                       
+          The 8.00 theoretical warps per scheduler this kernel can issue according to its occupancy are below the       
+          hardware maximum of 16. This kernel's theoretical occupancy (50.0%) is limited by the number of required      
+          registers.                                                                                                    
+
+==WARNING== No metrics to show for section(s): MemoryWorkloadAnalysis_Tables. Use --print-details option to change the part of the section that should be shown.

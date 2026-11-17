@@ -1,0 +1,92 @@
+1. original keys: sched_sim_pl vs sched_sim_even, all float outputs, seeds 0-3
+   today(NCCL)   1 users: wall   34.674 s tput   7531.5  identical: True
+   today(NCCL)   4 users: wall   58.884 s tput  17724.5  identical: True
+   today(NCCL)  16 users: wall  159.038 s tput  26242.5  identical: True
+   today(NCCL)  32 users: wall  140.901 s tput  29625.8  identical: True
+   PL5           1 users: wall   33.198 s tput   7866.6  identical: True
+   PL5           4 users: wall   52.302 s tput  19956.6  identical: True
+   PL5          16 users: wall  132.991 s tput  31382.4  identical: True
+   PL5          32 users: wall  114.325 s tput  36512.8  identical: True
+   PL10 2p       1 users: wall   33.061 s tput   7899.1  identical: True
+   PL10 2p       4 users: wall   52.231 s tput  19982.9  identical: True
+   PL10 2p      16 users: wall  132.129 s tput  31588.2  identical: True
+   PL10 2p      32 users: wall  111.315 s tput  37500.2  identical: True
+   PL10 4p       1 users: wall   32.700 s tput   7986.3  identical: True
+   PL10 4p       4 users: wall   50.482 s tput  20675.5  identical: True
+   PL10 4p      16 users: wall  125.525 s tput  33250.4  identical: True
+   PL10 4p      32 users: wall  104.820 s tput  39823.5  identical: True
+2. parts mode (PART, H = PF = 0) vs original PIPE_MIN = PART + 4096
+   part 16384 chunk 32768  1 users: wall   33.198 /   33.198  max rel diff 0.0e+00
+   part 16384 chunk 32768  4 users: wall   52.247 /   52.247  max rel diff 0.0e+00
+   part 16384 chunk 32768 16 users: wall  132.606 /  132.606  max rel diff 0.0e+00
+   part 16384 chunk 32768 32 users: wall  114.325 /  114.325  max rel diff 0.0e+00
+   part 10928 chunk 32768  1 users: wall   33.198 /   33.198  max rel diff 0.0e+00
+   part 10928 chunk 32768  4 users: wall   52.247 /   52.247  max rel diff 0.0e+00
+   part 10928 chunk 32768 16 users: wall  132.371 /  132.371  max rel diff 0.0e+00
+   part 10928 chunk 32768 32 users: wall  114.325 /  114.325  max rel diff 0.0e+00
+   part 16384 chunk 49152  1 users: wall   32.885 /   32.885  max rel diff 2.2e-16
+   part 16384 chunk 49152  4 users: wall   52.149 /   52.149  max rel diff 0.0e+00
+   part 16384 chunk 49152 16 users: wall  132.031 /  132.031  max rel diff 0.0e+00
+   part 16384 chunk 49152 32 users: wall  114.085 /  114.085  max rel diff 0.0e+00
+3. rules: pass sizes, parts, rows per request (CRN, H = 1.0, PF = 0.4)
+   today  1 users neither : largest pass  32768 (chunk 32768), smallest SP part   8624, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   today  1 users halves  : largest pass  32768 (chunk 32768), smallest SP part   4312, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   today  1 users even1   : largest pass  32768 (chunk 32768), smallest SP part   4312, even splits/run  2.00, prompt rows + tokens equal to neither: True
+   today  1 users even2   : largest pass  32768 (chunk 32768), smallest SP part   4312, even splits/run  2.00, prompt rows + tokens equal to neither: True
+   today  1 users both2   : largest pass  32768 (chunk 32768), smallest SP part   4312, even splits/run  2.00, prompt rows + tokens equal to neither: True
+   today  4 users neither : largest pass  32768 (chunk 32768), smallest SP part   8624, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   today  4 users halves  : largest pass  32768 (chunk 32768), smallest SP part   4312, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   today  4 users even1   : largest pass  32768 (chunk 32768), smallest SP part   4312, even splits/run  8.00, prompt rows + tokens equal to neither: True
+   today  4 users even2   : largest pass  32768 (chunk 32768), smallest SP part   4312, even splits/run  2.38, prompt rows + tokens equal to neither: True
+   today  4 users both2   : largest pass  32768 (chunk 32768), smallest SP part   4312, even splits/run  2.38, prompt rows + tokens equal to neither: True
+   today 16 users neither : largest pass  32768 (chunk 32768), smallest SP part   4304, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   today 16 users halves  : largest pass  32768 (chunk 32768), smallest SP part   2152, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   today 16 users even1   : largest pass  32768 (chunk 32768), smallest SP part   4118, even splits/run 32.00, prompt rows + tokens equal to neither: True
+   today 16 users even2   : largest pass  32768 (chunk 32768), smallest SP part   4304, even splits/run  6.50, prompt rows + tokens equal to neither: True
+   today 16 users both2   : largest pass  32768 (chunk 32768), smallest SP part   2152, even splits/run  6.50, prompt rows + tokens equal to neither: True
+   today 32 users neither : largest pass  32768 (chunk 32768), smallest SP part   4119, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   today 32 users halves  : largest pass  32768 (chunk 32768), smallest SP part   2055, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   today 32 users even1   : largest pass  32768 (chunk 32768), smallest SP part   4119, even splits/run 32.00, prompt rows + tokens equal to neither: True
+   today 32 users even2   : largest pass  32768 (chunk 32768), smallest SP part   4119, even splits/run  1.00, prompt rows + tokens equal to neither: True
+   today 32 users both2   : largest pass  32768 (chunk 32768), smallest SP part   2055, even splits/run  1.00, prompt rows + tokens equal to neither: True
+   A3     1 users neither : largest pass  32768 (chunk 32768), smallest SP part   8624, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   A3     1 users halves  : largest pass  32768 (chunk 32768), smallest SP part   4312, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   A3     1 users even1   : largest pass  32768 (chunk 32768), smallest SP part   9768, even splits/run  2.00, prompt rows + tokens equal to neither: True
+   A3     1 users even2   : largest pass  32768 (chunk 32768), smallest SP part   9768, even splits/run  2.00, prompt rows + tokens equal to neither: True
+   A3     1 users both2   : largest pass  32768 (chunk 32768), smallest SP part   9768, even splits/run  2.00, prompt rows + tokens equal to neither: True
+   A3     4 users neither : largest pass  32768 (chunk 32768), smallest SP part   6801, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   A3     4 users halves  : largest pass  32768 (chunk 32768), smallest SP part   4312, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   A3     4 users even1   : largest pass  32768 (chunk 32768), smallest SP part   8752, even splits/run  8.00, prompt rows + tokens equal to neither: True
+   A3     4 users even2   : largest pass  32768 (chunk 32768), smallest SP part   6320, even splits/run  2.38, prompt rows + tokens equal to neither: True
+   A3     4 users both2   : largest pass  32768 (chunk 32768), smallest SP part   6320, even splits/run  2.38, prompt rows + tokens equal to neither: True
+   A3    16 users neither : largest pass  32768 (chunk 32768), smallest SP part   4304, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   A3    16 users halves  : largest pass  32768 (chunk 32768), smallest SP part   2152, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   A3    16 users even1   : largest pass  32768 (chunk 32768), smallest SP part   4304, even splits/run 32.00, prompt rows + tokens equal to neither: True
+   A3    16 users even2   : largest pass  32768 (chunk 32768), smallest SP part   4096, even splits/run  6.50, prompt rows + tokens equal to neither: True
+   A3    16 users both2   : largest pass  32768 (chunk 32768), smallest SP part   2152, even splits/run  6.50, prompt rows + tokens equal to neither: True
+   A3    32 users neither : largest pass  32768 (chunk 32768), smallest SP part   4119, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   A3    32 users halves  : largest pass  32768 (chunk 32768), smallest SP part   2055, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   A3    32 users even1   : largest pass  32768 (chunk 32768), smallest SP part   4119, even splits/run 32.00, prompt rows + tokens equal to neither: True
+   A3    32 users even2   : largest pass  32768 (chunk 32768), smallest SP part   4119, even splits/run  1.00, prompt rows + tokens equal to neither: True
+   A3    32 users both2   : largest pass  32768 (chunk 32768), smallest SP part   2055, even splits/run  1.00, prompt rows + tokens equal to neither: True
+   D      1 users neither : largest pass  49152 (chunk 49152), smallest SP part   8624, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   D      1 users halves  : largest pass  49152 (chunk 49152), smallest SP part   8624, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   D      1 users even1   : largest pass  37080 (chunk 49152), smallest SP part   4312, even splits/run  2.00, prompt rows + tokens equal to neither: True
+   D      1 users even2   : largest pass  37080 (chunk 49152), smallest SP part   4312, even splits/run  2.00, prompt rows + tokens equal to neither: True
+   D      1 users both2   : largest pass  37080 (chunk 49152), smallest SP part   4312, even splits/run  2.00, prompt rows + tokens equal to neither: True
+   D      4 users neither : largest pass  49152 (chunk 49152), smallest SP part   8624, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   D      4 users halves  : largest pass  49152 (chunk 49152), smallest SP part   8624, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   D      4 users even1   : largest pass  49152 (chunk 49152), smallest SP part   4312, even splits/run  8.00, prompt rows + tokens equal to neither: True
+   D      4 users even2   : largest pass  49152 (chunk 49152), smallest SP part   4312, even splits/run  3.25, prompt rows + tokens equal to neither: True
+   D      4 users both2   : largest pass  49152 (chunk 49152), smallest SP part   4312, even splits/run  3.25, prompt rows + tokens equal to neither: True
+   D     16 users neither : largest pass  49152 (chunk 49152), smallest SP part   4304, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   D     16 users halves  : largest pass  49152 (chunk 49152), smallest SP part   2152, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   D     16 users even1   : largest pass  49152 (chunk 49152), smallest SP part   4304, even splits/run 31.50, prompt rows + tokens equal to neither: True
+   D     16 users even2   : largest pass  49152 (chunk 49152), smallest SP part   4304, even splits/run  8.38, prompt rows + tokens equal to neither: True
+   D     16 users both2   : largest pass  49152 (chunk 49152), smallest SP part   2152, even splits/run  8.38, prompt rows + tokens equal to neither: True
+   D     32 users neither : largest pass  49152 (chunk 49152), smallest SP part   4119, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   D     32 users halves  : largest pass  49152 (chunk 49152), smallest SP part   2055, even splits/run  0.00, prompt rows + tokens equal to neither: True
+   D     32 users even1   : largest pass  49152 (chunk 49152), smallest SP part   4119, even splits/run 32.00, prompt rows + tokens equal to neither: True
+   D     32 users even2   : largest pass  49152 (chunk 49152), smallest SP part   4119, even splits/run  1.00, prompt rows + tokens equal to neither: True
+   D     32 users both2   : largest pass  49152 (chunk 49152), smallest SP part   2055, even splits/run  1.00, prompt rows + tokens equal to neither: True
+ALL CHECKS OK

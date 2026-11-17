@@ -1,0 +1,116 @@
+==WARNING== Note: Running with unmodified GPU clocks. If not controlled otherwise, profiling results may be inconsistent.
+==PROF== Connected to process 797298 (/opt/python/cpython-3.12.16-linux-x86_64-gnu/bin/python3.12)
+==WARNING== Unable to access the following 6 metrics: ctc__rx_bytes_data_user.sum, ctc__rx_bytes_data_user.sum.pct_of_peak_sustained_elapsed, ctc__rx_bytes_data_user.sum.per_second, ctc__tx_bytes_data_user.sum, ctc__tx_bytes_data_user.sum.pct_of_peak_sustained_elapsed, ctc__tx_bytes_data_user.sum.per_second.
+
+
+==PROF== Profiling "muse_spark_skinny_gemm_kernel": 0%....50%....100% - 33 passes
+==PROF== Disconnected from process 797298
+[797298] python3.12@127.0.0.1
+  void muse_spark_skinny_gemm_kernel<__nv_bfloat16, __nv_bfloat16, 32, 16, 2, 4, 8, 4, 1>(const T1 *, const T2 *, T1 *, int, int, int) (288, 1, 1)x(256, 1, 1), Context 1, Stream 7, Device 0, CC 9.0
+    Warning: Data collection happened without fixed GPU frequencies. Profiling results may be inconsistent.
+    Section: Command line profiler metrics
+    --------------------------------------------------- ----------- ------------
+    Metric Name                                         Metric Unit Metric Value
+    --------------------------------------------------- ----------- ------------
+    dram__bytes_read.sum                                      Mbyte        38.29
+    lts__t_bytes.sum                                          Mbyte        78.46
+    smsp__pcsamp_warps_issue_stalled_barrier                   warp          193
+    smsp__pcsamp_warps_issue_stalled_lg_throttle               warp            0
+    smsp__pcsamp_warps_issue_stalled_long_scoreboard           warp          734
+    smsp__pcsamp_warps_issue_stalled_math_pipe_throttle        warp           40
+    smsp__pcsamp_warps_issue_stalled_membar                    warp           88
+    smsp__pcsamp_warps_issue_stalled_mio_throttle              warp          146
+    smsp__pcsamp_warps_issue_stalled_short_scoreboard          warp          698
+    smsp__pcsamp_warps_issue_stalled_wait                      warp          196
+    --------------------------------------------------- ----------- ------------
+
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ----------- ------------
+    Metric Name             Metric Unit Metric Value
+    ----------------------- ----------- ------------
+    DRAM Frequency                  Ghz         2.62
+    SM Frequency                    Ghz         1.80
+    Elapsed Cycles                cycle       49,750
+    Memory Throughput                 %        43.90
+    DRAM Throughput                   %        43.90
+    Duration                         us        27.49
+    L1/TEX Cache Throughput           %        34.85
+    L2 Cache Throughput               %        50.85
+    SM Active Cycles              cycle    34,108.22
+    Compute (SM) Throughput           %        13.48
+    ----------------------- ----------- ------------
+
+    OPT   This kernel grid is too small to fill the available resources on this device, resulting in only 0.7 full      
+          waves across all SMs. Look at Launch Statistics for more details.                                             
+
+    Section: Memory Workload Analysis Tables
+    OPT   Est. Speedup: 23.35%                                                                                          
+          The memory access pattern for shared stores might not be optimal and causes on average a 3.0 - way bank       
+          conflict across all 55296 shared store requests.This results in 112290 bank conflicts,  which represent       
+          67.00% of the overall 167586 wavefronts for shared stores. Check the Source Counters section for uncoalesced  
+          shared stores.                                                                                                
+
+    Section: Warp State Statistics
+    ---------------------------------------- ----------- ------------
+    Metric Name                              Metric Unit Metric Value
+    ---------------------------------------- ----------- ------------
+    Warp Cycles Per Issued Instruction             cycle        25.64
+    Warp Cycles Per Executed Instruction           cycle        25.72
+    Avg. Active Threads Per Warp                                   32
+    Avg. Not Predicated Off Threads Per Warp                    30.52
+    ---------------------------------------- ----------- ------------
+
+    WRN   The optional metric smsp__pcsamp_sample_count could not be found. Collecting it as an additional metric could 
+          enable the rule to provide more guidance.                                                                     
+    ----- --------------------------------------------------------------------------------------------------------------
+    ERR   'NoneType' object has no attribute 'num_instances'                                                            
+          /root/Documents/NVIDIA Nsight Compute/2025.3.1/Sections/CPIStall.py:184                                       
+
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                   256
+    Cluster Scheduling Policy                           PolicySpread
+    Cluster Size                                                   8
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                    288
+    Registers Per Thread             register/thread              72
+    Shared Memory Configuration Size           Kbyte          233.47
+    Driver Shared Memory Per Block       Kbyte/block            1.02
+    Dynamic Shared Memory Per Block      Kbyte/block           67.58
+    Static Shared Memory Per Block        byte/block               0
+    # SMs                                         SM             132
+    Stack Size                                                 1,024
+    Threads                                   thread          73,728
+    # TPCs                                                        66
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                                0.73
+    -------------------------------- --------------- ---------------
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Max Active Clusters                 cluster           45
+    Max Cluster Size                      block            8
+    Overall GPU Occupancy                     %         3.20
+    Cluster Occupancy                         %         8.52
+    Block Limit Barriers                  block           32
+    Block Limit SM                        block           32
+    Block Limit Registers                 block            3
+    Block Limit Shared Mem                block            3
+    Block Limit Warps                     block            8
+    Theoretical Active Warps per SM        warp           24
+    Theoretical Occupancy                     %        37.50
+    Achieved Occupancy                        %        29.21
+    Achieved Active Warps Per SM           warp        18.70
+    ------------------------------- ----------- ------------
+
+    OPT   Est. Local Speedup: 62.5%                                                                                     
+          The 6.00 theoretical warps per scheduler this kernel can issue according to its occupancy are below the       
+          hardware maximum of 16. This kernel's theoretical occupancy (37.5%) is limited by the number of required      
+          registers, and the required amount of shared memory.                                                          
+
+==WARNING== No metrics to show for section(s): MemoryWorkloadAnalysis_Tables. Use --print-details option to change the part of the section that should be shown.

@@ -1,0 +1,41 @@
+qkv m=8 stock 16.27 | best (8, 4, 2, 8) 18.78, (4, 8, 1, 8) 19.68, (4, 8, 2, 8) 20.70, (8, 8, 1, 4) 20.90, (8, 4, 4, 8) 20.99, (8, 4, 1, 8) 21.09, (8, 8, 2, 4) 22.34, (4, 16, 1, 4) 22.69
+   worst (8, 16, 1, 2) 25.12  (10 configs)
+qkv m=16 stock 16.13 | best (8, 4, 4, 8) 24.58, (4, 8, 2, 8) 24.96, (4, 8, 1, 8) 26.34, (8, 4, 2, 8) 26.50, (8, 4, 1, 8) 26.78, (4, 16, 1, 4) 26.93, (8, 8, 2, 4) 27.52, (2, 16, 1, 8) 30.98
+   worst (8, 16, 1, 2) 33.60  (10 configs)
+Traceback (most recent call last):
+  File "/work/serving/rig/bench/proj_kernels.py", line 223, in <module>
+    sweep(sys.argv[2], [int(v) for v in sys.argv[3].split(",")])
+  File "/work/serving/rig/bench/proj_kernels.py", line 206, in sweep
+    o = run().float()
+        ^^^^^
+  File "/work/serving/rig/bench/proj_kernels.py", line 203, in run
+    fn(x, w, out)
+  File "python/tvm_ffi/cython/function.pxi", line 968, in tvm_ffi.core.Function.__call__
+RuntimeError: Failed at /work/serving/wt-proj/python/sglang/kernels/jit/csrc/muse_spark/dense_proj.cuh:202: CUDA error: invalid argument
+o m=8 stock 6.66 | best (8, 4, 4, 1) 6.69, (8, 4, 2, 1) 7.01, (4, 8, 2, 1) 7.30, (4, 8, 1, 1) 7.49, (8, 2, 4, 2) 7.84, (4, 4, 4, 2) 8.35, (4, 4, 2, 2) 8.48, (8, 2, 2, 2) 8.54
+   worst (1, 4, 1, 8) 18.34  (29 configs)
+o m=16 stock 6.91 | best (8, 4, 4, 1) 8.58, (4, 4, 4, 2) 9.09, (8, 2, 4, 2) 9.44, (4, 8, 2, 1) 9.50, (8, 4, 2, 1) 9.68, (4, 4, 2, 2) 9.82, (2, 16, 1, 1) 10.66, (8, 2, 2, 2) 11.07
+   worst (1, 4, 1, 8) 22.14  (29 configs)
+o m=24 stock 6.82 | best (8, 4, 4, 1) 10.27, (4, 8, 2, 1) 10.88, (8, 2, 4, 2) 11.62, (8, 4, 2, 1) 12.51, (4, 4, 4, 2) 13.98, (8, 2, 2, 2) 14.37, (2, 8, 2, 2) 14.82, (4, 2, 4, 4) 15.07
+   worst (2, 2, 1, 8) 28.83  (29 configs)
+o m=32 stock 6.88 | best (4, 8, 2, 1) 11.14, (8, 4, 4, 1) 11.20, (8, 2, 4, 2) 12.38, (8, 4, 2, 1) 13.95, (4, 4, 4, 2) 14.43, (2, 8, 2, 2) 15.46, (4, 2, 4, 4) 15.65, (8, 2, 2, 2) 15.84
+   worst (8, 2, 1, 2) 31.34  (29 configs)
+router8 m=2 stock 7.55 | best (4, 8, 2, 8) 5.92, (4, 8, 1, 8) 6.05, (4, 16, 1, 4) 6.37, (2, 16, 1, 8) 6.91
+   worst (2, 16, 1, 8) 6.91  (4 configs)
+router8 m=4 stock 9.02 | best (4, 8, 1, 8) 6.21, (4, 8, 2, 8) 6.27, (4, 16, 1, 4) 6.53, (2, 16, 1, 8) 7.62
+   worst (2, 16, 1, 8) 7.62  (4 configs)
+router8 m=8 stock 9.12 | best (4, 8, 2, 8) 6.30, (4, 8, 1, 8) 6.62, (4, 16, 1, 4) 7.01, (2, 16, 1, 8) 7.42
+   worst (2, 16, 1, 8) 7.42  (4 configs)
+Traceback (most recent call last):
+  File "/work/serving/rig/bench/proj_kernels.py", line 223, in <module>
+    sweep(sys.argv[2], [int(v) for v in sys.argv[3].split(",")])
+  File "/work/serving/rig/bench/proj_kernels.py", line 196, in sweep
+    ref = stock().float()
+          ^^^^^^^
+  File "/work/serving/rig/bench/proj_kernels.py", line 193, in <lambda>
+    stock = lambda: r.forward_split2(x)  # noqa: E731
+                    ^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/wt-proj/python/sglang/srt/models/muse_spark.py", line 277, in forward_split2
+    self._split2_hi = hi.t().contiguous()
+               ^^^^^^^^^^^^^^^^
+NameError: name '_router_gemm_key' is not defined
