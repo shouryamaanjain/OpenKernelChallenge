@@ -1,0 +1,19 @@
+pieces: ['pieceB.diff', 'pieceC1.diff']
+1. candidate against PL9q11 + pieces (6073 files): prose-only differences
+  kernels/jit/csrc/muse_spark/nvfp4_experts.cuh:  -1634 B  code identical: True
+  kernels/ops/attention/muse_spark_verify_attention.py:    -93 B  code identical: True
+  kernels/ops/moe/muse_spark_expert_lending.py:    -94 B  code identical: True
+  kernels/ops/moe/muse_spark_nvfp4_experts.py:   -125 B  code identical: True
+  srt/layers/layernorm_sp_pipeline.py:    -25 B  code identical: True
+  srt/layers/muse_spark/muse_spark_expert_lending.py:   -174 B  code identical: True
+  srt/layers/muse_spark/muse_spark_expert_replicas.py:   -179 B  code identical: True
+  srt/layers/muse_spark/muse_spark_fp4_moe.py:    -24 B  code identical: True
+  srt/models/muse_spark.py:    -70 B  code identical: True
+2. what the pieces change against PL9q11 (code)
+  srt/entrypoints/api_contract.py: code == snap-V6's: True (snap-V7's == PL9q11's underneath: True)
+  srt/environ.py: other change, 4 lines (review):
+      -    SGLANG_SPEC_TP_SYNC = EnvStr("all")
+      +    # "rng": only the startup probes and the sites that draw random numbers; deterministic
+      +    # decisions are computed alike on every rank. Set "all" if TP ranks diverge.
+      +    SGLANG_SPEC_TP_SYNC = EnvStr("rng")
+ALL CHECKS PASS: True

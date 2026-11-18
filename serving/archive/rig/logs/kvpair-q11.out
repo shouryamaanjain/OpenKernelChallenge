@@ -1,0 +1,62 @@
+ready after 107s
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/http/client.py", line 343, in begin
+    version, status, reason = self._read_status()
+                              ^^^^^^^^^^^^^^^^^^^
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/http/client.py", line 312, in _read_status
+    raise RemoteDisconnected("Remote end closed connection without"
+http.client.RemoteDisconnected: Remote end closed connection without response
+    result = func(*args)
+             ^^^^^^^^^^^
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/urllib/request.py", line 1386, in http_open
+    return self.do_open(http.client.HTTPConnection, req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/urllib/request.py", line 1360, in do_open
+    raise URLError(err)
+urllib.error.URLError: <urlopen error [Errno 111] Connection refused>
+urllib.error.URLError: <urlopen error [Errno 111] Connection refused>
+a (/work/serving/snap-PL9q9): tracebacks 1; KV writes 627; pipelined passes 0; plan lines 0
+ready after 107s
+n=6000 prompt=6000 cached=0 11.4s out=[26031, 100, 100, 100, 100, 100, 100, 100] first_top=[(76543, -12.2155), (26031, -12.2155), (127055, -12.2155)]
+n=5000 prompt=5000 cached=0 10.3s out=[5362, 100, 100, 100, 100, 100, 100, 100] first_top=[(55874, -12.2155), (5362, -12.2155), (106386, -12.2155)]
+n=7000 prompt=7000 cached=0 12.5s out=[47128, 100, 100, 100, 100, 100, 100, 100] first_top=[(97640, -12.2155), (47128, -12.2155), (148152, -12.2155)]
+n=4100 prompt=4100 cached=0 9.6s out=[47595, 100, 100, 100, 100, 100, 100, 100] first_top=[(98107, -12.2155), (47595, -12.2155), (148619, -12.2155)]
+batch 3x3000: 14.9s out=[[31770, 100, 100], [6364, 100, 100], [19216, 100, 100]]
+n=300 prompt=300 cached=0 5.4s out=[20414, 100, 100, 100, 100, 100, 100, 100] first_top=[(70926, -12.2155), (20414, -12.2155), (121438, -12.2155)]
+A: prompt 6000 cached 0 out [24649, 100, 100, 100, 100, 100]
+B: prompt 3100 cached 3000 out [6590, 100, 100, 100, 100, 100]
+C: prompt 3100 cached 3099 out [6590, 100, 100, 100, 100, 100]
+D: prompt 6300 cached 6000 out [14065, 100, 100, 100, 100, 100]
+E: prompt 5050 cached 5000 out [38152, 100, 100, 100, 100, 100]
+F: prompt 8000 cached 5500 out [14334, 100, 100, 100, 100, 100]
+G: prompt 3100 cached 3099 out [6590, 100, 100, 100, 100, 100]
+n=700 prompt=700 cached=0 2.8s out=[7324, 100, 100, 100, 100, 100, 100, 100] first_top=[(57836, -12.2155), (7324, -12.21
+b (/work/serving/snap-PL9q11a): tracebacks 0; KV writes 700; pipelined passes 4; plan lines 0
+--- KV writes (phase 1)
+A: 627 writes {'SWAKVPool:torch.float8_e4m3fn': 176283, 'MHATokenToKVPool:torch.bfloat16': 66555}; B: 700 writes {'SWAKVPool:torch.float8_e4m3fn': 382435, 'MHATokenToKVPool:torch.bfloat16': 284995}
+MHATokenToKVPool:torch.bfloat16: B rows checked 91395, differ 45635, written by B only 172805; B writes 4.282 of A's rows; rows per layer {0: 18279, 1: 18279, 2: 18279, 3: 18279, 4: 18279} -> FAIL
+SWAKVPool:torch.float8_e4m3fn: B rows checked 107524, differ 49419, written by B only 156733; B writes 2.169 of A's rows; rows per layer {0: 34354, 1: 18293, 2: 18295, 3: 18292, 4: 18290} -> FAIL
+KV PAIR FAIL
+--- answers (phase 1)
+Traceback (most recent call last):
+  File "/work/serving/rig/tests/sp_compare.py", line 108, in <module>
+    main()
+  File "/work/serving/rig/tests/sp_compare.py", line 104, in main
+    record(args) if args.cmd == "record" else diff(args)
+                                              ^^^^^^^^^^
+  File "/work/serving/rig/tests/sp_compare.py", line 68, in diff
+    a, b = json.load(open(args.a)), json.load(open(args.b))
+                     ^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/work/serving/rig/logs/kvpair-tp4-L5-e128b2-q11/rec-a.json'
+--- prefix reuse scenario
+Traceback (most recent call last):
+  File "/work/serving/rig/tests/draft_window_client.py", line 71, in <module>
+    record(args) if args.cmd == "record" else diff(args)
+                                              ^^^^^^^^^^
+  File "/work/serving/rig/tests/draft_window_client.py", line 53, in diff
+    x, y = json.load(open(a.a)), json.load(open(a.b))
+                     ^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/work/serving/rig/logs/kvpair-tp4-L5-e128b2-q11/win-a.json'
+--- drafter proposals (all phases)
+verify steps a/b 8/96; draft tokens compared 64; steps that differ 0
+DRAFTS FAIL
+KVPAIR done 12:27:07

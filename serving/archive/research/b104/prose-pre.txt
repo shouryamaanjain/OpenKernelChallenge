@@ -1,0 +1,904 @@
+=== 1085 B  python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh (diff line 6)
+/**
+ * \brief bf16 RMSNorm that is bit-identical to torch's fused CUDA `F.rms_norm`.
+ *
+ * Reproduces `vectorized_layer_norm_kernel<BFloat16, float, rms_norm=true>` of
+ * aten/src/ATen/native/cuda/layer_norm_kernel.cu (torch 2.14.1, commit 5c48869),
+ * which `F.rms_norm` reaches for bf16 input and bf16 (or no) weight when input,
+ * output and weight are 8-byte aligned and the hidden size is a multiple of 4:
+ *   one 128-thread CTA per row; thread t sums v * v over the 4-element chunks
+ *   t, t + 128, t + 256, ... in element order (fused multiply-add); warp
+ *   shuffle-down tree with offsets 16..1; cross-warp tree (w0 + w2) + (w1 + w3);
+ *   ms = sum / H (IEEE division); rstd = rsqrtf(ms + eps);
+ *   y = bf16_rn(w * (rstd * x)), or bf16_rn(rstd * x) without a weight.
+ * Only the load schedule differs: every chunk of the row is loaded into registers
+ * up front and the second pass reads registers instead of global memory.
+ *
+ * input:  [M, H] bf16, row-contiguous, 8-byte aligned.
+ * weight: [H] bf16 or absent.
+ * output: [M, H] bf16, row-contiguous, 8-byte aligned.
+ */
+
+=== 929 B  python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py (diff line 300)
+    """Weighted sum of the post-normed outputs of the local experts each token routes to.
+
+    ``hidden_states`` bf16 ``[tokens, 4096]`` (pre-expert normed), ``topk_ids`` int32 /
+    ``topk_weights`` fp32 ``[tokens, 8]`` (global ids), local experts ``local_start ..
+    local_start + 31``, ``w13`` / ``w2`` from `pack_muse_spark_nvfp4_experts`, scales
+    fp32 ``[bank rows]`` (32 + replica rows) of 128 x the BF16 global scales,
+    ``post_norm_weight`` fp32 ``[4096]``. Tokens without a local expert get zeros.
+
+    Up to `MAX_REPLICA_ROWS` more bank rows copy other ranks' experts listed in
+    ``replica_table`` (int32 ``[REPLICA_TABLE_INTS]``: the count, then every rank's ``id |
+    host rank << 8 | bank row << 16``, most popular first; the same on every rank, a host
+    never the owner). In calls of <= 1,024 tokens a routed entry moves to its host when
+    that leaves the host fewer experts than the owner had.
+    """
+
+=== 629 B  python/sglang/kernels/ops/layernorm/muse_spark_rms_norm.py (diff line 6)
+"""bf16 RMSNorm bit-identical to torch's fused CUDA ``F.rms_norm``, with faster loads.
+
+``F.rms_norm`` on a bf16 CUDA input with a bf16 (or no) weight runs torch's
+``vectorized_layer_norm_kernel`` when every pointer is 8-byte aligned. At decode
+sizes that kernel is latency bound: each thread walks its eight (H 4096) or
+sixteen (H 8192) chunks one dependent load at a time, then reads the row again.
+``rms_norm_torch_order`` repeats its arithmetic operation for operation (see
+``muse_spark/rms_norm_torch_order.cuh``) with all loads issued up front, so
+callers may swap it in wherever ``can_use_rms_norm_torch_order`` holds.
+"""
+
+=== 617 B  python/sglang/kernels/ops/attention/muse_spark_verify_attention.py (diff line 223)
+    """Gated, normed attention output ``[8 B, 8 Hkv * 64]`` bf16 of a verify block.
+
+    ``qkv`` bf16 ``[8 B, (16 Hkv + 2 Hkv) * 64]`` (q, k, v, gate; request-major),
+    ``positions`` int64 ``[8 B]``, ``cos_sin_cache`` fp32 ``[max_position, 64]`` on RoPE
+    layers else None, ``cache_seqlens`` int32 ``[B]`` counting the block, ``page_table``
+    int32 ``[B, W]`` and ``cache_loc`` int64 ``[8 B]`` (page size 1), ``k_cache`` /
+    ``v_cache`` fp8 e4m3 ``[rows, Hkv * 64]``, unit scales (the block's rows are written).
+    ``window``: keys a query sees (itself included) on a sliding RoPE layer; 0 on a full.
+    """
+
+=== 614 B  python/sglang/kernels/ops/moe/muse_spark_expert_lending.py (diff line 87)
+    """The rows with a route a borrower takes over, one slot per row, in row order.
+
+    ``borrowed``: up to ``MAX_BORROWED_EXPERTS`` ``(expert, split)`` pairs; the borrower
+    takes the routes to ``expert`` of rows with ``row % SPLIT_UNITS < split``; pair ``j``'s
+    expert is slot ``j`` of the borrowed tables. ``num_slots`` bounds the taken rows.
+
+    Returns ``rows`` int64 ``[num_slots]`` (any row past the last taken one), ids int32
+    ``[num_slots, 8]`` (``j`` in column ``j`` where the row's route of pair ``j`` is taken,
+    else -1) and weights fp32 ``[num_slots, 8]`` (those routes' weights).
+    """
+
+=== 586 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py (diff line 6)
+"""Replicas of other ranks' most routed experts, for calls of a few tokens.
+
+A decode layer waits for the rank with the most routed experts. Every rank keeps a
+few rows after its own experts, filled at the layer's first lending pass with copies
+of other ranks' experts; the expert kernel moves a routed expert to its copy's rank
+when that leaves it fewer experts than the owner had. The choice simulates that rule
+on the pass's own routing, in integers: the same table on every rank. Every route is
+still computed once, by the same kernel and weights; only the summing rank changes.
+"""
+
+=== 543 B  python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh (diff line 6)
+// Speculative-verify attention of one Muse Spark attention-TP rank, fused QKV to output projection (see
+// muse_spark_verify_attention.py): 8 query tokens a request, 8 query heads a KV head, head dim 64, FP8 E4M3 paged
+// KV cache (page size 1, unit scales). Query and new cache rows are bit-identical to the stock chain; the output
+// matches FA3's up to f32 sum order (P = ex2(S*cs + (8 - m)) in f32, unrounded row sum, e4m3 P for P.V). Key splits
+// come from cache_seqlens on the device: a launch plan does not depend on sequence lengths.
+
+=== 535 B  python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py (diff line 238)
+    """Pack NVFP4 expert weights into the kernel's unit layout.
+
+    ``w13`` uint8 ``[experts, 2 * 4096, 4096 / 2]`` (two E2M1 codes a byte, gate then up
+    rows), E4M3 block scales ``[experts, 2 * 4096, 4096 / 16]``; ``w2`` likewise for
+    ``[experts, 4096, ...]``. Returns uint8 ``[experts, 512, 32, 1152]`` / ``[experts,
+    256, 32, 1152]``: a unit per 16 output rows (8 gate + 8 up for w13) of 32 granules of
+    128 input columns, 1024 B of codes then 128 B of scales; then ``spare_rows`` zeroed
+    rows, for replicas.
+    """
+
+=== 512 B  python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh (diff line 1846)
+/// \brief One layer's verify attention: QK-norm (+ RoPE), FP8 K/V cache write, attention, output norm and gate.
+/// Tensors as in muse_spark_verify_attention (Python); `cos_sin` [max_position, 64] fp32, cos half then sin half;
+/// `page_table` read below `cache_seqlens - 8`; workspaces `gpart` and `counter` zero at first use. kernel: 0 attn8,
+/// 1 attn8w, 2 lean8s; num_clusters per request and KV head pair; norm_lanes: lanes per row of the replaced op's
+/// QK-norm reduction (it fixes the fp32 sum order).
+
+=== 474 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py (diff line 105)
+    """``(expert, host rank, bank row)`` of every replica, most routed first, from a
+    pass's top-k physical expert ids (``[tokens, top_k]``). Greedy, in integers (the same
+    table on every rank): each round runs the kernel's rule on decode-shaped steps of the
+    pass and replicates the expert that most often keeps its owner the busiest rank (steps
+    weighted inversely to their batch size's mean busiest count). Hosts in turn, skipping
+    owner and full ranks."""
+
+=== 451 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py (diff line 6)
+"""Per-pass expert lending for sequence-parallel prefill with rank-local experts.
+
+A large SP pass waits for its most loaded rank, so for one layer the busiest ranks lend
+packed experts to the idlest: the borrower copies the expert's weights out of its owner's
+tables and the two split its routes by row index. Every route is still computed once, by
+the same kernel and weights; the plan comes from the pass's route counts, the same on
+every rank.
+"""
+
+=== 414 B  python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py (diff line 6)
+"""Routed NVFP4 experts of one Muse Spark expert-parallel rank as one persistent kernel.
+
+One launch replaces the Marlin chain (align, gate/up GEMM, SiLU, down GEMM, finalize)
+for W4A16 on Hopper; calls above 1,024 tokens run as launches of local routes. Packing
+only permutes codes and re-encodes block scales exactly, and every BF16 rounding point
+of the chain is kept: outputs differ only by fp32 sum order.
+"""
+
+=== 388 B  python/sglang/srt/layers/layernorm_sp_pipeline.py (diff line 165)
+    """A pipelined pass's exchanges as copies over CUDA IPC, which take no SMs.
+
+    A part copies what it sends into an outbox every peer maps and records an IPC
+    event behind it; a peer's exchange stream waits for it and copies its share out.
+    ``cudaStreamWaitEvent`` takes the event's latest record, so a peer calls it once
+    the rank's count of recorded exchanges is there."""
+
+=== 352 B  python/sglang/srt/layers/layernorm_sp_pipeline.py (diff line 6)
+"""Turn-taking for the parts of one pipelined sequence-parallel pass.
+
+Each part runs its layers as an SP forward of its own, issues every TP exchange on
+its own stream and hands the calling stream to the next part: one part computes
+while another's exchange is in flight. The parts are threads passing a baton, at
+the same exchanges on every rank.
+"""
+
+=== 351 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh (diff line 61)
+// The layout of a call's local routes, one row each, by five kernels. Packed in (token, slot) order, token t starts at
+// start[t] and belongs to launch start[t] / LAUNCH_FILL_ROWS; in its launch a route's row is its expert's first row
+// plus that expert's routes in the launch's earlier tokens (a stable sort by expert). A token's ids are distinct.
+
+=== 340 B  python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh (diff line 61)
+/**
+ * \brief One row per CTA; see the file comment for the operation order.
+ *
+ * \tparam kHidden    Row length H, a multiple of 512 (128 threads x 4 elements).
+ * \tparam kHasWeight Whether `params.weight` is read.
+ * \tparam kUsePDL    Wait on / trigger programmatic dependent launch (sm_90+).
+ * \param params      Pointers and eps.
+ */
+
+=== 331 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py (diff line 54)
+    """Loans for one layer from its routes per physical expert and row unit
+    (``[num_experts, _SPLIT_UNITS]``). Greedy, in integers (the same plan on every rank):
+    the busiest rank that may still lend gives the idlest that may still borrow the
+    expert whose split best evens the two out. A loan never moves load uphill."""
+
+=== 331 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh (diff line 121)
+/// \brief Weighted sum of the post-normed outputs of this rank's routed NVFP4 experts, for calls of several
+/// launches: a launch is filled with local routes (one row each), not with tokens. Operands as in the Python op and
+/// ExpertOperands; route_table: int32 scratch of RouteTable::ints(T); num_blocks: the device's SM count.
+
+=== 324 B  python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py (diff line 172)
+    """One expert's matrix: w uint8 [R, K/2], sf e4m3 [R, K/16], rows [n_mt, 16] (row of each m-tile row)
+    -> uint8 [n_mt, 32 granules, 1152]: granule G covers K [128 G, 128 G + 128): codes [chunk 2][lane 32][16 B]
+    (a lane's word holds its 8 codes of one mma k-step), then scales [lane 32][chunk 2][rows g, g + 8]."""
+
+=== 307 B  python/sglang/kernels/ops/attention/muse_spark_verify_attention.py (diff line 6)
+"""Speculative-verify attention of one Muse Spark attention-TP rank as one launch per layer.
+
+For 8-token-a-request target verify on Hopper, one kernel replaces the chain fused
+QK-norm (+ RoPE), FP8 KV cache write, FlashAttention-3, RMS-norm gate, keeping its
+rounding points (see verify_attention.cuh).
+"""
+
+=== 303 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 37)
+#ifdef MPASS
+#ifndef A_PATH_ONLY
+#error "MPASS needs the A-only build (A_PATH_ONLY)"
+#endif
+// MPASS: the schedule's A "experts" are (expert, pass) entries: an expert's tokens in passes of 8 columns
+#define AORD(S_, k) ((int)(S_).vord[k])
+#else
+#define AORD(S_, k) ((S_).order[(S_).n_wexp + (k)])
+#endif
+
+=== 288 B  python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh (diff line 159)
+  /**
+   * \param input  [M, H] bf16 CUDA tensor, contiguous, 8-byte aligned.
+   * \param weight [H] bf16 effective weight, or None.
+   * \param output [M, H] bf16 CUDA tensor, contiguous, 8-byte aligned.
+   * \param eps    Added to the mean square; narrowed to float as torch does.
+   */
+
+=== 277 B  python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh (diff line 1398)
+// ---- lean8s: sliding window of exactly 2048 keys
+// One 16-CTA cluster per (request, KV head, query half: 4 tokens, 32 query rows); each CTA takes 128 window keys,
+// the last one also the block's 8 new keys. e4m3 converts exactly to f16 for mma.sync; all merges are in f32.
+
+=== 275 B  python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh (diff line 150)
+/**
+ * \brief Validates the tensors and launches one CTA per row.
+ *
+ * \tparam kHidden    Row length H, a multiple of 512.
+ * \tparam kHasWeight Whether a weight is passed; must match `weight.has_value()`.
+ * \tparam kUsePDL    Launch with programmatic dependent launch.
+ */
+
+=== 273 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh (diff line 154)
+// Runs third (one block per chunk, one thread per token): every token's launch and the launches' first tokens;
+// token_rows goes to the count of earlier routes in the whole call; the chunk's routes per expert are added to
+// the launches' rows, once per chunk and launch.
+
+=== 265 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh (diff line 65)
+// Runs first (one block per chunk, one thread per token): inside the chunk, every token's start (left in
+// token_launch) and every local route's count of earlier routes to its expert (left in token_rows); the chunk's
+// routes per expert; every row marked unused.
+
+=== 260 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py (diff line 69)
+    """Per batch size (the powers of two whose steps fit a call that moves experts),
+    the experts each simulated decode step routes to, ``[num_experts, steps]``: each
+    ``step_rows`` rows are a request; a step of ``b`` takes ``b`` spread over the pass."""
+
+=== 257 B  python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh (diff line 438)
+// ---- prologue (shared by both kernels)
+// Bit-identical f32 sum of squares of the Triton _qk_rms_norm_fwd_kernel (4 warps), replaying its add tree for
+// BLOCK_M 4 (32 lanes x 2 columns per row) or 8 (16 lanes x 4 columns); lane u holds columns 8u..8u+7.
+
+=== 257 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 25)
+// Measured on H200; re-tune when the pipeline changes.
+#define DEPTHF 2
+#define DQ_GRAB 1
+#define DQ_PER_CTA 6
+#define DQ1_PER_CTA 1
+#define STAG2 300
+#define LT_MAXR 3  // runs of at most this many token rows are warmed in L1: about 3 fit next to the ring
+
+=== 251 B  python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py (diff line 76)
+    """Per-device scratch shared by every layer (1.06 GB); calls on a device must be
+    serialized. Allocate it while the weights load: the first use may be inside a
+    CUDA graph capture, and the KV pool is sized from what is free after loading."""
+
+=== 250 B  python/sglang/srt/models/muse_spark.py (diff line 442)
+        """This rank's BF16 experts over an SP pass: a cuBLAS GEMM pair per expert on
+        its rows, the fused path's activation and finalize, a block of routes and of rows
+        at a time (a fifth of the fused path's scratch at 16,384 rows)."""
+
+=== 250 B  python/sglang/kernels/ops/moe/muse_spark_expert_lending.py (diff line 68)
+    """``topk_ids`` int32 ``[rows, 8]`` with the routes lent away set to -1.
+
+    ``lent`` holds up to ``MAX_LENT_EXPERTS`` ``(expert, split)`` pairs: the routes
+    to ``expert`` of rows with ``row % SPLIT_UNITS < split`` go to its borrower.
+    """
+
+=== 240 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 104)
+// Rows per copy of inter / zbuf / prev_routes: one value for every build, as builds restore each other's rows.
+#ifndef SCRATCH_PAIRS_N
+#error "SCRATCH_PAIRS_N: the row scratch's rows per copy, one value for every build of a process"
+#endif
+
+=== 236 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh (diff line 194)
+/// \brief Weighted sum of the post-normed outputs of this rank's routed NVFP4 experts (operands as in the Python op
+/// and ExpertOperands; num_blocks: the device's SM count); calls larger than this build takes use the route-row build.
+
+=== 236 B  python/sglang/kernels/jit/csrc/muse_spark/expert_lending.cuh (diff line 29)
+// Experts a rank lends / borrows in a pass at most (the mask and pack kernels' loan lists). Not swept; on recorded
+// routing plans within them leave the busiest rank 4% above the mean. Mirrored in ops/moe/muse_spark_expert_lending.py.
+
+=== 232 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh (diff line 316)
+// One lane's 8 codes of a k-step -> the 4 A registers (rows g, g+8, g, g+8), scaled, in 8 integer ops: a1 / a2's
+// codes sit rotated by 10 / 13, and one multiply spreads a3's into place (three disjoint shifted copies, no carries).
+
+=== 231 B  python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh (diff line 523)
+// Consumer threads: Q8 gets the 128 e4m3 query rows (64B-swizzled, per KV head); newkv the block's 16 K and 16 V
+// e4m3 rows if this CTA attends to them, which the CTA whose range ends at the block's last key writes to the cache.
+
+=== 230 B  python/sglang/srt/models/muse_spark.py (diff line 491)
+        # The fused finalize reads [rows, top_k, hidden], gathered in even slices of at
+        # most half a block of rows (below 32 rows it leaves its kernel): a slot's
+        # route, or the zero row for another rank's expert.
+
+=== 229 B  python/sglang/kernels/jit/csrc/muse_spark/expert_lending.cuh (diff line 144)
+/// \brief Packs the rows with a route a borrower takes over, one slot per row, in row order (as pack_borrowed_rows);
+/// every slot is written by exactly one thread, the slots past the last taken row shared out over all threads.
+
+=== 227 B  python/sglang/kernels/jit/csrc/muse_spark/expert_lending.cuh (diff line 115)
+/// \brief Counts, per block, the rows with a route a borrower takes over. Thread i of block b looks at row
+/// b * blockDim.x + i; `muse_spark_borrowed_rows_pack_kernel` runs on the same grid and turns the counts into offsets.
+
+=== 225 B  python/sglang/kernels/ops/layernorm/muse_spark_rms_norm.py (diff line 92)
+    """``F.rms_norm(x, (H,), weight, eps)`` for 2-D bf16 ``x``, bit for bit.
+
+    Only valid where :func:`can_use_rms_norm_torch_order` holds; the C++ launcher
+    rejects other shapes, dtypes and misaligned pointers.
+    """
+
+=== 224 B  python/sglang/srt/layers/layernorm_sp.py (diff line 409)
+    """Create the TP group's NCCL communicator at load and run the eager collectives
+    at a small and a large message size: NCCL connects a protocol at its first use,
+    otherwise inside the first prefill of that size."""
+
+=== 224 B  python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh (diff line 468)
+// The stock chain's rounding points for one q / k row segment (8 columns per lane): norm -> bf16 -> [interleaved
+// RoPE with the Triton kernel's fma contraction -> bf16]. cs4: the 4 (cos, sin) pairs of this lane's columns.
+
+=== 222 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py (diff line 90)
+    """The kernel's rule on many steps: per-rank expert counts ``[ranks, steps]`` after
+    the moves. In table order a routed replica goes to its host when the host would
+    still compute fewer experts than the owner."""
+
+=== 220 B  python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh (diff line 590)
+// This CTA's key range [p0, p1) of request b (s cached keys + the block's 8): sliding layers split the window over the
+// K*C CTAs (the last one also takes the new keys); full layers split all s + 8 keys in whole tiles.
+
+=== 219 B  python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py (diff line 21)
+        """Compile and load the Triton specializations only eager prefill (no KV store)
+        reaches: the two largest row blocks, each at a row count divisible by 16 and one
+        not (Triton specializes on it)."""
+
+=== 219 B  python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh (diff line 1808)
+// Once per process: the largest shared-memory layout (one CTA per cluster) and the right to launch clusters of
+// 12 and 16 CTAs, which are not portable sizes; the plan only uses sizes the device reports as launchable.
+
+=== 219 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh (diff line 325)
+// Both rows' scales of a k-step group in one bf16x2 (row g low, g + 8 high), broadcast by HMUL2 operand selectors;
+// k16 = 16 is kept opaque so the multiply stays an IMAD (FMA pipe), not a shift + add on the ALU pipe.
+
+=== 218 B  python/sglang/srt/layers/layernorm_sp_pipeline.py (diff line 258)
+        """Send ``payload`` and fill ``into`` (contiguous, an equal slice per rank) with
+        each peer's from element ``offset`` on, other parts taking their turn meanwhile.
+        Without a pipeline: part 0's."""
+
+=== 218 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 6)
+// Routed NVFP4 experts of one Muse Spark EP rank as one persistent kernel (see muse_spark_nvfp4_experts.py).
+// Every BF16 rounding point of the Marlin chain it replaces is kept: results differ only by fp32 sum order.
+
+=== 214 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py (diff line 184)
+    """Give this rank every rank's per-expert scales and packed tables (peers' through
+    CUDA IPC), for borrowing. Collective; run while the weights load, so the scratch
+    exists before the KV pool is sized."""
+
+=== 214 B  python/sglang/kernels/ops/moe/muse_spark_expert_lending.py (diff line 6)
+"""Route bookkeeping of per-pass expert lending (see
+``srt/layers/muse_spark/muse_spark_expert_lending.py``): the routes a donor stops
+running, and the rows a borrower runs instead, packed for the expert kernel."""
+
+=== 209 B  python/sglang/srt/layers/layernorm_sp_pipeline.py (diff line 300)
+    """``batch``'s rows cut at row indices ``cuts`` into EXTEND batches of their own; a
+    sequence a cut falls in becomes consecutive chunks, each part attending to the keys
+    the parts before it wrote."""
+
+=== 208 B  python/sglang/srt/models/muse_spark.py (diff line 798)
+        """Build the kernels only eager prefill reaches (prefill graphs end at
+        --cuda-graph-max-bs-prefill): one compiled or first loaded while serving runs
+        beside other ranks' collectives."""
+
+=== 208 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 254)
+// The local slot that computes routes to global expert id in this call, NEXP if another rank does.
+// Wide build, where the moves are not known yet: the own slot, or NEXP + 1 + k for the id of replica row k.
+
+=== 207 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh (diff line 27)
+// relaxed arrive without a fence: every handoff through these barriers is shared-memory data (or a release of
+// shared-memory reads); global-memory handoffs use their own release/acquire or sentinel checks
+
+=== 200 B  python/sglang/kernels/ops/attention/muse_spark_verify_attention.py (diff line 161)
+    """Plan for a sliding layer (``window`` keys per query, itself included) or a full
+    layer (``window`` 0) of contexts up to ``max_context`` tokens; None where the kernels
+    do not cover it."""
+
+=== 199 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 2069)
+#ifndef A_PATH_ONLY  // the A-only builds take at most 256 routing ids: the loads above cover them
+  // the rest in groups of 8 loads in flight (one load per iteration is a serial L2 round trip each)
+
+=== 196 B  python/sglang/srt/models/muse_spark.py (diff line 514)
+        """SP with rank-local experts: every rank runs its experts on all rows (shards
+        gathered in, partial sums reduce-scattered out), in entry-scatter padding and
+        shard order."""
+
+=== 188 B  python/sglang/srt/entrypoints/api_contract.py (diff line 22)
+# The generated decoder checks token ids one Python call each (about 9 ms at 80K ids); ids it
+# would accept become the accepted [] in the same key position, so only its own errors remain.
+
+=== 186 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh (diff line 76)
+  // [m-tile row][granule][1152 B] views of the two weight banks (8-byte elements); a box is one granule of a W
+  // unit's m-tile rows: 16 (maps 0, 1) or, for wide units, 8 (maps 2, 3).
+
+=== 182 B  python/sglang/srt/layers/muse_spark/muse_spark_nvfp4_moe.py (diff line 30)
+        # The loader frees the previous layer's native tensors after its packing: release
+        # them first, or a packed tensor carved from such a block pins it (~0.2 GB a layer).
+
+=== 182 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py (diff line 303)
+    """This rank's partial sums over ``hidden_states`` ``[rows, hidden]``, loans applied:
+    its experts minus the routes it lent, plus those it took over. Into ``out`` if given."""
+
+=== 181 B  python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh (diff line 1577)
+    *reinterpret_cast<uint4*>((kind == 0 ? K16 : V16) + lv_swz(128 + tk, ch)) = hc;
+    *reinterpret_cast<uint4*>((tid < 64 ? K16 : V16) + lv_swz(136 + ((tid >> 3) & 7), tid & 7)) =
+
+=== 179 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py (diff line 243)
+    """Start copying the borrowed experts' packed weights from their owners' tables into
+    scratch slot ``j`` (loan ``j``) on the pull stream; returns the event marking them."""
+
+=== 179 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py (diff line 162)
+    """Start counting a layer's routes (``topk_ids`` int32 ``[rows, 8]``) per physical
+    expert and row unit for `read_counts`, which later work on the stream does not delay."""
+
+=== 179 B  python/sglang/srt/layers/layernorm_sp_pipeline.py (diff line 157)
+# A part's exchanges alternate between two outboxes: a rank rewrites one behind its wait
+# for the exchange in between, which each peer records behind its copies out of the first.
+
+=== 178 B  python/sglang/srt/models/muse_spark.py (diff line 91)
+# Lending costs a copy, a second kernel call and a host plan. Measured (H100, recorded
+# routing): slowest rank's expert time x0.98 at 4,608 rows, x0.87 at 5,120, x0.80 at 6,144.
+
+=== 177 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh (diff line 15)
+// A token's routes stay in one launch: the next token opens a new launch once this many rows are laid out, so a
+// launch holds at most LAUNCH_FILL_ROWS - 1 + TOPK = MAXM rows.
+
+=== 176 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py (diff line 185)
+    """Fill this rank's replica rows and publish the layer's table from a pass's top-k
+    physical ids (same on every rank); copies read owners' tables in place as lending."""
+
+=== 176 B  python/sglang/srt/layers/layernorm_sp_pipeline.py (diff line 244)
+        """The outbox of the part's next exchange, ``[rows, width]`` (a payload made
+        there goes without a copy); peers are done with it once the part's last arrived."""
+
+=== 175 B  python/sglang/srt/layers/layernorm_sp.py (diff line 253)
+# Between graph segments the collectives take the eager route (torch.distributed), not
+# PyNccl inside the graph: capture stays free of rank-coupled work, outputs in its pool.
+
+=== 174 B  python/sglang/srt/models/muse_spark.py (diff line 94)
+# From here an eager SP pass runs BF16 experts by expert. Measured on an H100 against
+# the fused kernel at 4,096 / 8,192 rows: time x0.91 / x0.73, peak memory x0.49 / x0.29.
+
+=== 174 B  python/sglang/srt/models/dflash.py (diff line 88)
+        """Projection of an SP pass's captured rows on their rank before the gather (a
+        fifth of the bytes), or None: they then reach ``project_target_hidden`` raw."""
+
+=== 174 B  python/sglang/srt/layers/layernorm_sp.py (diff line 196)
+    """Where to produce the ``[rows, width]`` operand of an ``sp_reduce_scatter`` that is
+    the next exchange: the outbox a pipelined part sends it from, if it holds it."""
+
+=== 172 B  python/sglang/srt/models/dflash.py (diff line 35)
+            # Replicated rows: each rank projects its columns, the gather rebuilds rows
+            # (SINGLE_GROUP); an SP pass's rows take the whole weight on their rank.
+
+=== 172 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py (diff line 271)
+    """Row indices and outputs of the borrowed experts for the rows this rank took
+    over, in ``num_slots`` slots (a host-known bound: no size read back), zeros after."""
+
+=== 171 B  python/sglang/srt/environ.py (diff line 38)
+    # The default syncs only the startup memory probes: ranks compute every per-step
+    # decision alike. If TP ranks still diverge or hang, set "all" and report a repro.
+
+=== 171 B  python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py (diff line 37)
+# Rows of a route-row launch (MAXM of that build); each launch streams its experts again.
+# 16,384 tokens put 16,384 routes on the mean of 8 ranks; 25% above is arbitrary.
+
+=== 171 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh (diff line 123)
+// Runs second (one warp, lane e): chunk_expert and chunk_start go from a chunk's own routes to those of the
+// chunks before it; no launch has a first token or a row yet.
+
+=== 170 B  python/sglang/kernels/ops/attention/muse_spark_verify_attention.py (diff line 38)
+# Sliding layers take one cluster per request and KV-head pair; larger clusters are faster
+# while every request's cluster still runs in the first wave. Measured on H100.
+
+=== 168 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_replicas.py (diff line 30)
+# The pass's last rows build the table (a prompt's opening routes unlike decode).
+# Arbitrary; on recorded routing twice as many moved the busiest rank by 0.15 experts.
+
+=== 168 B  python/sglang/srt/layers/layernorm_sp_pipeline.py (diff line 51)
+        # Parts taking turns so far. Beyond two, part j starts an exchange behind part
+        # j - 1, so no exchange has only a layer's short stages to travel behind.
+
+=== 168 B  python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh (diff line 1708)
+      *reinterpret_cast<float4*>(mr + 4 * n) = make_float4(o[n][0], o[n][1], o[n][2], o[n][3]);
+    *reinterpret_cast<float4*>(mr + 32) = make_float4(msA, msB, lA, lB);
+
+=== 168 B  python/sglang/kernels/jit/csrc/muse_spark/expert_lending.cuh (diff line 34)
+/// \brief (expert, split) pairs of a rank's loans: rows with row % kSplitUnits below `split` move their route to
+/// `expert`. An unused pair holds an id no route has.
+
+=== 166 B  python/sglang/srt/environ.py (diff line 18)
+    # Muse Spark on Hopper: one kernel per 8-token verify attention block (QK-norm, FP8 KV
+    # write, attention, output gate); otherwise, or False, the stock chain.
+
+=== 166 B  python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh (diff line 1822)
+/// \brief Clusters of `cluster_size` CTAs of kernel 0 attn8, 1 attn8w or 2 lean8s that fit on the device at once;
+/// 0 when the device cannot launch such a cluster.
+
+=== 165 B  python/sglang/srt/layers/layernorm_sp.py (diff line 376)
+    """g-bar: sum the per-rank ``[M_pad, h]`` partials across the TP group and
+    keep this rank's ``[M_pad / tp, h]`` shard. ``M_pad`` is a multiple of tp_size."""
+
+=== 164 B  python/sglang/srt/layers/layernorm_sp.py (diff line 358)
+    """Return torch's unused CUDA blocks to the driver once the pass is over its
+    bound: blocks cached by passes of other sizes rarely fit this one's tensors."""
+
+=== 162 B  python/sglang/kernels/ops/moe/muse_spark_nvfp4_experts.py (diff line 154)
+    """E4M3 block scales -> the E5M3 bytes Marlin keeps: the high byte of
+    ``fp16(scale * 2^7) << 1``, exact for every finite E4M3 value (sign shifted out)."""
+
+=== 162 B  python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh (diff line 171)
+    // torch takes the vectorized kernel only when every pointer is aligned to
+    // vec_size * sizeof(bf16) = 8 bytes; the caller falls back to torch otherwise.
+
+=== 161 B  python/sglang/srt/models/muse_spark.py (diff line 297)
+            # The host plans loans from the gathered routes: sent ahead of the projection,
+            # which runs meanwhile with the norm and the input gather.
+
+=== 161 B  python/sglang/srt/models/muse_spark.py (diff line 88)
+# Default of --layernorm-sp-min-tokens with rank-local experts: above the custom all-reduce's
+# 16 MB (2048 rows of 4096); the value above that cap is arbitrary.
+
+=== 161 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 1998)
+#endif
+#if defined(A_PATH_ONLY) && !defined(MPASS)
+  // <= 8-token build: the first two phase-0 A units are requested as soon as the ids land (S.early, S.early2)
+
+=== 160 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py (diff line 36)
+# A loan costs a weight copy and a kernel call: not for a few routes. 512 = four
+# 128-route passes; a time model on recorded routing put 256 and 512 within 1%.
+
+=== 160 B  python/sglang/srt/layers/layernorm_sp_pipeline.py (diff line 264)
+        # The copies land in tensors the caller has just allocated: behind what the
+        # calling stream still has queued on those blocks' previous tenants.
+
+=== 160 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 1578)
+    // a W unit (32 stages)
+#ifndef A_PATH_ONLY
+    // The A-only builds compile out every W variant: a smaller kernel starts faster (its code is fetched cold).
+
+=== 160 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 403)
+#define SNAKE_FLIP(r, ph) (((r) & 1) != 0)
+// This CTA's A range in phase ph, sized so A plus snake-order W cost is about equal on every CTA; sets S.rready[ph].
+
+=== 159 B  python/sglang/srt/layers/layernorm_sp.py (diff line 327)
+# GPU bytes an eager SP pass may reserve above what is live at its start, per row
+# of the largest prefill pass. Measured: a pipelined pass takes 197 KB a row.
+
+=== 158 B  python/sglang/kernels/ops/attention/muse_spark_verify_attention.py (diff line 41)
+# attn8w (two consumers on alternate key tiles) pays for long per-CTA key ranges: measured
+# on H100, the crossover lies between 2,200 and 3,300 keys per CTA.
+
+=== 158 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 498)
+#if defined(A_PATH_ONLY) && !defined(MPASS)
+  // <= 8-token build: ascending index (cost is the same at <= 8 columns), derivable from the mask at kernel start
+
+=== 157 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py (diff line 58)
+    # Plain ints: this runs on the host while the expert inputs are in flight.
+    # taken[rank][local][split - 1]: the routes a split moves to the borrower.
+
+=== 157 B  python/sglang/srt/layers/layernorm_sp.py (diff line 116)
+# Bytes per second a rank must take in over CUDA IPC for the transport to be
+# used. Arbitrary: far below NVLink's rate, far above a copy staged on the host.
+
+=== 157 B  python/sglang/srt/entrypoints/engine.py (diff line 8)
+    # Lazy loading loads a kernel at first launch, serialized with running kernels: beside
+    # an SP eager collective waiting for another rank, a deadlock.
+
+=== 156 B  python/sglang/kernels/ops/attention/muse_spark_verify_attention.py (diff line 129)
+    """The split with the most CTAs per request that runs in one wave: as many
+    clusters per request as fit, of the largest cluster size among equals."""
+
+=== 156 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh (diff line 128)
+// through L1 (.ca): another warp's later loads of these sectors hit L1 (measured: ~430 vs ~2900 cycles under the
+// weight stream); .cg (above) bypasses L1
+
+=== 155 B  python/sglang/srt/models/muse_spark.py (diff line 199)
+        # The page table is as wide as the longest context it can hold; rounded up so
+        # eager forwards (tables cut to the batch) share a few plans.
+
+=== 155 B  python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh (diff line 90)
+  // The input comes from the preceding kernel and the output buffer may still
+  // be in use by it, so every input load and output store follows the wait.
+
+=== 154 B  python/sglang/srt/models/muse_spark.py (diff line 85)
+# Archs whose pooler runs as slice GEMM + all-gather past the small-M range;
+# the per-width M bounds live in muse_spark_all_gather.projection_max_tokens.
+
+=== 152 B  python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py (diff line 81)
+        # experts_w13 / experts_w2 of every rank, by rank; set with the scales.
+        # The peers' are views of their memory, so they are not buffers.
+
+=== 151 B  python/sglang/srt/model_executor/runner/base_cuda_graph_runner.py (diff line 11)
+        # A collection can finalize a Triton kernel; unloading its module on a
+        # capturing stream is not permitted and invalidates the capture.
+
+=== 149 B  python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py (diff line 55)
+        # One persistent kernel replaces the Marlin chain for its fixed shape: an EP
+        # rank of 32 experts, 4096 wide, top-8, BF16, on Hopper.
+
+=== 149 B  python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh (diff line 100)
+  // compute_stats: `sigma2 + val * val`, contracted to one FMA by nvcc's default
+  // -fmad=true in torch's build; chunk-major, element-minor order.
+
+=== 149 B  python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh (diff line 51)
+// torch launches dim3(32, num_threads() / 32) = (32, 4) threads with vec_size 4;
+// these must not change, the summation order is derived from them.
+
+=== 148 B  python/sglang/srt/arg_groups/layernorm_sp_hook.py (diff line 92)
+        # Lending and replicas run in the NVFP4 expert kernel (ranks of NUM_LOCAL_EXPERTS
+        # experts); without it the flags would do nothing.
+
+=== 148 B  python/sglang/kernels/ops/attention/muse_spark_qk_norm_rope_store.py (diff line 30)
+            # One row count that is a multiple of 16 (always within 16 counts) and,
+            # unless heads is a multiple of 16, one that is not.
+
+=== 147 B  python/sglang/srt/layers/muse_spark/muse_spark_fp4_moe.py (diff line 77)
+        # experts_w13_scale / experts_w2_scale of every rank, by physical expert id;
+        # set after loading under --layernorm-sp-lend-experts.
+
+=== 147 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py (diff line 246)
+    # Behind all issued work: the last borrowed call is done with the tables, and the
+    # copies do not share links with the expert-input gather.
+
+=== 147 B  python/sglang/kernels/ops/moe/muse_spark_expert_lending.py (diff line 50)
+    """Compile and load the lending kernels. Their first use is inside a large
+    prefill forward, which would otherwise wait for the compiler."""
+
+=== 146 B  python/sglang/srt/models/muse_spark.py (diff line 687)
+        """The SP pass as parts whose layers take turns at the TP exchanges; returns
+        all rows' hidden states and packed taps, gathered."""
+
+=== 145 B  python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh (diff line 1588)
+    *reinterpret_cast<uint4*>(V16 + lv_swz(gk0 + 8 * i, 2 * gc)) = c0;
+    *reinterpret_cast<uint4*>(V16 + lv_swz(gk0 + 8 * i, 2 * gc + 1)) = c1;
+
+=== 145 B  python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh (diff line 1585)
+    *reinterpret_cast<uint4*>(K16 + lv_swz(gk0 + 8 * i, 2 * gc)) = c0;
+    *reinterpret_cast<uint4*>(K16 + lv_swz(gk0 + 8 * i, 2 * gc + 1)) = c1;
+
+=== 144 B  python/sglang/srt/models/muse_spark.py (diff line 663)
+        """The pass's parts as batches of their own, or None for a batch carrying
+        state the upstream two-batch split does not divide."""
+
+=== 144 B  python/sglang/srt/layers/layernorm_sp.py (diff line 144)
+    """Rows a pipelined pass is cut at, where part-size chunks would end; a last part
+    under ``_MIN_PART_TOKENS`` joins the one before it."""
+
+=== 144 B  python/sglang/kernels/ops/moe/muse_spark_routing_jit.py (diff line 11)
+    """Build and load the kernel for both CTA shapes, so the first batch past
+    ``_LARGE_BATCH_TOKENS`` does not compile one while serving."""
+
+=== 143 B  python/sglang/kernels/ops/moe/muse_spark_expert_lending.py (diff line 56)
+    """Routes of ``topk_ids`` int32 ``[rows, 8]`` per expert and row unit
+    (``row % SPLIT_UNITS``): int32 ``[num_experts, SPLIT_UNITS]``."""
+
+=== 142 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py (diff line 233)
+    # Read every peer table once: peer access to a mapping is set up at its first
+    # use, which is otherwise the first loan from that rank.
+
+=== 142 B  python/sglang/srt/layers/muse_spark/muse_spark_expert_lending.py (diff line 39)
+# The borrowed call's fixed cost (about 0.1 ms on an H100), in routes of expert
+# work; a borrower pays it once however many experts it hosts.
+
+=== 142 B  python/sglang/srt/environ.py (diff line 8)
+    # Muse Spark NVFP4 experts on Hopper: one persistent kernel per EP rank of 32 experts;
+    # other shapes, or False, run the Marlin chain.
+
+=== 142 B  python/sglang/kernels/ops/attention/muse_spark_verify_attention.py (diff line 108)
+    # lean8s (2 clusters of 16 small CTAs per KV head) wins while all of them run in the
+    # first wave (measured on H100, 1 to 4 requests).
+
+=== 141 B  python/sglang/srt/layers/layernorm_sp_pipeline.py (diff line 72)
+        """Hold the running part at ``checkpoint`` (increasing) until earlier parts
+        reach it: a part reads what those wrote there."""
+
+=== 139 B  python/sglang/srt/layers/layernorm_sp.py (diff line 97)
+    """Scope of one TP collective: a pipelined pass issues it on the running part's
+    stream, giving the next part its turn meanwhile."""
+
+=== 139 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 18)
+#include "nvfp4_experts_ptx.cuh"
+#include <algorithm>
+#include <cstdint>
+#include <cuda.h>
+#include <cudaTypedefs.h>
+#include <cuda_bf16.h>
+
+=== 136 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh (diff line 166)
+// wgmma m64nNk16, f32 += bf16 (A: 4 registers per thread) x bf16 (B: shared memory); N / 2 accumulators per thread.
+// clang-format off
+
+=== 135 B  python/sglang/kernels/ops/communication/muse_spark_all_gather.py (diff line 8)
+# SM90 pays the [M, N] gather inline. Measured on H200 at TP8, 8192 wide: it outgrows
+# the GEMM saving past 64 rows; TP4 not measured.
+
+=== 135 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 1548)
+        // zeroed though load_b fills them first: left undefined, ptxas keeps them live through the W loops, which spill
+#pragma unroll
+
+=== 134 B  python/sglang/srt/models/muse_spark.py (diff line 565)
+            # Marlin experts stay on their rank; SM80-SM90 lacks the CUTLASS
+            # collective GEMMs and the A2A expert runner.
+
+=== 134 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 1484)
+    // the partial-sum buffers are the staging tile: every one of them must be back from the reducer (posts na-4..na-1)
+#pragma unroll
+
+=== 134 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 1406)
+    // the partial-sum buffers are the staging tile: every one of them must be back from the reducer (posts na-4..na-1)
+#pragma unroll
+
+=== 132 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 1875)
+  // phase 0's A range is built here, not on the reducer warp, whose cold code would hold back the first weights
+#ifndef A_PATH_ONLY
+
+=== 132 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 99)
+#ifndef MAXM_N
+#define MAXM_N 512  // tokens per launch, or rows in the route-row build; bounds the shared-memory route lists
+#endif
+
+=== 131 B  python/sglang/kernels/ops/attention/muse_spark_verify_attention.py (diff line 196)
+    """Allocate before CUDA-graph capture. A plan's clusters all launch in one wave,
+    so the SM count bounds every size here."""
+
+=== 131 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_routes.cuh (diff line 6)
+// The route-row layout kernels: one local route per row, launches of whole tokens, a launch's rows grouped by expert.
+#pragma once
+
+=== 130 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 2062)
+  // routing ids -> shared memory, all loads in flight together; counts below take one atomic per expert per 32 ids
+#pragma unroll
+
+=== 129 B  python/sglang/srt/layers/layernorm_sp.py (diff line 332)
+# Reserved bytes no trim returns (free space in CUDA graph pools), read once, right
+# after the first pass's trim; -1 until then.
+
+=== 128 B  python/sglang/srt/layers/layernorm_sp.py (diff line 370)
+    """Whether an SP pass's ``rows`` are still a rank's shard (a tp_size-th of its
+    tokens); a pipelined pass returns all."""
+
+=== 128 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh (diff line 284)
+// B tile descriptor: K-major, no swizzle, core matrices of 8 tokens x 16 B; LBO (K halves) 128 B, SBO (8-token groups)
+// 256 B
+
+=== 127 B  python/sglang/srt/layers/layernorm_sp.py (diff line 283)
+    """Whether this SP pass runs as pipelined parts: eager, longer than a part,
+    its reads in the request-to-token table."""
+
+=== 127 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh (diff line 290)
+// E5M3 scale byte (sf * 2^7) -> bf16x2 of sf * 2^119 in both halves (with the 2^126 code bias,
+// code * scale = value * 2^-7)
+
+=== 127 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 849)
+#ifdef MPASS
+        // multi-pass experts keep evict_normal: the other pass reads the same unit from L2 at about the same time
+
+=== 125 B  python/sglang/srt/arg_groups/layernorm_sp_hook.py (diff line 127)
+        # Marlin experts stay on their rank: SP gathers their input, reduce-scatters
+        # their output, no A2A dispatch.
+
+=== 125 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 532)
+#endif
+  // A-only phase 0: this CTA's first A unit is known now; start its weights before the rest of the schedule is built.
+
+=== 123 B  python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh (diff line 29)
+#include <sgl_kernel/math.cuh>
+#include <sgl_kernel/type.cuh>
+#include <sgl_kernel/utils.cuh>
+#include <sgl_kernel/vec.cuh>
+
+=== 122 B  python/sglang/srt/layers/layernorm_sp.py (diff line 210)
+    """A pipelined pass's later half starts a layer behind the earlier one, whose
+    keys of that layer it attends to."""
+
+=== 122 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh (diff line 225)
+  // One launch: the route lists live in shared memory (MAXM tokens), and the A-only builds hold fewer.
+#ifdef A_PATH_ONLY
+
+=== 118 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 1640)
+#endif
+  // n = -2, -1: dry passes (no columns) fetch the epilogue's cold code while the warp waits for its first unit
+
+=== 115 B  python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh (diff line 77)
+  // torch's thrx = threadIdx.x + threadIdx.y * 32 is this linear index, and its
+  // warp threadIdx.y is tid / 32.
+
+=== 114 B  python/sglang/kernels/jit/csrc/muse_spark/expert_lending.cuh (diff line 6)
+// Route bookkeeping of per-pass expert lending (srt/layers/muse_spark/muse_spark_expert_lending.py).
+#pragma once
+
+=== 108 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 577)
+#endif
+#ifdef A_PATH_ONLY
+  // A-only builds: no expert reaches WMIN, so no W classification and no W layout
+
+=== 107 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 1723)
+  // every route's z slice in flight at once (one round trip), straight into shared memory
+#pragma unroll 1
+
+=== 106 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 1878)
+#endif
+  // thread 0 starts slot 0's TMA here, before the support warps: the producer's code is still cold
+
+=== 106 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 88)
+#ifdef A_PATH_ONLY
+// Builds for at most 32 tokens: every expert runs on the A path, there are no W items.
+
+=== 100 B  python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh (diff line 111)
+  // Intra-warp: lane 0 ends with the warp's sum (torch: WARP_SHFL_DOWN, own + peer).
+#pragma unroll
+
+=== 92 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh (diff line 9)
+#include "nvfp4_experts.cuh"
+#if ROW_SLOTS_N == 1
+#include "nvfp4_experts_routes.cuh"
+#endif
+
+=== 88 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_launch.cuh (diff line 6)
+// Host entry points of the routed NVFP4 expert kernel (nvfp4_experts.cuh).
+#pragma once
+
+=== 88 B  python/sglang/kernels/jit/csrc/muse_spark/expert_lending.cuh (diff line 9)
+#include <sgl_kernel/ffi.h>
+#include <sgl_kernel/tensor.h>
+#include <sgl_kernel/utils.h>
+
+=== 81 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 1947)
+#ifdef A_PATH_ONLY
+  // warp 0 takes every routing id of the call, 32 per element
+
+=== 80 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 1955)
+#endif
+  // the replica table, read by warp 0: its count and, per lane, an entry
+
+=== 77 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh (diff line 6)
+// PTX and numeric primitives of the routed NVFP4 expert kernel.
+#pragma once
+
+=== 74 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 62)
+#endif
+// Hidden size, also the expert intermediate size: K of both GEMMs.
+
+=== 74 B  python/sglang/kernels/jit/csrc/muse_spark/expert_lending.cuh (diff line 15)
+#include <tvm/ffi/container/array.h>
+#include <tvm/ffi/container/tensor.h>
+
+=== 67 B  python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh (diff line 34)
+#include <tvm/ffi/container/tensor.h>
+#include <tvm/ffi/optional.h>
+
+=== 64 B  python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh (diff line 19)
+#include <dlpack/dlpack.h>
+#include <tvm/ffi/container/tensor.h>
+
+=== 60 B  python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh (diff line 14)
+#include <sgl_kernel/tensor.h>
+#include <sgl_kernel/utils.h>
+
+=== 60 B  python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh (diff line 26)
+#include <sgl_kernel/tensor.h>
+#include <sgl_kernel/utils.h>
+
+=== 60 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 11)
+#include <sgl_kernel/tensor.h>
+#include <sgl_kernel/utils.h>
+
+=== 48 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 50)
+#ifndef ROW_SLOTS_N
+#define ROW_SLOTS_N 8
+#endif
+
+=== 41 B  python/sglang/kernels/jit/csrc/muse_spark/verify_attention.cuh (diff line 22)
+#include <cstdint>
+#include <cuda_bf16.h>
+
+=== 41 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts_ptx.cuh (diff line 9)
+#include <cstdint>
+#include <cuda_bf16.h>
+
+=== 39 B  python/sglang/kernels/jit/csrc/muse_spark/expert_lending.cuh (diff line 18)
+#include <algorithm>
+#include <cstdint>
+
+=== 31 B  python/sglang/srt/layers/communication/muse_spark_gemm_ag.py (diff line 21)
+            * n
+            * 2
+
+=== 25 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 2038)
+#endif
+#ifdef A_PATH_ONLY
+
+=== 22 B  python/sglang/kernels/jit/csrc/muse_spark/nvfp4_experts.cuh (diff line 913)
+#endif
+#ifdef EARLYARR
+

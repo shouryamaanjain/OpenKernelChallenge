@@ -1,0 +1,106 @@
+--- a/python/sglang/kernels/ops/layernorm/__init__.py	2026-11-16 04:40:14.822108655 +0000
++++ b/python/sglang/kernels/ops/layernorm/__init__.py	2026-11-16 02:28:51.539894349 +0000
+@@ -65,6 +65,14 @@
+ )
+ register_kernel(
+     KernelSpec(
++        op="layernorm.muse_spark_rms_norm_torch_order",
++        backend=KernelBackend.JIT,
++        target="sglang.kernels.ops.layernorm.muse_spark_rms_norm:rms_norm_torch_order",
++        capabilities=CUDA_ONLY,
++    )
++)
++register_kernel(
++    KernelSpec(
+         op="layernorm.grouped_gemma_rmsnorm",
+         backend=KernelBackend.JIT,
+         target="sglang.kernels.ops.layernorm.grouped_gemma_rmsnorm:grouped_gemma_rmsnorm",
+--- a/python/sglang/srt/layers/muse_spark/muse_spark_layers.py	2026-11-16 04:40:14.819067820 +0000
++++ b/python/sglang/srt/layers/muse_spark/muse_spark_layers.py	2026-11-16 02:28:51.541894457 +0000
+@@ -10,6 +10,10 @@
+ import torch.nn.functional as F
+ from torch import nn
+ 
++from sglang.kernels.ops.layernorm.muse_spark_rms_norm import (
++    can_use_rms_norm_torch_order,
++    rms_norm_torch_order,
++)
+ from sglang.srt.distributed import divide
+ from sglang.srt.distributed.utils import get_group_rank_size
+ from sglang.srt.layers.linear import (
+@@ -17,9 +21,19 @@
+     LinearParallelGroup,
+     resolve_linear_parallel_group,
+ )
+-from sglang.srt.utils import is_cpu
++from sglang.srt.utils import is_cpu, is_cuda
+ 
+ _is_cpu = is_cpu()
++_is_cuda = is_cuda()
++
++
++def _rms_norm(
++    x: torch.Tensor, hidden_size: int, weight: Optional[torch.Tensor], eps: float
++) -> torch.Tensor:
++    # The JIT kernel is bit-identical to torch's fused kernel where it applies.
++    if _is_cuda and can_use_rms_norm_torch_order(x, weight):
++        return rms_norm_torch_order(x, weight=weight, eps=eps)
++    return F.rms_norm(x, (hidden_size,), weight, eps)
+ 
+ 
+ class GainCenterType(enum.Enum):
+@@ -114,7 +128,8 @@
+                 else torch.ops.sgl_kernel.rmsnorm_cpu(x_2d, weight, self.eps)
+             )
+             return output.reshape(x.shape)
+-        return F.rms_norm(x, (self.hidden_size,), weight, self.eps).to(dtype)
++        normed = _rms_norm(x, hidden_size=self.hidden_size, weight=weight, eps=self.eps)
++        return normed.to(dtype)
+ 
+ 
+ class MuseSpark1xRMSNormWithInputScale(MuseSpark1xRMSNorm):
+@@ -129,7 +144,8 @@
+             return torch.ops.sgl_kernel.l2norm_cpu(
+                 x.reshape(-1, self.hidden_size), self.eps
+             ).reshape(x.shape)
+-        return F.rms_norm(x, (self.hidden_size,), None, self.eps).to(dtype)
++        normed = _rms_norm(x, hidden_size=self.hidden_size, weight=None, eps=self.eps)
++        return normed.to(dtype)
+ 
+ 
+ class MuseSpark1xResidualConnection(nn.Module):
+--- a/python/sglang/srt/entrypoints/api_contract.py	2026-11-16 04:40:14.820502458 +0000
++++ b/python/sglang/srt/entrypoints/api_contract.py	2026-11-16 02:28:51.540894403 +0000
+@@ -8,11 +8,31 @@
+ 
+ from sglang.api.v1.api_types import GenerateRequest, JsonContractError
+ 
++# A JSON parser yields exact `int`; `bool` is an int subclass the decoder rejects.
++_EXACT_INT = frozenset((int,))
++
+ 
+ def generate_contract_error(body: Any) -> Optional[str]:
+     """The contract violation in a parsed `/generate` JSON body, or None."""
+     try:
+-        GenerateRequest.from_json_value(body)
++        GenerateRequest.from_json_value(_elide_accepted_token_ids(body))
+     except JsonContractError as e:
+         return str(e)
+     return None
++
++
++# The generated decoder checks token ids one Python call each (about 9 ms at 80K ids); ids it
++# would accept become the accepted [] in the same key position, so only its own errors remain.
++def _elide_accepted_token_ids(body: Any) -> Any:
++    if not isinstance(body, dict):
++        return body
++    ids = body.get("input_ids")
++    if not isinstance(ids, list) or not ids:
++        return body
++    if type(ids[0]) is list:
++        accepted = all(
++            type(row) is list and set(map(type, row)) <= _EXACT_INT for row in ids
++        )
++    else:
++        accepted = set(map(type, ids)) <= _EXACT_INT
++    return {**body, "input_ids": []} if accepted else body

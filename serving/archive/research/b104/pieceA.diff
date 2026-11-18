@@ -1,0 +1,396 @@
+diff -ruN a/python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh b/python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh
+--- a/python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh	1970-01-01 00:00:00.000000000 +0000
++++ b/python/sglang/kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh	2026-11-18 17:01:08.152088432 +0000
+@@ -0,0 +1,198 @@
++/**
++ * \brief bf16 RMSNorm that is bit-identical to torch's fused CUDA `F.rms_norm`.
++ *
++ * Reproduces `vectorized_layer_norm_kernel<BFloat16, float, rms_norm=true>` of
++ * aten/src/ATen/native/cuda/layer_norm_kernel.cu (torch 2.14.1, commit 5c48869),
++ * which `F.rms_norm` reaches for bf16 input and bf16 (or no) weight when input,
++ * output and weight are 8-byte aligned and the hidden size is a multiple of 4:
++ *   one 128-thread CTA per row; thread t sums v * v over the 4-element chunks
++ *   t, t + 128, t + 256, ... in element order (fused multiply-add); warp
++ *   shuffle-down tree with offsets 16..1; cross-warp tree (w0 + w2) + (w1 + w3);
++ *   ms = sum / H (IEEE division); rstd = rsqrtf(ms + eps);
++ *   y = bf16_rn(w * (rstd * x)), or bf16_rn(rstd * x) without a weight.
++ * Only the load schedule differs: every chunk of the row is loaded into registers
++ * up front and the second pass reads registers instead of global memory.
++ *
++ * input:  [M, H] bf16, row-contiguous, 8-byte aligned.
++ * weight: [H] bf16 or absent.
++ * output: [M, H] bf16, row-contiguous, 8-byte aligned.
++ */
++
++#include <sgl_kernel/tensor.h>
++#include <sgl_kernel/utils.h>
++
++#include <sgl_kernel/math.cuh>
++#include <sgl_kernel/type.cuh>
++#include <sgl_kernel/utils.cuh>
++#include <sgl_kernel/vec.cuh>
++
++#include <tvm/ffi/container/tensor.h>
++#include <tvm/ffi/optional.h>
++
++#include <cstdint>
++
++namespace sglang {
++
++/// \brief Kernel arguments of `muse_spark_rms_norm_torch_order_kernel`.
++struct RMSNormTorchOrderParams {
++  const bf16_t* __restrict__ input;   ///< [M, H]
++  const bf16_t* __restrict__ weight;  ///< [H], null when the norm has no weight
++  bf16_t* __restrict__ output;        ///< [M, H]
++  float eps;                          ///< torch casts the double eps to float the same way
++};
++
++namespace device::rms_norm_torch_order {
++
++// torch launches dim3(32, num_threads() / 32) = (32, 4) threads with vec_size 4;
++// these must not change, the summation order is derived from them.
++inline constexpr uint32_t kNumThreads = 128;
++inline constexpr uint32_t kNumWarps = kNumThreads / kWarpThreads;
++inline constexpr uint32_t kChunk = 4;
++using chunk_t = AlignedVector<bf16_t, kChunk>;
++static_assert(kNumWarps == 4, "the cross-warp tree below is torch's tree for blockDim.y == 4");
++
++}  // namespace device::rms_norm_torch_order
++
++/**
++ * \brief One row per CTA; see the file comment for the operation order.
++ *
++ * \tparam kHidden    Row length H, a multiple of 512 (128 threads x 4 elements).
++ * \tparam kHasWeight Whether `params.weight` is read.
++ * \tparam kUsePDL    Wait on / trigger programmatic dependent launch (sm_90+).
++ * \param params      Pointers and eps.
++ */
++template <int64_t kHidden, bool kHasWeight, bool kUsePDL>
++__global__ __launch_bounds__(device::rms_norm_torch_order::kNumThreads) void muse_spark_rms_norm_torch_order_kernel(
++    const __grid_constant__ RMSNormTorchOrderParams params) {
++  using namespace device;
++  using namespace device::rms_norm_torch_order;
++  static_assert(kHidden % (kNumThreads * kChunk) == 0, "H must be a multiple of 512");
++  constexpr uint32_t kChunks = kHidden / (kNumThreads * kChunk);
++
++  // torch's thrx = threadIdx.x + threadIdx.y * 32 is this linear index, and its
++  // warp threadIdx.y is tid / 32.
++  const uint32_t tid = threadIdx.x;
++  const int64_t row_offset = static_cast<int64_t>(blockIdx.x) * kHidden;
++
++  // No upstream kernel writes the weight, so it is loaded before the PDL wait.
++  chunk_t gamma[kHasWeight ? kChunks : 1];
++  if constexpr (kHasWeight) {
++#pragma unroll
++    for (uint32_t k = 0; k < kChunks; ++k) {
++      gamma[k].load(params.weight, tid + k * kNumThreads);
++    }
++  }
++  // The input comes from the preceding kernel and the output buffer may still
++  // be in use by it, so every input load and output store follows the wait.
++  PDLWaitPrimary<kUsePDL>();
++
++  chunk_t x[kChunks];
++#pragma unroll
++  for (uint32_t k = 0; k < kChunks; ++k) {
++    x[k].load(params.input + row_offset, tid + k * kNumThreads);
++  }
++
++  // compute_stats: `sigma2 + val * val`, contracted to one FMA by nvcc's default
++  // -fmad=true in torch's build; chunk-major, element-minor order.
++  float sum = 0.0f;
++#pragma unroll
++  for (uint32_t k = 0; k < kChunks; ++k) {
++#pragma unroll
++    for (uint32_t i = 0; i < kChunk; ++i) {
++      const float v = cast<fp32_t>(x[k][i]);
++      sum = __fmaf_rn(v, v, sum);
++    }
++  }
++  // Intra-warp: lane 0 ends with the warp's sum (torch: WARP_SHFL_DOWN, own + peer).
++#pragma unroll
++  for (uint32_t offset = kWarpThreads / 2; offset > 0; offset >>= 1) {
++    sum = __fadd_rn(sum, __shfl_down_sync(0xffffffffu, sum, offset));
++  }
++
++  __shared__ float warp_sums[kNumWarps];
++  __shared__ float rstd_shared;
++  if (tid % kWarpThreads == 0) {
++    warp_sums[tid / kWarpThreads] = sum;
++  }
++  __syncthreads();
++  if (tid == 0) {
++    // torch, offset 2: warps 0 and 1 add warps 2 and 3; offset 1: warp 0 adds warp 1.
++    const float total = __fadd_rn(__fadd_rn(warp_sums[0], warp_sums[2]), __fadd_rn(warp_sums[1], warp_sums[3]));
++    const float mean_square = __fdiv_rn(total, static_cast<float>(kHidden));
++    // math::rsqrt<float> is rsqrtf, as c10::cuda::compat::rsqrt.
++    rstd_shared = math::rsqrt(__fadd_rn(mean_square, params.eps));
++  }
++  __syncthreads();
++  const float rstd = rstd_shared;
++
++#pragma unroll
++  for (uint32_t k = 0; k < kChunks; ++k) {
++    chunk_t y;
++#pragma unroll
++    for (uint32_t i = 0; i < kChunk; ++i) {
++      float value = __fmul_rn(rstd, cast<fp32_t>(x[k][i]));
++      if constexpr (kHasWeight) {
++        value = __fmul_rn(cast<fp32_t>(gamma[k][i]), value);
++      }
++      // cast<bf16_t> is __float2bfloat16_rn; c10::BFloat16(float) is __float2bfloat16 (RN) on sm_80+.
++      y[i] = cast<bf16_t>(value);
++    }
++    y.store(params.output + row_offset, tid + k * kNumThreads);
++  }
++  PDLTriggerSecondary<kUsePDL>();
++}
++
++/**
++ * \brief Validates the tensors and launches one CTA per row.
++ *
++ * \tparam kHidden    Row length H, a multiple of 512.
++ * \tparam kHasWeight Whether a weight is passed; must match `weight.has_value()`.
++ * \tparam kUsePDL    Launch with programmatic dependent launch.
++ */
++template <int64_t kHidden, bool kHasWeight, bool kUsePDL>
++struct MuseSparkRMSNormTorchOrder {
++  /**
++   * \param input  [M, H] bf16 CUDA tensor, contiguous, 8-byte aligned.
++   * \param weight [H] bf16 effective weight, or None.
++   * \param output [M, H] bf16 CUDA tensor, contiguous, 8-byte aligned.
++   * \param eps    Added to the mean square; narrowed to float as torch does.
++   */
++  static void
++  run(const tvm::ffi::TensorView input,
++      const tvm::ffi::Optional<tvm::ffi::TensorView> weight,
++      const tvm::ffi::TensorView output,
++      double eps) {
++    using namespace host;
++    // torch takes the vectorized kernel only when every pointer is aligned to
++    // vec_size * sizeof(bf16) = 8 bytes; the caller falls back to torch otherwise.
++    constexpr int64_t kAlign = device::rms_norm_torch_order::kChunk * sizeof(bf16_t);
++
++    auto M = SymbolicSize{"num_tokens"};
++    auto H = SymbolicSize{"hidden_size"};
++    auto device_ = SymbolicDevice{};
++    H.set_value(kHidden);
++    device_.set_options<kDLCUDA>();
++
++    TensorMatcher({M, H}).with_dtype<bf16_t>().with_device(device_).ensure_alignment(kAlign).verify(input);
++    TensorMatcher({M, H}).with_dtype<bf16_t>().with_device(device_).ensure_alignment(kAlign).verify(output);
++    RuntimeCheck(weight.has_value() == kHasWeight, "weight presence must match the kHasWeight instantiation");
++    if constexpr (kHasWeight) {
++      TensorMatcher({H}).with_dtype<bf16_t>().with_device(device_).ensure_alignment(kAlign).verify(weight.value());
++    }
++
++    const auto num_rows = M.unwrap();
++    if (num_rows == 0) return;
++    CHECK_HOST(num_rows <= INT32_MAX) << "one CTA per row: " << num_rows << " rows exceed the grid";
++
++    const auto params = RMSNormTorchOrderParams{
++        .input = static_cast<const bf16_t*>(input.data_ptr()),
++        .weight = kHasWeight ? static_cast<const bf16_t*>(weight.value().data_ptr()) : nullptr,
++        .output = static_cast<bf16_t*>(output.data_ptr()),
++        .eps = static_cast<float>(eps),
++    };
++    LaunchKernel(static_cast<uint32_t>(num_rows), device::rms_norm_torch_order::kNumThreads, device_.unwrap())
++        .enable_pdl(kUsePDL)(muse_spark_rms_norm_torch_order_kernel<kHidden, kHasWeight, kUsePDL>, params);
++  }
++};
++
++}  // namespace sglang
+diff -ruN a/python/sglang/kernels/ops/layernorm/__init__.py b/python/sglang/kernels/ops/layernorm/__init__.py
+--- a/python/sglang/kernels/ops/layernorm/__init__.py	2026-11-18 17:01:08.149907133 +0000
++++ b/python/sglang/kernels/ops/layernorm/__init__.py	2026-11-18 17:01:08.151440507 +0000
+@@ -65,6 +65,14 @@
+ )
+ register_kernel(
+     KernelSpec(
++        op="layernorm.muse_spark_rms_norm_torch_order",
++        backend=KernelBackend.JIT,
++        target="sglang.kernels.ops.layernorm.muse_spark_rms_norm:rms_norm_torch_order",
++        capabilities=CUDA_ONLY,
++    )
++)
++register_kernel(
++    KernelSpec(
+         op="layernorm.grouped_gemma_rmsnorm",
+         backend=KernelBackend.JIT,
+         target="sglang.kernels.ops.layernorm.grouped_gemma_rmsnorm:grouped_gemma_rmsnorm",
+diff -ruN a/python/sglang/kernels/ops/layernorm/muse_spark_rms_norm.py b/python/sglang/kernels/ops/layernorm/muse_spark_rms_norm.py
+--- a/python/sglang/kernels/ops/layernorm/muse_spark_rms_norm.py	1970-01-01 00:00:00.000000000 +0000
++++ b/python/sglang/kernels/ops/layernorm/muse_spark_rms_norm.py	2026-11-18 17:01:08.170222232 +0000
+@@ -0,0 +1,100 @@
++"""bf16 RMSNorm bit-identical to torch's fused CUDA ``F.rms_norm``, with faster loads.
++
++``F.rms_norm`` on a bf16 CUDA input with a bf16 (or no) weight runs torch's
++``vectorized_layer_norm_kernel`` when every pointer is 8-byte aligned. At decode
++sizes that kernel is latency bound: each thread walks its eight (H 4096) or
++sixteen (H 8192) chunks one dependent load at a time, then reads the row again.
++``rms_norm_torch_order`` repeats its arithmetic operation for operation (see
++``muse_spark/rms_norm_torch_order.cuh``) with all loads issued up front, so
++callers may swap it in wherever ``can_use_rms_norm_torch_order`` holds.
++"""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING, Optional
++
++import torch
++
++from sglang.kernels.jit.utils import (
++    cache_once,
++    is_arch_support_pdl,
++    load_jit,
++    make_cpp_args,
++)
++
++if TYPE_CHECKING:
++    from tvm_ffi.module import Module
++
++# torch's kernel: 128 threads x 4-element chunks per row (layer_norm_kernel.cu).
++_ROW_GRANULE = 512
++# Register budget: x and the weight for 16 chunks per thread at H 8192.
++_MAX_HIDDEN = 8192
++# torch's vectorized path needs vec_size * sizeof(bf16) alignment on every pointer.
++_ALIGN_BYTES = 8
++# Measured on H100 after a GEMM: faster up to here at H 4096 and 8192, not always above.
++_MAX_ROWS = 1536
++_CUDA_FILE = "muse_spark/rms_norm_torch_order.cuh"
++
++
++def can_use_rms_norm_torch_order(
++    x: torch.Tensor, weight: Optional[torch.Tensor]
++) -> bool:
++    """Whether ``F.rms_norm(x, (H,), weight, eps)`` runs the kernel this op reproduces,
++    at a row count where this op is faster."""
++    if not (
++        x.is_cuda
++        and x.dtype == torch.bfloat16
++        and x.dim() == 2
++        and x.shape[0] <= _MAX_ROWS
++        and x.shape[1] % _ROW_GRANULE == 0
++        and x.shape[1] <= _MAX_HIDDEN
++        and x.is_contiguous()
++        and x.data_ptr() % _ALIGN_BYTES == 0
++    ):
++        return False
++    if weight is not None and not (
++        weight.dtype == torch.bfloat16
++        and weight.is_contiguous()
++        and weight.data_ptr() % _ALIGN_BYTES == 0
++    ):
++        return False
++    # No autograd: the op has no backward.
++    return not torch.is_grad_enabled() or not (
++        x.requires_grad or (weight is not None and weight.requires_grad)
++    )
++
++
++@cache_once
++def _jit_module(hidden_size: int, has_weight: bool) -> Module:
++    if hidden_size % _ROW_GRANULE or not 0 < hidden_size <= _MAX_HIDDEN:
++        raise RuntimeError(
++            f"rms_norm_torch_order: hidden_size={hidden_size} must be a multiple of "
++            f"{_ROW_GRANULE} and at most {_MAX_HIDDEN}"
++        )
++    args = make_cpp_args(hidden_size, has_weight, is_arch_support_pdl())
++    return load_jit(
++        "muse_spark_rms_norm_torch_order",
++        *args,
++        cuda_files=[_CUDA_FILE],
++        cuda_wrappers=[
++            ("rms_norm_torch_order", f"MuseSparkRMSNormTorchOrder<{args}>::run")
++        ],
++    )
++
++
++def rms_norm_torch_order(
++    x: torch.Tensor,
++    weight: Optional[torch.Tensor],
++    eps: float,
++    out: Optional[torch.Tensor] = None,
++) -> torch.Tensor:
++    """``F.rms_norm(x, (H,), weight, eps)`` for 2-D bf16 ``x``, bit for bit.
++
++    Only valid where :func:`can_use_rms_norm_torch_order` holds; the C++ launcher
++    rejects other shapes, dtypes and misaligned pointers.
++    """
++    if out is None:
++        out = torch.empty_like(x)
++    module = _jit_module(x.shape[-1], weight is not None)
++    module.rms_norm_torch_order(x, weight, out, eps)
++    return out
+diff -ruN a/python/sglang/srt/layers/muse_spark/muse_spark_layers.py b/python/sglang/srt/layers/muse_spark/muse_spark_layers.py
+--- a/python/sglang/srt/layers/muse_spark/muse_spark_layers.py	2026-11-18 17:01:08.150568109 +0000
++++ b/python/sglang/srt/layers/muse_spark/muse_spark_layers.py	2026-11-18 17:01:08.151700861 +0000
+@@ -10,6 +10,10 @@
+ import torch.nn.functional as F
+ from torch import nn
+ 
++from sglang.kernels.ops.layernorm.muse_spark_rms_norm import (
++    can_use_rms_norm_torch_order,
++    rms_norm_torch_order,
++)
+ from sglang.srt.distributed import divide
+ from sglang.srt.distributed.utils import get_group_rank_size
+ from sglang.srt.layers.linear import (
+@@ -17,9 +21,19 @@
+     LinearParallelGroup,
+     resolve_linear_parallel_group,
+ )
+-from sglang.srt.utils import is_cpu
++from sglang.srt.utils import is_cpu, is_cuda
+ 
+ _is_cpu = is_cpu()
++_is_cuda = is_cuda()
++
++
++def _rms_norm(
++    x: torch.Tensor, hidden_size: int, weight: Optional[torch.Tensor], eps: float
++) -> torch.Tensor:
++    # The JIT kernel is bit-identical to torch's fused kernel where it applies.
++    if _is_cuda and can_use_rms_norm_torch_order(x, weight):
++        return rms_norm_torch_order(x, weight=weight, eps=eps)
++    return F.rms_norm(x, (hidden_size,), weight, eps)
+ 
+ 
+ class GainCenterType(enum.Enum):
+@@ -114,7 +128,8 @@
+                 else torch.ops.sgl_kernel.rmsnorm_cpu(x_2d, weight, self.eps)
+             )
+             return output.reshape(x.shape)
+-        return F.rms_norm(x, (self.hidden_size,), weight, self.eps).to(dtype)
++        normed = _rms_norm(x, hidden_size=self.hidden_size, weight=weight, eps=self.eps)
++        return normed.to(dtype)
+ 
+ 
+ class MuseSpark1xRMSNormWithInputScale(MuseSpark1xRMSNorm):
+@@ -129,7 +144,8 @@
+             return torch.ops.sgl_kernel.l2norm_cpu(
+                 x.reshape(-1, self.hidden_size), self.eps
+             ).reshape(x.shape)
+-        return F.rms_norm(x, (self.hidden_size,), None, self.eps).to(dtype)
++        normed = _rms_norm(x, hidden_size=self.hidden_size, weight=None, eps=self.eps)
++        return normed.to(dtype)
+ 
+ 
+ class MuseSpark1xResidualConnection(nn.Module):
+diff -ruN a/python/sglang/srt/models/muse_spark.py b/python/sglang/srt/models/muse_spark.py
+--- a/python/sglang/srt/models/muse_spark.py	2026-11-18 17:01:08.151009023 +0000
++++ b/python/sglang/srt/models/muse_spark.py	2026-11-18 17:01:08.152596700 +0000
+@@ -2136,6 +2136,13 @@
+             if key not in warmed:
+                 warmed.add(key)
+                 attn._fused_qk_norm.warm_up(device=device, cos_sin_cache=rope)
++        # The JIT RMSNorm builds one kernel per (width, weight) variant at first use.
++        for module in self.modules():
++            if isinstance(module, MuseSpark1xRMSNorm):
++                row = torch.zeros(
++                    (1, module.hidden_size), dtype=torch.bfloat16, device=device
++                )
++                module(row)
+ 
+     def post_load_weights(self) -> None:
+         layernorm_sp.warm_up_collectives()
