@@ -1,0 +1,72 @@
+b115-H: 41 prompt records, 9 fresh1 turns (built in 3s)
+
+rule | held-out sequential tokens/step gain vs walk on prompt text (pooled, records worse, steps substituted) | agentic | gen1 | fresh1
+  (a) job-G gate           | held-out prompt  +4.40% (worse 1/41, sub 3.0%) | agentic  +9.10% | gen1  +0.77% | fresh1  +3.41% (worse 0/9, sub 6.0%; with half fits +3.41 / +3.41, worse 0 / 0)
+      params: conf_3 < 0.7, m >= 12 (fixed)
+  hindsight max(walk,chain) | held-out prompt +11.21% (worse 0/41, sub 8.8%) | agentic +19.70% | gen1  +5.00% | fresh1 +13.40% (worse 0/9, sub 13.7%; with half fits +13.40 / +13.40, worse 0 / 0)
+      params: oracle, not implementable
+  (b) likelihood ratio     | held-out prompt  +4.84% (worse 14/41, sub 13.2%) | agentic +10.63% | gen1  +0.45% | fresh1  +2.54% (worse 4/9, sub 39.4%; with half fits +2.82 / +3.12, worse 3 / 3)
+      params: {'fitA': {'N': 3, 'k': 1, 'betas': (6.0, -2.0, 7.5), 'train_gain': 5.113199286067283}, 'fitB': {'N': 5, 'k': 1, 'betas': (5.5, -2.0, 6.5), 'train_gain': 5.070321095562713}, 'fitAll': {'N': 5, 'k': 1, 'betas': (6.0, -2.0, 7.5), 'train_gain': 5.0059294142635435}}
+  (c) gate OR pc_1>=rho    | held-out prompt  +5.15% (worse 9/41, sub 7.7%) | agentic +10.99% | gen1  +0.72% | fresh1  +0.55% (worse 6/9, sub 40.1%; with half fits +3.41 / +0.55, worse 5 / 6)
+      params: {'fitA': {'N': 5, 'tau': 0.9, 'rho': 1.01, 'train_gain': 5.121287799461549}, 'fitB': {'N': 12, 'tau': 0.9, 'rho': 0.1, 'train_gain': 5.326436653573907}, 'fitAll': {'N': 12, 'tau': 0.9, 'rho': 0.1, 'train_gain': 5.1988849469165155}}
+  (d) logistic p>=0.5      | held-out prompt  +5.77% (worse 17/41, sub 13.7%) | agentic +12.17% | gen1  +0.96% | fresh1  +1.96% (worse 3/9, sub 42.6%; with half fits +1.39 / +2.54, worse 4 / 3)
+      params: {'fitA': {'theta': [-1.483279641293439, -0.8215699019166616, -0.589940847734484, 0.21506390090752628, 1.7445168667543227, -1.2161663691340017, 0.8128282425900009, -0.2136794647235316], 'mu': [0.0, 0.0, 0.0, 0.0, 0.0, -0.36286145424939276, -8.350835161147305, 1.703829426116474], 'sd': [1.0, 1.0, 1.0, 1.0, 1.0, 0.5415649885446261, 6.286155959246782, 1.9082901272303838]}, 'fitB': {'theta': [-1.3314524377047219, -0.8042389713885569, -0.5163032483445693, 0.03590577575625528, 1.5184446218293688, -1.2000001441250912, 0.9377181433557242, -0.3519105895431259], 'mu': [0.0, 0.0, 0.0, 0.0, 0.0, -0.3319563776668132, -7.6053027473076895, 1.94315036900369], 'sd': [1.0, 1.0, 1.0, 1.0, 1.0, 0.5150796724262644, 6.389836980156172, 1.9721005260947997]}, 'fitAll': {'theta': [-1.420692305325338, -0.8143040074612515, -0.5623137867852098, 0.13073179870169138, 1.6204923481458495, -1.2076149364106386, 0.8731277883431408, -0.2831666389721266], 'mu': [0.0, 0.0, 0.0, 0.0, 0.0, -0.34805351877648577, -7.993618900977279, 1.818498259572352], 'sd': [1.0, 1.0, 1.0, 1.0, 1.0, 0.5292654602916748, 6.346982538910518, 1.9428085462565112]}}
+  (e) adaptive             | held-out prompt  +5.58% (worse 13/41, sub 9.0%) | agentic +12.07% | gen1  +0.73% | fresh1  +4.60% (worse 3/9, sub 20.4%; with half fits +4.60 / +4.90, worse 3 / 2)
+      params (N, tau, delta, delta2, decay): fitA (5, 0.7, 1.0, 2.0, 0.8) fitB (5, 0.7, 2.0, 1.0, 0.8) fitAll (5, 0.7, 1.0, 2.0, 0.8)
+      steps into a reply before the decision first differs from the plain gate (same N, tau): median 76.0 on prompt text (37 of 41 records ever differ), 15.0 on fresh1 (7 of 9 turns)
+      full adaptive grid on all 41 records / fresh1 (gain, worse):
+        N5 tau0.7 delta0.5 delta21.0 decay0.8: prompt +5.61% (14/41) | fresh +2.82% (4/9) | sub 10.3% / 26.3%
+        N5 tau0.7 delta0.5 delta21.0 decay0.9: prompt +5.49% (11/41) | fresh +2.82% (4/9) | sub 10.7% / 25.4%
+        N5 tau0.7 delta0.5 delta22.0 decay0.8: prompt +5.59% (14/41) | fresh +3.41% (4/9) | sub 10.6% / 27.6%
+        N5 tau0.7 delta0.5 delta22.0 decay0.9: prompt +5.52% (14/41) | fresh +3.70% (3/9) | sub 11.0% / 27.1%
+        N5 tau0.7 delta0.5 delta2inf decay0.8: prompt +5.53% (13/41) | fresh +4.60% (3/9) | sub 11.2% / 26.4%
+        N5 tau0.7 delta0.5 delta2inf decay0.9: prompt +5.46% (12/41) | fresh +4.00% (3/9) | sub 11.8% / 28.9%
+        N5 tau0.7 delta1.0 delta21.0 decay0.8: prompt +5.62% (12/41) | fresh +4.30% (3/9) | sub 9.2% / 18.3%
+        N5 tau0.7 delta1.0 delta21.0 decay0.9: prompt +5.53% (10/41) | fresh +3.41% (4/9) | sub 10.0% / 20.5%
+        N5 tau0.7 delta1.0 delta22.0 decay0.8: prompt +5.63% (13/41) | fresh +4.60% (3/9) | sub 9.8% / 20.4%
+        N5 tau0.7 delta1.0 delta22.0 decay0.9: prompt +5.56% (13/41) | fresh +4.30% (3/9) | sub 10.4% / 20.9%
+        N5 tau0.7 delta1.0 delta2inf decay0.8: prompt +5.54% (12/41) | fresh +4.90% (3/9) | sub 10.3% / 21.3%
+        N5 tau0.7 delta1.0 delta2inf decay0.9: prompt +5.49% (11/41) | fresh +4.60% (3/9) | sub 11.1% / 22.7%
+        N5 tau0.7 delta2.0 delta21.0 decay0.8: prompt +5.60% (13/41) | fresh +4.90% (2/9) | sub 8.0% / 13.5%
+        N5 tau0.7 delta2.0 delta21.0 decay0.9: prompt +5.53% (12/41) | fresh +4.00% (3/9) | sub 9.3% / 15.4%
+        N5 tau0.7 delta2.0 delta22.0 decay0.8: prompt +5.59% (12/41) | fresh +5.20% (2/9) | sub 8.5% / 15.6%
+        N5 tau0.7 delta2.0 delta22.0 decay0.9: prompt +5.54% (14/41) | fresh +4.90% (2/9) | sub 9.6% / 17.0%
+        N5 tau0.7 delta2.0 delta2inf decay0.8: prompt +5.49% (11/41) | fresh +5.51% (2/9) | sub 9.1% / 16.5%
+        N5 tau0.7 delta2.0 delta2inf decay0.9: prompt +5.50% (11/41) | fresh +5.20% (2/9) | sub 10.3% / 18.8%
+        N8 tau0.7 delta0.5 delta21.0 decay0.8: prompt +5.35% (8/41) | fresh +1.39% (5/9) | sub 8.9% / 20.3%
+        N8 tau0.7 delta0.5 delta21.0 decay0.9: prompt +5.23% (9/41) | fresh +0.55% (6/9) | sub 9.2% / 20.4%
+        N8 tau0.7 delta0.5 delta22.0 decay0.8: prompt +5.38% (8/41) | fresh +2.54% (4/9) | sub 9.0% / 20.3%
+        N8 tau0.7 delta0.5 delta22.0 decay0.9: prompt +5.27% (8/41) | fresh +2.54% (3/9) | sub 9.3% / 19.2%
+        N8 tau0.7 delta0.5 delta2inf decay0.8: prompt +5.35% (8/41) | fresh +2.82% (4/9) | sub 9.3% / 21.5%
+        N8 tau0.7 delta0.5 delta2inf decay0.9: prompt +5.26% (8/41) | fresh +2.54% (4/9) | sub 9.7% / 20.8%
+        N8 tau0.7 delta1.0 delta21.0 decay0.8: prompt +5.39% (8/41) | fresh +1.68% (4/9) | sub 8.1% / 12.8%
+        N8 tau0.7 delta1.0 delta21.0 decay0.9: prompt +5.28% (8/41) | fresh +0.83% (5/9) | sub 8.7% / 13.6%
+        N8 tau0.7 delta1.0 delta22.0 decay0.8: prompt +5.39% (8/41) | fresh +2.25% (4/9) | sub 8.4% / 13.5%
+        N8 tau0.7 delta1.0 delta22.0 decay0.9: prompt +5.27% (8/41) | fresh +2.25% (3/9) | sub 8.8% / 14.9%
+        N8 tau0.7 delta1.0 delta2inf decay0.8: prompt +5.36% (8/41) | fresh +2.54% (4/9) | sub 8.7% / 14.6%
+        N8 tau0.7 delta1.0 delta2inf decay0.9: prompt +5.27% (9/41) | fresh +2.25% (4/9) | sub 9.2% / 16.6%
+        N8 tau0.7 delta2.0 delta21.0 decay0.8: prompt +5.29% (8/41) | fresh +2.54% (3/9) | sub 6.9% / 8.2%
+        N8 tau0.7 delta2.0 delta21.0 decay0.9: prompt +5.29% (8/41) | fresh +1.68% (4/9) | sub 8.0% / 8.4%
+        N8 tau0.7 delta2.0 delta22.0 decay0.8: prompt +5.29% (9/41) | fresh +3.41% (3/9) | sub 7.1% / 9.9%
+        N8 tau0.7 delta2.0 delta22.0 decay0.9: prompt +5.31% (8/41) | fresh +3.41% (2/9) | sub 8.2% / 9.4%
+        N8 tau0.7 delta2.0 delta2inf decay0.8: prompt +5.26% (9/41) | fresh +3.70% (3/9) | sub 7.4% / 11.1%
+        N8 tau0.7 delta2.0 delta2inf decay0.9: prompt +5.33% (9/41) | fresh +3.41% (3/9) | sub 8.5% / 11.6%
+        N12 tau0.7 delta0.5 delta21.0 decay0.8: prompt +5.26% (3/41) | fresh +1.96% (2/9) | sub 7.7% / 16.8%
+        N12 tau0.7 delta0.5 delta21.0 decay0.9: prompt +5.24% (3/41) | fresh +1.96% (2/9) | sub 8.1% / 16.8%
+        N12 tau0.7 delta0.5 delta22.0 decay0.8: prompt +5.28% (3/41) | fresh +2.54% (1/9) | sub 7.7% / 16.6%
+        N12 tau0.7 delta0.5 delta22.0 decay0.9: prompt +5.25% (3/41) | fresh +2.25% (1/9) | sub 8.1% / 17.1%
+        N12 tau0.7 delta0.5 delta2inf decay0.8: prompt +5.27% (3/41) | fresh +2.82% (1/9) | sub 7.8% / 17.5%
+        N12 tau0.7 delta0.5 delta2inf decay0.9: prompt +5.25% (3/41) | fresh +2.54% (1/9) | sub 8.2% / 17.5%
+        N12 tau0.7 delta1.0 delta21.0 decay0.8: prompt +5.29% (2/41) | fresh +2.25% (2/9) | sub 7.2% / 14.0%
+        N12 tau0.7 delta1.0 delta21.0 decay0.9: prompt +5.27% (2/41) | fresh +2.25% (2/9) | sub 7.8% / 14.0%
+        N12 tau0.7 delta1.0 delta22.0 decay0.8: prompt +5.30% (2/41) | fresh +2.25% (1/9) | sub 7.2% / 14.6%
+        N12 tau0.7 delta1.0 delta22.0 decay0.9: prompt +5.27% (2/41) | fresh +2.25% (1/9) | sub 7.9% / 14.6%
+        N12 tau0.7 delta1.0 delta2inf decay0.8: prompt +5.29% (2/41) | fresh +2.54% (1/9) | sub 7.3% / 15.5%
+        N12 tau0.7 delta1.0 delta2inf decay0.9: prompt +5.27% (2/41) | fresh +2.54% (1/9) | sub 8.0% / 14.9%
+        N12 tau0.7 delta2.0 delta21.0 decay0.8: prompt +5.21% (1/41) | fresh +3.41% (1/9) | sub 6.3% / 7.4%
+        N12 tau0.7 delta2.0 delta21.0 decay0.9: prompt +5.19% (1/41) | fresh +3.41% (1/9) | sub 7.3% / 10.2%
+        N12 tau0.7 delta2.0 delta22.0 decay0.8: prompt +5.20% (1/41) | fresh +3.70% (0/9) | sub 6.4% / 7.7%
+        N12 tau0.7 delta2.0 delta22.0 decay0.9: prompt +5.20% (1/41) | fresh +3.70% (0/9) | sub 7.3% / 10.5%
+        N12 tau0.7 delta2.0 delta2inf decay0.8: prompt +5.18% (1/41) | fresh +4.00% (0/9) | sub 6.5% / 8.6%
+        N12 tau0.7 delta2.0 delta2inf decay0.9: prompt +5.19% (1/41) | fresh +4.00% (0/9) | sub 7.4% / 11.4%
+(total 71s)

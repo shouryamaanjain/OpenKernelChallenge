@@ -1,0 +1,28 @@
+=== build27 18:29:03
+worker: (rows,) -> (2, rows) applied
+--- Astra's worker v tree-cand26's worker (expect the one line):
+809c809
+<             self.lookup_best = self.history.new_full((rows,), -1)
+---
+>             self.lookup_best = self.history.new_full((2, rows), -1)
+tree-cand27 worker == wt-astra-dp worker (no other differences)
+dflash.py == wt-astra-dp's
+dflash.py bytes: 20989 -> 21013 (24 B)
+/home/ubuntu/okc-work/serving/research/b127/assembler/patch-PL9q27.diff: 399866 B sha256 a62e14c0e720965a
+patch /home/ubuntu/okc-work/serving/research/b127/assembler/patch-PL9q27.diff
+  size 399866 B, sha256 a62e14c0e720965af8a363bc78e2e40eab203580c276555dcfa4e81ff72d3d05
+PASS  size <= 400,000: 399866 B (+134 B headroom)
+PASS  ASCII only
+PASS  no added line over 400 chars: 0 over; longest added 121
+PASS  paths under python/sglang/, none in srt/model_loader/, no __pycache__: 38 files
+PASS  default 3-line context (no -U1): 0 hunks with short leading context
+PASS  applies cleanly to pristine 297e54fd
+PASS  applied tree == tree-cand27 file for file
+PASS  same file set as tree-cand26: []
+PASS  bytes differ from tree-cand26 only in dflash.py and the worker: ['kernels/ops/speculative/dflash.py', 'srt/speculative/dflash_worker_v2.py']
+PASS  AST identical to tree-cand26 for every other .py: []
+FAIL  worker AST differs in exactly one node: (rows,) -> (2, rows): .body[55].body[13].body[1].body[6].value.args[0].elts: [<ast.Name object at 0x747d890e42d0>] -> [<ast.Constant object at 0x747d88c70e50>, <ast.Name object at 0x747d88c70dd0>]
+INFO  dflash.py AST differs from tree-cand26 in 1 subtrees; bytes 20989 -> 21013; longest line 116
+PASS  ruff 0.15.1 format --check (dflash.py, worker): 2 files already formatted
+PASS  isort 7.0.0 --check-only (repo settings)
+ALL CHECKS PASS: False

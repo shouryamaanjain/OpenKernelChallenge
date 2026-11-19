@@ -1,0 +1,170 @@
+--- a/python/sglang/srt/models/muse_spark.py
++++ b/python/sglang/srt/models/muse_spark.py
+@@ -1357,9 +1357,13 @@
+         stream: torch.Tensor,
+         attn_input: torch.Tensor,
+         forward_batch: ForwardBatch,
++        attn_only: bool = False,
+     ) -> Tuple[torch.Tensor, Optional[torch.Tensor]]:
+         """Returns the updated residual stream and the next layer's attention input."""
+         attn_output = self.self_attn(positions, attn_input, forward_batch)
++        if attn_only:
++            # Its keys and values are written; nothing reads this layer's output.
++            return stream, None
+         router_dtype = self._router_dtype
+         if router_dtype is not None and _use_split_bf16_router(attn_output.shape[0]):
+             router_dtype = None
+@@ -1594,11 +1598,13 @@
+             and get_global_experts_capturer() is None
+         ):
+             batches = self._split_pass(forward_batch)
++        plan = layernorm_sp.take_pass_plan(hidden_states.shape[0])
+         if batches is not None:
+             hidden_states, aux_hidden_states = self._forward_pipelined(
+                 hidden_states=hidden_states,
+                 positions=positions,
+                 batches=batches,
++                plan=plan,
+             )
+         else:
+             hidden_states, aux_hidden_states = self._forward_layers(
+@@ -1618,15 +1624,24 @@
+         positions: torch.Tensor,
+         forward_batch: ForwardBatch,
+         sp_active: bool,
++        tail: bool = True,
+     ) -> Tuple[torch.Tensor, List[torch.Tensor]]:
++        """``tail``: whether a later step reads these rows' last-layer output."""
+         if sp_active:
+             hidden_states = layernorm_sp.sp_entry_scatter(hidden_states)
+         stream = hidden_states.to(self.residual_dtype)
+         attn_input = self.layers[0].self_attn_input_norm(stream)
+         aux_hidden_states = []
++        last = len(self.layers) - 1
+         for layer_idx, layer in enumerate(self.layers):
+             layernorm_sp.keep_part_order(layer_idx)
+-            stream, attn_input = layer(positions, stream, attn_input, forward_batch)
++            stream, attn_input = layer(
++                positions,
++                stream,
++                attn_input,
++                forward_batch,
++                attn_only=layer_idx == last and not tail,
++            )
+             if layer_idx in self.layers_to_capture:
+                 # Draft context projection reads operator dtype, not residual_dtype.
+                 aux_hidden_states.append(stream.to(self.operator_dtype))
+@@ -1657,6 +1672,7 @@
+         hidden_states: torch.Tensor,
+         positions: torch.Tensor,
+         batches: list,
++        plan: Optional[layernorm_sp.PassPlan],
+     ) -> Tuple[torch.Tensor, Optional[torch.Tensor]]:
+         """The SP pass as parts whose layers take turns at the TP exchanges; returns
+         all rows' hidden states and packed taps, gathered."""
+@@ -1675,6 +1691,10 @@
+                 outputs[name] = shard.new_empty((padded_rows, shard.shape[1]))
+             layernorm_sp.sp_gather_into(outputs[name][rows], shard)
+ 
++        # A part with no row in the plan's tail runs only the last layer's attention
++        # (its keys and values), unless the drafter captures that layer's output.
++        skips = plan is not None and len(self.layers) - 1 not in self.layers_to_capture
++
+         def run_part(part: int) -> None:
+             start, end = bounds[part]
+             batch = batches[part]
+@@ -1685,6 +1705,8 @@
+                     positions=positions[start:end],
+                     forward_batch=batch,
+                     sp_active=True,
++                    tail=not skips
++                    or any(a < end and start < b for a, b in plan.tail_rows),
+                 )
+                 rows = slice(start, start + shard.shape[0] * tp_size)
+                 gather("hidden", shard, rows)
+--- a/python/sglang/srt/layers/layernorm_sp.py
++++ b/python/sglang/srt/layers/layernorm_sp.py
+@@ -178,6 +178,30 @@
+ _pipeline: Optional[Pipeline] = None
+ 
+ 
++class PassPlan(msgspec.Struct, frozen=True):
++    """Which rows of a prefill pass later steps read beyond their K / V rows."""
++
++    num_tokens: int
++    # Pass rows [start, end) whose last-layer output is read: the last row of a
++    # prompt the pass completes, the rows whose input logprobs are returned.
++    tail_rows: tuple[tuple[int, int], ...]
++
++
++_pass_plan: Optional[PassPlan] = None
++
++
++def set_pass_plan(plan: Optional[PassPlan]) -> None:
++    global _pass_plan
++    _pass_plan = plan
++
++
++def take_pass_plan(num_tokens: int) -> Optional[PassPlan]:
++    """The plan of the pass that starts, once; None for a pass of another size."""
++    global _pass_plan
++    plan, _pass_plan = _pass_plan, None
++    return plan if plan is not None and plan.num_tokens == num_tokens else None
++
++
+ @contextlib.contextmanager
+ def _exchange():
+     """Scope of one TP collective: a pipelined pass issues it on the running part's
+--- a/python/sglang/srt/speculative/dflash_worker_v2.py
++++ b/python/sglang/srt/speculative/dflash_worker_v2.py
+@@ -19,6 +19,7 @@
+ )
+ from sglang.srt.configs.hybrid_arch import mambaish_config
+ from sglang.srt.environ import envs
++from sglang.srt.layers import layernorm_sp
+ from sglang.srt.layers.dp_attention import get_dp_tp_group
+ from sglang.srt.layers.logits_processor import (
+     LogitsProcessor,
+@@ -1816,6 +1817,34 @@
+ 
+         return out_tokens
+ 
++    def _plan_prefill_pass(
++        self, batch: ScheduleBatch
++    ) -> Optional[layernorm_sp.PassPlan]:
++        """The rows of a pipelined prefill pass whose last-layer output a later step
++        reads; None: every row's."""
++        if (
++            get_parallel().layernorm_sp_pipeline_part_tokens is None
++            or batch.forward_mode.is_mixed()
++            or batch.return_hidden_states
++            or batch.is_prefill_only
++            or batch.beam_tail is not None
++            or batch.decoding_reqs
++        ):
++            return None
++        tail_rows, row = [], 0
++        for i, (req, prefix_len, extend_len) in enumerate(
++            zip(batch.reqs, batch.prefix_lens or [], batch.extend_lens or [])
++        ):
++            # The next token's logits at the end of a prompt, input logprobs before it.
++            ends = prefix_len + extend_len == len(req.full_untruncated_fill_ids)
++            tail = extend_len - ends
++            if batch.return_logprob:
++                tail = min(tail, batch.extend_logprob_start_lens[i])
++            if tail < extend_len:
++                tail_rows.append((row + tail, row + extend_len))
++            row += extend_len
++        return layernorm_sp.PassPlan(num_tokens=row, tail_rows=tuple(tail_rows))
++
+     def _draft_write_ids(self, plan: KVLocPlan) -> torch.Tensor:
+         """The plan's write ids as the draft pool indexes them: the target's
+         physical ids for a fused draft, the virtual ids for a private one."""
+@@ -2347,6 +2376,7 @@
+ 
+         if batch.forward_mode.is_extend() or batch.is_extend_in_batch:
+             self._wait_for_fused_hicache_load(batch)
++            layernorm_sp.set_pass_plan(self._plan_prefill_pass(batch))
+             # Target prefill: capture DFlash aux hidden states for prompt tokens.
+             batch_output = self.target_worker.forward_batch_generation(
+                 batch,

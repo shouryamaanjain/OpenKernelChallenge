@@ -1,0 +1,31 @@
+outputs exact: L0 50/50, L1 50/50 | constants W 131072 N_MIN 12 CONF_MAX 0.7 CONF_SLOTS 3
+chat route L0 (/v1/chat/completions + input_ids): replies exact 2/2; require_reasoning seen by the scheduler ['True']; proposal == walk at 99/99 steps, live substituted 0 (rule substitutes 0, rule would 4); verify steps [51, 48]
+    t00204/004: usage {'prompt_tokens': 18025, 'total_tokens': 18245, 'completion_tokens': 220, 'prompt_tokens_details': None, 'reasoning_tokens': 221, 'completion_tokens_details': {'reasoning_tokens': 221}} finish length exact True
+    t00209/012: usage {'prompt_tokens': 19124, 'total_tokens': 19344, 'completion_tokens': 220, 'prompt_tokens_details': None, 'reasoning_tokens': 22, 'completion_tokens_details': {'reasoning_tokens': 22}} finish length exact True
+chat route L1 (/v1/chat/completions + input_ids): replies exact 2/2; require_reasoning seen by the scheduler ['True']; proposal == rule at 99/99 steps, live substituted 3 (rule substitutes 3, rule would 3); verify steps [51, 48]
+    t00204/004: usage {'prompt_tokens': 18025, 'total_tokens': 18245, 'completion_tokens': 220, 'prompt_tokens_details': None, 'reasoning_tokens': 221, 'completion_tokens_details': {'reasoning_tokens': 221}} finish length exact True
+    t00209/012: usage {'prompt_tokens': 19124, 'total_tokens': 19344, 'completion_tokens': 220, 'prompt_tokens_details': None, 'reasoning_tokens': 22, 'completion_tokens_details': {'reasoning_tokens': 22}} finish length exact True
+stop-string veto (lookup on, stop [zzzz-never-occurs]): outputs exact 2/2; proposal == walk at 99/99 steps, substituted 0 (without the veto the rule would substitute 4 of these steps)
+logit-bias veto (lookup on, logit_bias {5: 0.0}): outputs exact 2/2; proposal == walk at 99/99 steps, substituted 0 (without the veto the rule would substitute 4 of these steps)
+step by step on live lattices: L0 proposal == walk at 23266/23266 steps (substituted 0); L1 proposal == rule at 22292/22292 steps (live substituted 658, rule substitutes 658)
+verify counts == offline prediction from the dense dumps: L0 48/50, L1 48/50
+  L0 total verify steps 23266 over 50 turns/stretches
+  L1 total verify steps 22292 over 50 turns/stretches
+  L0 t00204/004: live verify steps 51, offline 51
+  L0 t00204/005: live verify steps 37, offline 37
+  L0 t00209/012: live verify steps 48, offline 48
+  L0 t00209/013: live verify steps 30, offline 30
+  L0 t00218/010: live verify steps 41, offline 41
+  L0 t00218/011: live verify steps 36, offline 36
+  L0 t00222/008: live verify steps 38, offline 38
+  L0 t00222/009: live verify steps 42, offline 42
+  L0 t00239/010: live verify steps 41, offline 41
+  L1 t00204/004: live verify steps 51, offline 51
+  L1 t00204/005: live verify steps 36, offline 36
+  L1 t00209/012: live verify steps 48, offline 48
+  L1 t00209/013: live verify steps 30, offline 30
+  L1 t00218/010: live verify steps 39, offline 39
+  L1 t00218/011: live verify steps 36, offline 36
+  L1 t00222/008: live verify steps 37, offline 37
+  L1 t00222/009: live verify steps 37, offline 37
+  L1 t00239/010: live verify steps 38, offline 38

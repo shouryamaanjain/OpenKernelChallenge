@@ -1,0 +1,81 @@
+baselines (steps): walk: 4 assistant spans 1273, 5 fresh replies clipped 105, 3 fresh replies unclipped 364, 1 agentic records 10419, 2 general records 12487, spans first50 724; union: 4 assistant spans 1249, 5 fresh replies clipped 99, 3 fresh replies unclipped 345, 1 agentic records 9262, 2 general records 12376, spans first50 706; cons: 4 assistant spans 1233, 5 fresh replies clipped 96, 3 fresh replies unclipped 339, 1 agentic records 9184, 2 general records 12365, spans first50 697
+identity: same/K=2/cut reproduces consensus on every unit of every set: OK
+  ('same', 2, 'cut') done (1s)
+  ('same', 3, 'cut') done (2s)
+  ('same', 4, 'cut') done (4s)
+  ('same', 5, 'cut') done (6s)
+  ('same', 8, 'cut') done (8s)
+  ('same', 512, 'cut') done (9s)
+  ('same', 3, 'chain') done (11s)
+  ('same', 4, 'chain') done (13s)
+  ('same', 5, 'chain') done (15s)
+  ('same', 8, 'chain') done (17s)
+  ('same', 512, 'chain') done (19s)
+  ('mixed', 2, 'cut') done (19s)
+  ('mixed', 3, 'cut') done (21s)
+  ('mixed', 4, 'cut') done (23s)
+  ('mixed', 5, 'cut') done (25s)
+  ('mixed', 8, 'cut') done (27s)
+  ('mixed', 2, 'chain') done (29s)
+  ('mixed', 3, 'chain') done (30s)
+  ('mixed', 4, 'chain') done (32s)
+  ('mixed', 5, 'chain') done (34s)
+  ('mixed', 8, 'chain') done (36s)
+  ('astra', 2, 'chain') done (38s)
+  ('astra', 3, 'chain') done (40s)
+  ('astra', 5, 'chain') done (42s)
+  ('astra', 512, 'chain') done (43s)
+
+== per configuration: in-sample best cell (fitted on ALL prompt records' spans) and cross-fitted held-out
+   gains are tokens/step v the consensus rule (+ = better), steps in brackets; first50 = set-4 steps whose anchor is in the first 50 tokens of the span
+   same  K=2   cut   best(theta,FA,FS)=(0.01, 0.999, 0.0): in-sample set4 +0.16% (1231), first50 +0.14% (696); replies clipped -1.03% (97), fresh +0.00% (339); agentic +0.00%, general +0.05%
+         held-out set4 (canonical split, cross-fitted) +0.00% (1233) 95% [+0.00,+0.00] (records), spans better/worse 0/0; agentic -0.01%, general +0.02%; 200 random splits: mean held-out set4 +0.05% (P>0 0.70), first50 +0.03%
+   same  K=3   cut   best(theta,FA,FS)=(0.67, 0.999, 0.0): in-sample set4 +0.33% (1229), first50 +0.87% (691); replies clipped -1.03% (97), fresh +0.89% (336); agentic -0.04%, general +0.05%
+         held-out set4 (canonical split, cross-fitted) +0.08% (1232) 95% [-0.70,+0.85] (records), spans better/worse 4/4; agentic -0.07%, general +0.02%; 200 random splits: mean held-out set4 +0.12% (P>0 0.78), first50 +0.54%
+   same  K=4   cut   best(theta,FA,FS)=(0.67, 2.0, 0.0): in-sample set4 +0.24% (1230), first50 +0.58% (693); replies clipped -4.00% (100), fresh -0.88% (342); agentic +0.17%, general +0.06%
+         held-out set4 (canonical split, cross-fitted) +0.08% (1232) 95% [-0.69,+0.82] (records), spans better/worse 6/6; agentic +0.17%, general +0.02%; 200 random splits: mean held-out set4 +0.03% (P>0 0.64), first50 +0.41%
+   same  K=5   cut   best(theta,FA,FS)=(1.0, 2.0, 0.0): in-sample set4 +0.41% (1228), first50 +0.87% (691); replies clipped -4.00% (100), fresh -1.17% (343); agentic +0.21%, general +0.06%
+         held-out set4 (canonical split, cross-fitted) -0.08% (1234) 95% [-0.73,+0.53] (records), spans better/worse 7/10; agentic +0.20%, general -0.01%; 200 random splits: mean held-out set4 +0.14% (P>0 0.60), first50 +0.55%
+   same  K=8   cut   best(theta,FA,FS)=(1.0, 2.0, 0.3): in-sample set4 +0.33% (1229), first50 +0.87% (691); replies clipped -4.00% (100), fresh -1.45% (344); agentic +0.20%, general +0.04%
+         held-out set4 (canonical split, cross-fitted) -0.24% (1236) 95% [-0.74,+0.15] (records), spans better/worse 3/6; agentic +0.13%, general +0.01%; 200 random splits: mean held-out set4 -0.04% (P>0 0.38), first50 +0.32%
+   same  K=512 cut   best(theta,FA,FS)=(0.75, 2.0, 0.0): in-sample set4 +0.57% (1226), first50 +1.01% (690); replies clipped -4.00% (100), fresh -1.74% (345); agentic +0.19%, general +0.05%
+         held-out set4 (canonical split, cross-fitted) +0.16% (1231) 95% [-0.41,+0.63] (records), spans better/worse 8/6; agentic +0.20%, general +0.02%; 200 random splits: mean held-out set4 +0.17% (P>0 0.74), first50 +0.43%
+   same  K=3   chain best(theta,FA,FS)=(0.67, 0.999, 0.0): in-sample set4 +0.33% (1229), first50 +0.87% (691); replies clipped -1.03% (97), fresh +0.89% (336); agentic +0.01%, general +0.05%
+         held-out set4 (canonical split, cross-fitted) +0.08% (1232) 95% [-0.67,+0.78] (records), spans better/worse 4/4; agentic -0.04%, general +0.02%; 200 random splits: mean held-out set4 +0.13% (P>0 0.84), first50 +0.56%
+   same  K=4   chain best(theta,FA,FS)=(1.0, 2.0, 0.0): in-sample set4 +0.24% (1230), first50 +0.58% (693); replies clipped -4.00% (100), fresh -1.17% (343); agentic +0.21%, general +0.06%
+         held-out set4 (canonical split, cross-fitted) +0.08% (1232) 95% [-0.69,+0.81] (records), spans better/worse 6/6; agentic +0.19%, general +0.02%; 200 random splits: mean held-out set4 +0.02% (P>0 0.62), first50 +0.44%
+   same  K=5   chain best(theta,FA,FS)=(1.0, 2.0, 0.0): in-sample set4 +0.41% (1228), first50 +0.87% (691); replies clipped -4.00% (100), fresh -1.45% (344); agentic +0.27%, general +0.06%
+         held-out set4 (canonical split, cross-fitted) +0.16% (1231) 95% [-0.50,+0.89] (records), spans better/worse 6/6; agentic +0.25%, general +0.02%; 200 random splits: mean held-out set4 +0.21% (P>0 0.79), first50 +0.66%
+   same  K=8   chain best(theta,FA,FS)=(1.0, 2.0, 0.3): in-sample set4 +0.24% (1230), first50 +0.72% (692); replies clipped -4.00% (100), fresh -2.02% (346); agentic +0.26%, general +0.04%
+         held-out set4 (canonical split, cross-fitted) +0.00% (1233) 95% [-0.74,+0.72] (records), spans better/worse 6/8; agentic +0.23%, general +0.02%; 200 random splits: mean held-out set4 -0.04% (P>0 0.34), first50 +0.39%
+   same  K=512 chain best(theta,FA,FS)=(0.75, 2.0, 0.0): in-sample set4 +0.24% (1230), first50 +0.87% (691); replies clipped -4.00% (100), fresh -2.31% (347); agentic +0.04%, general +0.05%
+         held-out set4 (canonical split, cross-fitted) +0.24% (1230) 95% [-0.56,+1.15] (records), spans better/worse 8/8; agentic +0.04%, general +0.05%; 200 random splits: mean held-out set4 +0.08% (P>0 0.69), first50 +0.69%
+   mixed K=2   cut   best(theta,FA,FS)=(0.01, 0.999, 0.0): in-sample set4 +0.57% (1226), first50 +0.72% (692); replies clipped -3.03% (99), fresh -0.29% (340); agentic -0.02%, general +0.05%
+         held-out set4 (canonical split, cross-fitted) -0.16% (1235) 95% [-0.77,+0.41] (records), spans better/worse 6/8; agentic -0.37%, general +0.03%; 200 random splits: mean held-out set4 +0.37% (P>0 0.88), first50 +0.52%
+   mixed K=3   cut   best(theta,FA,FS)=(0.67, 2.0, 0.0): in-sample set4 +0.74% (1224), first50 +1.31% (688); replies clipped -2.04% (98), fresh -0.29% (340); agentic -0.12%, general +0.02%
+         held-out set4 (canonical split, cross-fitted) +0.49% (1227) 95% [-0.18,+1.43] (records), spans better/worse 8/8; agentic -0.10%, general +0.00%; 200 random splits: mean held-out set4 +0.56% (P>0 0.96), first50 +1.18%
+   mixed K=4   cut   best(theta,FA,FS)=(0.67, 2.0, 0.0): in-sample set4 +0.49% (1227), first50 +1.16% (689); replies clipped -3.03% (99), fresh +0.00% (339); agentic -0.07%, general +0.04%
+         held-out set4 (canonical split, cross-fitted) +0.24% (1230) 95% [-0.62,+1.25] (records), spans better/worse 10/12; agentic -0.03%, general +0.02%; 200 random splits: mean held-out set4 +0.14% (P>0 0.63), first50 +0.78%
+   mixed K=5   cut   best(theta,FA,FS)=(1.0, 2.0, 0.0): in-sample set4 +0.57% (1226), first50 +1.31% (688); replies clipped -4.00% (100), fresh -0.88% (342); agentic -0.08%, general +0.04%
+         held-out set4 (canonical split, cross-fitted) +0.08% (1232) 95% [-0.82,+1.11] (records), spans better/worse 11/14; agentic -0.11%, general -0.01%; 200 random splits: mean held-out set4 +0.22% (P>0 0.73), first50 +0.84%
+   mixed K=8   cut   best(theta,FA,FS)=(1.0, 2.0, 0.3): in-sample set4 +0.57% (1226), first50 +1.46% (687); replies clipped -4.00% (100), fresh -1.45% (344); agentic -0.31%, general +0.03%
+         held-out set4 (canonical split, cross-fitted) -0.32% (1237) 95% [-1.11,+0.57] (records), spans better/worse 9/15; agentic -0.22%, general -0.02%; 200 random splits: mean held-out set4 +0.14% (P>0 0.72), first50 +0.83%
+   mixed K=2   chain best(theta,FA,FS)=(0.67, 0.999, 0.0): in-sample set4 +0.57% (1226), first50 +0.72% (692); replies clipped -3.03% (99), fresh -0.29% (340); agentic -0.02%, general +0.05%
+         held-out set4 (canonical split, cross-fitted) -0.16% (1235) 95% [-0.76,+0.43] (records), spans better/worse 6/8; agentic -0.37%, general +0.03%; 200 random splits: mean held-out set4 +0.37% (P>0 0.88), first50 +0.52%
+   mixed K=3   chain best(theta,FA,FS)=(0.67, 2.0, 0.5): in-sample set4 +0.82% (1223), first50 +1.31% (688); replies clipped -1.03% (97), fresh -0.59% (341); agentic -0.11%, general -0.01%
+         held-out set4 (canonical split, cross-fitted) +0.65% (1225) 95% [-0.17,+1.71] (records), spans better/worse 10/8; agentic -0.11%, general +0.00%; 200 random splits: mean held-out set4 +0.62% (P>0 1.00), first50 +1.15%
+   mixed K=4   chain best(theta,FA,FS)=(1.0, 2.0, 0.0): in-sample set4 +0.49% (1227), first50 +1.01% (690); replies clipped -3.03% (99), fresh -0.59% (341); agentic -0.11%, general +0.04%
+         held-out set4 (canonical split, cross-fitted) -0.08% (1234) 95% [-0.98,+0.83] (records), spans better/worse 13/16; agentic -0.70%, general +0.02%; 200 random splits: mean held-out set4 +0.14% (P>0 0.65), first50 +0.70%
+   mixed K=5   chain best(theta,FA,FS)=(1.0, 2.0, 0.0): in-sample set4 +0.57% (1226), first50 +1.16% (689); replies clipped -4.00% (100), fresh -1.45% (344); agentic -0.14%, general +0.04%
+         held-out set4 (canonical split, cross-fitted) -0.24% (1236) 95% [-1.35,+1.08] (records), spans better/worse 9/16; agentic -0.61%, general +0.01%; 200 random splits: mean held-out set4 +0.13% (P>0 0.65), first50 +0.68%
+   mixed K=8   chain best(theta,FA,FS)=(1.0, 2.0, 0.0): in-sample set4 +0.49% (1227), first50 +1.16% (689); replies clipped -4.95% (101), fresh -2.87% (349); agentic -0.43%, general +0.04%
+         held-out set4 (canonical split, cross-fitted) +0.16% (1231) 95% [-0.93,+1.28] (records), spans better/worse 13/14; agentic -0.39%, general -0.02%; 200 random splits: mean held-out set4 +0.10% (P>0 0.68), first50 +0.71%
+   astra K=2   chain best(theta,FA,FS)=(0.67, 0.999, 0.0): in-sample set4 +0.49% (1227), first50 +0.72% (692); replies clipped -3.03% (99), fresh -0.59% (341); agentic -0.17%, general +0.05%
+         held-out set4 (canonical split, cross-fitted) -0.08% (1234) 95% [-0.72,+0.57] (records), spans better/worse 10/11; agentic -0.55%, general +0.06%; 200 random splits: mean held-out set4 +0.29% (P>0 0.92), first50 +0.49%
+   astra K=3   chain best(theta,FA,FS)=(0.67, 2.0, 0.5): in-sample set4 +0.82% (1223), first50 +1.31% (688); replies clipped -3.03% (99), fresh -1.45% (344); agentic -0.12%, general +0.01%
+         held-out set4 (canonical split, cross-fitted) +0.65% (1225) 95% [-0.24,+1.75] (records), spans better/worse 10/7; agentic -0.10%, general +0.02%; 200 random splits: mean held-out set4 +0.58% (P>0 0.99), first50 +1.13%
+   astra K=5   chain best(theta,FA,FS)=(1.0, 2.0, 0.0): in-sample set4 +0.74% (1224), first50 +1.16% (689); replies clipped -4.95% (101), fresh -2.31% (347); agentic +0.12%, general +0.06%
+         held-out set4 (canonical split, cross-fitted) -0.16% (1235) 95% [-1.09,+0.90] (records), spans better/worse 11/15; agentic -0.61%, general +0.04%; 200 random splits: mean held-out set4 +0.36% (P>0 0.94), first50 +0.92%
+   astra K=512 chain best(theta,FA,FS)=(0.75, 2.0, 0.0): in-sample set4 +0.65% (1225), first50 +1.46% (687); replies clipped -3.03% (99), fresh -2.87% (349); agentic -0.15%, general +0.06%
+         held-out set4 (canonical split, cross-fitted) +0.00% (1233) 95% [-0.84,+1.19] (records), spans better/worse 11/13; agentic -0.46%, general +0.03%; 200 random splits: mean held-out set4 +0.44% (P>0 0.93), first50 +1.23%
+(total 239s)

@@ -1,0 +1,76 @@
+--- a/python/sglang/srt/models/muse_spark.py
++++ b/python/sglang/srt/models/muse_spark.py
+@@ -549,12 +549,28 @@
+             cache_loc,
+         )
+ 
++    def _writes_kv_alone(self, forward_batch: ForwardBatch) -> bool:
++        """Whether this layer's keys and values can be written without its attention, as
++        the FA3 prefill path writes them."""
++        backend = get_attn_backend()
++        return (
++            isinstance(backend, FlashAttentionBackend)
++            and forward_batch.forward_mode.is_extend()
++            and not backend.use_mla
++            and not backend.fa_skip_kv_cache
++            and not backend.kv_cache_is_mxfp8
++            and not is_cp_active(forward_batch)
++        )
++
+     def forward(
+         self,
+         positions: torch.Tensor,
+         hidden_states: torch.Tensor,
+         forward_batch: ForwardBatch,
+-    ) -> torch.Tensor:
++        kv_only: bool = False,
++    ) -> Optional[torch.Tensor]:
++        """``kv_only``: nothing reads this layer's output; write its keys and values only
++        where that path exists (None then)."""
+         if hidden_states.shape[0] == 0:
+             return hidden_states
+         qkv, _ = self.qkv_proj(hidden_states)
+@@ -588,6 +604,21 @@
+             q, k = self._fused_qk_norm(qkv, kv_store=kv_store)
+         if self.rotary_emb is not None and not fuse_rope:
+             q, k = self.rotary_emb(positions, q, k)
++        if kv_only and kv_store is None and self._writes_kv_alone(forward_batch):
++            backend, attn = get_attn_backend(), self.attn
++            backend.token_to_kv_pool.set_kv_buffer(
++                attn,
++                KVWriteLoc.for_layer(
++                    forward_batch,
++                    attn,
++                    swa_loc=backend.forward_metadata.swa_out_cache_loc,
++                ),
++                k.view(-1, attn.tp_k_head_num, attn.qk_head_dim),
++                v.view(-1, attn.tp_v_head_num, attn.v_head_dim),
++                attn.k_scale,
++                attn.v_scale,
++            )
++            return None
+         output = self.attn(q, k, v, forward_batch, save_kv_cache=kv_store is None)
+         output = self._fused_o_norm_gate(output, o_gate)
+         output, _ = self.o_proj(output)
+@@ -1360,7 +1391,9 @@
+         attn_only: bool = False,
+     ) -> Tuple[torch.Tensor, Optional[torch.Tensor]]:
+         """Returns the updated residual stream and the next layer's attention input."""
+-        attn_output = self.self_attn(positions, attn_input, forward_batch)
++        attn_output = self.self_attn(
++            positions, attn_input, forward_batch, kv_only=attn_only
++        )
+         if attn_only:
+             # Its keys and values are written; nothing reads this layer's output.
+             return stream, None
+@@ -1691,8 +1724,8 @@
+                 outputs[name] = shard.new_empty((padded_rows, shard.shape[1]))
+             layernorm_sp.sp_gather_into(outputs[name][rows], shard)
+ 
+-        # A part with no row in the plan's tail runs only the last layer's attention
+-        # (its keys and values), unless the drafter captures that layer's output.
++        # A part with no row in the plan's tail runs only the last layer's keys and
++        # values, unless the drafter captures that layer's output.
+         skips = plan is not None and len(self.layers) - 1 not in self.layers_to_capture
+ 
+         def run_part(part: int) -> None:

@@ -1,0 +1,45 @@
+# 2026-11-19T08:19:52Z slot s1
+server process gone after 62s
+server did not come up
+    scheduler = Scheduler(server_args, port_args)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL9q12/python/sglang/srt/managers/scheduler.py", line 568, in __init__
+    self.init_model_worker()
+  File "/work/serving/snap-PL9q12/python/sglang/srt/managers/scheduler.py", line 1146, in init_model_worker
+    self.init_all_cuda_graphs()
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL9q12/python/sglang/srt/managers/scheduler.py", line 1124, in init_all_cuda_graphs
+    self.tp_worker.init_cuda_graphs()
+  File "/work/serving/research/b115/sitecustomize.py", line 261, in init_cuda_graphs
+    return orig(self, capture_decode_cuda_graph=capture_decode_cuda_graph)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL9q12/python/sglang/srt/managers/tp_worker.py", line 435, in init_cuda_graphs
+    self.model_runner.init_cuda_graphs(
+  File "/work/serving/snap-PL9q12/python/sglang/srt/model_executor/model_runner.py", line 1192, in init_cuda_graphs
+    capture = capture_cuda_graphs(
+              ^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL9q12/python/sglang/srt/model_executor/model_runner_components/cuda_graph_setup.py", line 416, in capture_cuda_graphs
+    eager_runner = EagerRunner(model_runner, run_warmup=not defer_distributed_setup)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL9q12/python/sglang/srt/model_executor/runner/eager_runner.py", line 153, in __init__
+    self.warmup()
+  File "/work/serving/snap-PL9q12/python/sglang/srt/model_executor/runner/base_runner.py", line 255, in warmup
+    self._warmup()
+  File "/work/serving/snap-PL9q12/python/sglang/srt/model_executor/runner/base_runner.py", line 277, in _warmup
+    prepare_model_resources(mr)
+  File "/opt/sglang/lib/python3.12/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/work/serving/snap-PL9q12/python/sglang/srt/models/muse_spark.py", line 2102, in prepare_before_cuda_graph_capture
+    mlp = layer.mlp
+          ^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1972, in __getattr__
+    raise AttributeError(
+AttributeError: '_HollowDecoderLayer' object has no attribute 'mlp'
+
+[2026-11-19 08:20:49] Received sigquit from a child process. It usually means the child failed.
+[2026-11-19 08:20:49] kill_process_tree called: parent_pid=1897, include_parent=True, pid=1897
+no replay server on port 30215
+replay server gone, GPU 0 MiB used

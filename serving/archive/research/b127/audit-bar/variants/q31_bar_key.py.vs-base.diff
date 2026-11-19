@@ -1,0 +1,260 @@
+--- a/python/sglang/kernels/ops/speculative/dflash.py
++++ b/python/sglang/kernels/ops/speculative/dflash.py
+@@ -1,3 +1,4 @@
++PROBE = None
+ from typing import Tuple
+ 
+ import torch
+@@ -399,3 +400,252 @@
+     correct_len = matches.to(torch.int32).cumprod(dim=1).sum(dim=1)
+     bonus = target_predict[torch.arange(bs, device=target_predict.device), correct_len]
+     return correct_len.to(torch.int32), bonus.to(torch.int64)
++
++
++# Request-local lookup changes proposals only: a copy is emitted only if it equals the
++# target's own greedy pick in that verify pass. A ring is rewritten before its request's
++# first decode step and read only up to the anchor. Armed gate: long match, low prefix
++# confidence. Fork gate: match + shared picks, low confidence at the fork; its cutoff is
++# FORK_MAX, or FORK_AGREE / FORK_SPLIT when a second equal-length copy agrees past the
++# fork or not.
++W = 131072
++N_MIN = 12
++CONF_MAX = 0.7
++CONF_SLOTS = 3
++FORK_MIN = 5
++FORK_MAX = 0.95
++FORK_AGREE = 0.999
++FORK_SPLIT = 0.5
++
++
++@triton.jit
++def _lookup_tile(
++    history,
++    rows,
++    anchors,
++    best,
++    stride,
++    WIDTH: tl.constexpr,
++    TILE: tl.constexpr,
++    bound=None,
++):
++    b = tl.program_id(0)
++    row = tl.load(rows + b)
++    if row == 0:
++        return
++    end = tl.load(anchors + b * stride).to(tl.int32)
++    lo = tl.maximum(0, end + 1 - WIDTH)
++    start = lo + 2 + tl.program_id(1) * TILE
++    if start >= end:
++        return
++    if bound is not None:
++        limit = tl.load(bound + row)
++        if limit < 0:
++            return
++    ring = history + row * WIDTH
++    i = start + tl.arange(0, TILE)
++    last = tl.load(ring + (end & (WIDTH - 1)))
++    ids = tl.load(ring + (i & (WIDTH - 1)), i < end, other=-1)
++    hit = (i < end) & (ids == last)
++    if tl.max(hit.to(tl.int32), 0) == 0:
++        return
++    depth = tl.arange(0, 16)
++    suffix = tl.load(ring + ((end - depth) & (WIDTH - 1)), end - depth >= lo, other=-1)
++    p = i[:, None] - depth[None, :]
++    valid = hit[:, None] & (p >= lo)
++    ids = tl.load(ring + (p & (WIDTH - 1)), valid, other=-1)
++    length = tl.min(tl.where(valid & (ids == suffix), 16, depth), 1)
++    key = tl.where(length >= 3, length * WIDTH + (i - lo), -1)
++    if bound is not None:
++        key = tl.where(key < limit, key, -1)
++    key = tl.max(key, 0)
++    if key >= 0:
++        tl.atomic_max(best + row, key, sem="relaxed")
++
++
++@triton.jit
++def _walk_confidence(
++    scores,
++    b,
++    STRIDES: tl.constexpr,
++    K: tl.constexpr,
++    STEPS: tl.constexpr,
++    fork_slot,
++    SLOTS: tl.constexpr,
++):
++    cols = tl.arange(0, K)
++    previous = 0
++    confidence = 1.0
++    fork_scores = tl.full((K,), 0, tl.float32)
++    for slot in tl.static_range(SLOTS):
++        base = b * STRIDES[0] + slot * STRIDES[1] + previous * STRIDES[2]
++        x = tl.load(scores + base + cols * STRIDES[3]).to(tl.float32)
++        peak = tl.max(x, 0)
++        is_nan = x != x
++        hit = tl.where(tl.max(is_nan.to(tl.int32), 0) != 0, is_nan, x == peak)
++        previous = tl.min(tl.where(hit, cols, K), 0)
++        if slot < STEPS:
++            confidence *= tl.div_rn(1.0, tl.sum(tl.exp(x - peak), 0))
++        fork_scores = tl.where(slot == fork_slot, x, fork_scores)
++    return confidence, fork_scores
++
++
++@triton.jit
++def _chain(ring, end, i, j, WIDTH: tl.constexpr):
++    pos = i + 1 + j % (end - i)
++    return tl.load(ring + (pos & (WIDTH - 1)))
++
++
++@triton.jit
++def _apply_lookup(
++    history,
++    rows,
++    anchors,
++    best,
++    out,
++    greedy,
++    stride,
++    WIDTH: tl.constexpr,
++    SLOTS: tl.constexpr,
++    MIN_MATCH: tl.constexpr,
++    BS,
++    ROWS: tl.constexpr,
++    COLS: tl.constexpr,
++    scores,
++    STRIDES: tl.constexpr,
++    K: tl.constexpr,
++    STEPS: tl.constexpr,
++    CONF_LIMIT: tl.constexpr,
++    FORK_MATCH: tl.constexpr,
++    LIMITS: tl.constexpr,
++    second=None,
++    CONSENSUS: tl.constexpr = False,
++    probe=None,
++):
++    b = tl.program_id(0)
++    row = tl.load(rows + b)
++    if row == 0:
++        return
++    skew = tl.inline_asm_elementwise("{ .reg .u32 sw; .reg .pred sp; mov.u32 sw, %tid.x; shr.u32 sw, sw, 5; setp.ne.u32 sp, sw, 0; @sp nanosleep.u32 3000; mov.u32 $0, 0; }", "=r,r", [(row).to(tl.int32)], dtype=tl.int32, is_pure=False, pack=1)
++    key = tl.load(best + row + skew)
++    if CONSENSUS:
++        key2 = tl.load(second + row + skew)
++    # Every warp loads the keys: none may clear them before all have read.
++    tl.debug_barrier()
++    tl.store(best + row, -1)
++    if second is not None:
++        tl.store(second + row, -1)
++    tl.atomic_add(probe + tl.arange(0, 128), tl.full((128,), 0, tl.int32) + (key < 0).to(tl.int32), sem="relaxed")
++    if key < 0:
++        return
++    lanes = tl.arange(0, ROWS)
++    active = tl.load(rows + lanes, lanes < BS, other=0) != 0
++    tag = tl.load(greedy + lanes, active, other=1)
++    if tl.max((tag != 1).to(tl.int32), 0) != 0:
++        return
++    end = tl.load(anchors + b * stride).to(tl.int32)
++    lo = tl.maximum(0, end + 1 - WIDTH)
++    ring = history + row * WIDTH
++    j = tl.arange(0, COLS)
++    ids = _chain(ring, end, lo + (key & (WIDTH - 1)), j, WIDTH)
++    if tl.min(tl.where(j < SLOTS, ids, 0), 0) < 0:
++        return
++    proposal = out + b * SLOTS + j
++    walk = tl.load(proposal, j < SLOTS, other=0)
++    a = tl.min(tl.where((j < SLOTS) & (ids != walk), j, SLOTS), 0)
++    m = key // WIDTH
++    armed = m >= MIN_MATCH
++    cutoff = tl.full((), LIMITS[0], tl.float64)
++    if CONSENSUS:
++        ids2 = _chain(ring, end, lo + (tl.maximum(key2, 0) & (WIDTH - 1)), j, WIDTH)
++        g = tl.min(tl.where((j < SLOTS) & (ids2 != ids), j, SLOTS), 0)
++        has2 = (key2 // WIDTH == m) & (tl.min(tl.where(j < SLOTS, ids2, 0), 0) >= 0)
++        agree = tl.full((), LIMITS[1], tl.float64)
++        split = tl.full((), LIMITS[2], tl.float64)
++        cutoff = tl.where(has2, tl.where(g > a, agree, split), cutoff)
++    fork = (cutoff > 0) & (m + a >= FORK_MATCH)
++    if (a == SLOTS) | ~(armed | fork):
++        return
++    if CONF_LIMIT < 1.0 or CONSENSUS or LIMITS[0] > 0:
++        conf, fork_scores = _walk_confidence(scores, b, STRIDES, K, STEPS, a, SLOTS)
++        armed = armed & ((CONF_LIMIT >= 1.0) | (conf < CONF_LIMIT))
++        if fork & ~armed:
++            z = fork_scores.to(tl.float64)
++            fork = 1.0 / tl.sum(tl.exp(z - tl.max(z, 0)), 0) < cutoff
++        if ~(armed | fork):
++            return
++    tl.store(proposal, ids, j < SLOTS)
++
++
++def substitute_lookup(
++    history,
++    rows,
++    anchors,
++    best,
++    out,
++    greedy,
++    scores,
++    n_min=N_MIN,
++    conf_max=CONF_MAX,
++    conf_slots=CONF_SLOTS,
++    fork_min=FORK_MIN,
++    fork_max=FORK_MAX,
++    fork_agree=FORK_AGREE,
++    fork_split=FORK_SPLIT,
++):
++    bs, slots = out.shape
++    width = history.shape[1]
++    search = _lookup_tile[(bs, triton.cdiv(width, 128))]
++    stride = anchors.stride(0)
++    search(history, rows, anchors, best, stride, width, 128)
++    second = best[1] if best.ndim == 2 else None
++    consensus = fork_agree != fork_max or fork_split != fork_max
++    if consensus:
++        if second is None:
++            second = torch.full_like(best, -1)
++        search(history, rows, anchors, second, stride, width, 128, best)
++    _apply_lookup[(bs,)](
++        history,
++        rows,
++        anchors,
++        best,
++        out,
++        greedy,
++        stride,
++        width,
++        slots,
++        n_min,
++        bs,
++        max(128, triton.next_power_of_2(bs)),
++        triton.next_power_of_2(slots),
++        scores,
++        scores.stride(),
++        scores.shape[-1],
++        min(slots, conf_slots),
++        conf_max,
++        fork_min,
++        (fork_max, fork_agree, fork_split),
++        second,
++        consensus,
++        PROBE,
++    )
++
++
++@triton.jit
++def store_lookup(
++    history,
++    rows,
++    ends,
++    tokens,
++    counts,
++    W: tl.constexpr,
++    stride: tl.constexpr,
++    BLOCK: tl.constexpr,
++):
++    b = tl.program_id(0)
++    j = tl.arange(0, BLOCK)
++    count = tl.load(counts + b)
++    keep = (j < count) & (j >= count - W)
++    pos = tl.load(ends + b) + 1 + j
++    value = tl.load(tokens + b * stride + j, keep, other=0)
++    tl.store(history + tl.load(rows + b) * W + (pos & (W - 1)), value, keep)

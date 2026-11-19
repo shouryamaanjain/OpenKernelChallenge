@@ -1,0 +1,104 @@
+--- /tmp/q14tree/python/sglang/kernels/ops/speculative/dflash.py	2026-11-19 10:17:34.209077548 +0000
++++ research/b119/tree-cand/python/sglang/kernels/ops/speculative/dflash.py	2026-11-19 10:16:32.337071643 +0000
+@@ -503,6 +503,9 @@
+     # The observed continuation is one period, including the anchor.
+     pos = match_end + 1 + j % (end - match_end)
+     ids = tl.load(history + row * WIDTH + (pos & (WIDTH - 1)))
++    # -1 marks a ring slot never written or seeded from an out-of-vocabulary id.
++    if tl.min(tl.where(j < SLOTS, ids, 0), 0) < 0:
++        return
+     tl.store(out + b * SLOTS + j, ids, j < SLOTS)
+ 
+ 
+--- /tmp/q14tree/python/sglang/srt/speculative/dflash_worker_v2.py	2026-11-19 10:17:34.210010190 +0000
++++ research/b119/tree-cand/python/sglang/srt/speculative/dflash_worker_v2.py	2026-11-19 10:16:32.341336085 +0000
+@@ -318,13 +318,19 @@
+     def __init__(self, **kwargs):
+         super().__init__(**kwargs)
+         self.greedy_mask = self.greedy_mask.byte()
++        self.lookup_plain = True
+ 
+     def __call__(self, hidden_states, input_ids):
+         self.lookup_scores = super().__call__(hidden_states, input_ids)
+ 
+     def stage_sampling_params(self, *, bs: int, sampling_info) -> None:
++        # lookup_plain: the worker's verdict that this batch's verify is a plain
++        # greedy argmax (set before every staging).
+         if sampling_info is None or not self.sampling_enabled:
+-            return super().stage_sampling_params(bs=bs, sampling_info=None)
++            super().stage_sampling_params(bs=bs, sampling_info=None)
++            if not self.lookup_plain:
++                self.greedy_mask[:bs].fill_(2)
++            return
+         torch.clamp(
+             sampling_info.temperatures.view(-1)[:bs].float(),
+             min=1e-5,
+@@ -332,7 +338,7 @@
+         )
+         ks = sampling_info.top_ks.view(-1)[:bs]
+         staged = self.greedy_mask[:bs]
+-        if sampling_info.is_all_greedy:
++        if self.lookup_plain and sampling_info.is_all_greedy:
+             torch.le(ks, 1, out=staged)
+         else:
+             # The stock walk treats 2 as greedy. Lookup vetoes it because a
+@@ -732,9 +738,30 @@
+             cut = len(ids) // window * window
+             ids = ids[cut:] + ids[-window:cut]
+         if ids:
+-            src = torch.frombuffer(ids, dtype=torch.int64).int().pin_memory()
++            src = torch.frombuffer(ids, dtype=torch.int64)
++            src = src.masked_fill((src < 0) | (src >= self.lookup_vocab), -1)
++            src = src.int().pin_memory()
+             self.history[req.kv.req_pool_idx, : len(ids)].copy_(src, non_blocking=True)
+ 
++    def _lookup_plain(self, batch) -> bool:
++        # Processors, penalties and masks see one request state at every row of a
++        # verify block, so with them the output depends on the proposals: no lookup.
++        info = batch.sampling_info
++        if batch.has_grammar:
++            return False
++        if info is None:
++            return True
++        penalizer = info.penalizer_orchestrator
++        return (
++            info.is_all_greedy
++            and not info.has_custom_logit_processor
++            and getattr(info, "acc_linear_penalties", None) is None
++            and (penalizer is None or not penalizer.is_required)
++            and getattr(info, "grammar_mask", None) is None
++            and getattr(info, "logit_bias", None) is None
++            and info.sampling_mask_batch_indices is None
++        )
++
+     def _substitute_lookup(self, batch, tokens, greedy, scores):
+         anchors = batch.positions.view(-1, self.block_size)[:, 0]
+         self.lookup_ops.substitute_lookup(
+@@ -769,7 +796,8 @@
+             self.lookup_ops = dflash
+             pool = self.model_runner.req_to_token_pool
+             rows = len(pool.req_to_token)
+-            self.history = pool.req_to_token.new_empty((rows, dflash.W))
++            self.history = pool.req_to_token.new_full((rows, dflash.W), -1)
++            self.lookup_vocab = int(self.model_runner.model_config.vocab_size)
+             self.lookup_best = self.history.new_full((rows,), -1)
+             self.lookup_store_block = 1 << (self.block_size - 1).bit_length()
+             pool.seed_dflash_lookup = self._seed_lookup
+@@ -2774,6 +2802,8 @@
+             self._selector_sample = None
+             if self._draft_sampler is not None:
+                 # Consumed by the in-graph sample; must be staged before the replay.
++                if self.history is not None:
++                    self._draft_sampler.lookup_plain = self._lookup_plain(batch)
+                 self._draft_sampler.stage_sampling_params(
+                     bs=bs, sampling_info=batch.sampling_info
+                 )
+@@ -2856,7 +2886,7 @@
+                     lm_head=lm_head,
+                     anchor_token_ids=block_ids[:, 0],
+                     sampling_info=batch.sampling_info,
+-                    lookup_batch=forward_batch,
++                    lookup_batch=forward_batch if self._lookup_plain(batch) else None,
+                 )
+         elif self.lilicorr is not None:
+             if (

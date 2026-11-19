@@ -1,0 +1,89 @@
+  1. kernels/ops/layernorm/__init__.py: equals base bytes: True
+  1. srt/layers/muse_spark/muse_spark_layers.py: equals base bytes: True
+  1. srt/models/muse_spark.py: PL9q12's without the warm-up block, in code: True
+1. STAGE1 vs snap-PL9q12: removed files ['kernels/jit/csrc/muse_spark/rms_norm_torch_order.cuh', 'kernels/ops/layernorm/muse_spark_rms_norm.py']; differing files ['kernels/ops/layernorm/__init__.py', 'srt/layers/muse_spark/muse_spark_layers.py', 'srt/models/muse_spark.py']: PASS
+2. STAGE1 vs snap-PL9q12a: 19 files differ in bytes, code differs in [], file-set difference []: PASS
+3. CAND vs STAGE1: differing files ['srt/layers/layernorm_sp.py', 'srt/models/muse_spark.py', 'srt/speculative/dflash_worker_v2.py'], file-set difference []: PASS
+   srt/layers/layernorm_sp.py: 24 changed lines
+      +
+      +
+      +class PassPlan(msgspec.Struct, frozen=True):
+      +    """Which rows of a prefill pass later steps read beyond their K / V rows."""
+      +
+      +    num_tokens: int
+      +    # Pass rows [start, end) whose last-layer output is read: the last row of a
+      +    # prompt the pass completes, the rows whose input logprobs are returned.
+      +    tail_rows: tuple[tuple[int, int], ...]
+      +
+      +
+      +_pass_plan: Optional[PassPlan] = None
+      +
+      +
+      +def set_pass_plan(plan: Optional[PassPlan]) -> None:
+      +    global _pass_plan
+      +    _pass_plan = plan
+      +
+      +
+      +def take_pass_plan(num_tokens: int) -> Optional[PassPlan]:
+      +    """The plan of the pass that starts, once; None for a pass of another size."""
+      +    global _pass_plan
+      +    plan, _pass_plan = _pass_plan, None
+      +    return plan if plan is not None and plan.num_tokens == num_tokens else None
+   srt/models/muse_spark.py: 24 changed lines
+      +        attn_only: bool = False,
+      +        if attn_only:
+      +            # Its keys and values are written; nothing reads this layer's output.
+      +            return stream, None
+      +        plan = layernorm_sp.take_pass_plan(hidden_states.shape[0])
+      +                plan=plan,
+      +        tail: bool = True,
+      +        """``tail``: whether a later step reads these rows' last-layer output."""
+      +        last = len(self.layers) - 1
+      -            stream, attn_input = layer(positions, stream, attn_input, forward_batch)
+      +            stream, attn_input = layer(
+      +                positions,
+      +                stream,
+      +                attn_input,
+      +                forward_batch,
+      +                attn_only=layer_idx == last and not tail,
+      +            )
+      +        plan: Optional[layernorm_sp.PassPlan],
+      +        # A part with no row in the plan's tail runs only the last layer's attention
+      +        # (its keys and values), unless the drafter captures that layer's output.
+      +        skips = plan is not None and len(self.layers) - 1 not in self.layers_to_capture
+      +
+      +                    tail=not skips
+      +                    or any(a < end and start < b for a, b in plan.tail_rows),
+   srt/speculative/dflash_worker_v2.py: 29 changed lines
+      +from sglang.srt.layers import layernorm_sp
+      +    def _plan_prefill_pass(
+      +        self, batch: ScheduleBatch
+      +    ) -> Optional[layernorm_sp.PassPlan]:
+      +        """The rows of a pipelined prefill pass whose last-layer output a later step
+      +        reads; None: every row's."""
+      +        if (
+      +            get_parallel().layernorm_sp_pipeline_part_tokens is None
+      +            or batch.forward_mode.is_mixed()
+      +            or batch.return_hidden_states
+      +            or batch.is_prefill_only
+      +            or batch.beam_tail is not None
+      +        ):
+      +            return None
+      +        tail_rows, row = [], 0
+      +        for i, (req, prefix_len, extend_len) in enumerate(
+      +            zip(batch.reqs, batch.prefix_lens or [], batch.extend_lens or [])
+      +        ):
+      +            # The next token's logits at the end of a prompt, input logprobs before it.
+      +            ends = prefix_len + extend_len == len(req.full_untruncated_fill_ids)
+      +            tail = extend_len - ends
+      +            if batch.return_logprob:
+      +                tail = min(tail, batch.extend_logprob_start_lens[i])
+      +            if tail < extend_len:
+      +                tail_rows.append((row + tail, row + extend_len))
+      +            row += extend_len
+      +        return layernorm_sp.PassPlan(num_tokens=row, tail_rows=tuple(tail_rows))
+      +
+      +            layernorm_sp.set_pass_plan(self._plan_prefill_pass(batch))
+4. CAND vs snap-PL9q13: differing [], file-set difference []: PASS
+5. negative control (one token changed in muse_spark.py): check 2 FAILS as it should (flagged ['srt/models/muse_spark.py'])
+ALL CHECKS PASS: True

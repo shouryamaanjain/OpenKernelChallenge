@@ -1,0 +1,38 @@
+=== 2026-11-19T11:47:48Z b117 A/B: tree /home/ubuntu/okc-work/serving/research/b119/tree-cand plan 'on:t00204/004,t00209/012,t00239/010 off:t00222/009' budget 2100s
+--- 11:47:48 phase on (3 turns): server log /home/ubuntu/okc-work/serving/rig/logs/b117-ab-cand-server-on-1147.log
+ready after 142s
+server up at +162s
+t00204/004 [on] identical_to_fresh1=False first_diff=167 verify_steps=39 tok/step=5.641 381s
+t00209/012 [on] identical_to_fresh1=False first_diff=53 verify_steps=71 tok/step=3.099 502s
+t00239/010 [on] identical_to_fresh1=True first_diff=None verify_steps=38 tok/step=5.789 340s
+driver (on) exit 0 at +1384s
+Traceback (most recent call last):
+ConnectionRefusedError: [Errno 111] Connection refused
+Traceback (most recent call last):
+    raise NewConnectionError(
+urllib3.exceptions.NewConnectionError: HTTPConnection(host='127.0.0.1', port=30130): Failed to establish a new connection: [Errno 111] Connection refused
+GPU free (0 MiB used)
+--- 12:11:22 phase off (1 turns): server log /home/ubuntu/okc-work/serving/rig/logs/b117-ab-cand-server-off-1211.log
+ready after 182s
+server up at +1616s
+t00222/009 [off] identical_to_fresh1=False first_diff=58 verify_steps=41 tok/step=5.366 392s
+driver (off) exit 0 at +2009s
+Traceback (most recent call last):
+ConnectionRefusedError: [Errno 111] Connection refused
+Traceback (most recent call last):
+    raise NewConnectionError(
+urllib3.exceptions.NewConnectionError: HTTPConnection(host='127.0.0.1', port=30130): Failed to establish a new connection: [Errno 111] Connection refused
+GPU free (0 MiB used)
+# b117 real-model A/B (/home/ubuntu/okc-work/serving/research/b117/ab-cand)
+
+| turn | prompt tok | reply tok | ON vs fresh1 | ON steps | ON tok/step | ON s | OFF vs fresh1 | OFF steps | OFF tok/step | OFF s | ON vs OFF |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| t00204/004 | 18025 | 220 | differs at 167 | 39 | 5.641 | 380.6 | - | - | - | - | - |
+| t00209/012 | 19124 | 220 | differs at 53 | 71 | 3.099 | 502.2 | - | - | - | - | - |
+| t00222/009 | 20367 | 220 | differs at 58 | 35 | 6.286 | 361.4 | differs at 58 | 41 | 5.366 | 392.4 | identical |
+| t00239/010 | 19193 | 220 | identical | 38 | 5.789 | 339.5 | - | - | - | - | - |
+
+Pooled on 1 turns with both arms on the real rig: steps with lookup / steps baseline = 35 / 41 = 0.854
+ON: 4 turns, 880 tokens in 183 verify steps = 4.81 tokens/step; identical to fresh1: 1/4
+OFF: 1 turns, 220 tokens in 41 verify steps = 5.37 tokens/step; identical to fresh1: 0/1
+=== 2026-11-19T12:21:46Z b117 A/B slot done after 2038s (rc 0)

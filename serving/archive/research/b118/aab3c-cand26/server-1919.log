@@ -1,0 +1,245 @@
+# 2026-11-19T19:19:19+00:00 b117 spec server (paged real target + DFLASH)
+# env PYTHONPATH=/work/serving/research/b117/spec:/work/serving/research/b119/tree-cand26/python
+# env RIG_BUILD_PACK=0
+# env RIG_DUMP_ACCEPT=/work/serving/research/b118/aab3c-cand26/steps.jsonl
+# env RIG_GPU_CACHE_GB=0
+# env RIG_PACK_DIR=/nvme/pack
+# env RIG_PAGER_MODEL=/nvme/muse
+# env RIG_RAM_CACHE_GB=100
+# env RIG_STOCK_EXT_DIR=/sgl-workspace/sglang/python
+# env SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN=1
+# env SGLANG_BUILD_COMMIT=297e54fd105e974cdf401e5b4d20253a22c16f90
+# env SGLANG_BUILD_URL=https://github.com/sgl-project/sglang/actions/runs/40978390987
+# env SGLANG_ENABLE_HEALTH_ENDPOINT_GENERATION=0
+# env SGLANG_IMAGE_TAG=lmsysorg/sglang:v0.5.23
+# env SGLANG_OPT_DFLASH_LOOKUP=1
+# env SGLANG_OPT_MUSE_SPARK_NVFP4_EXPERTS_KERNEL=0
+# env SGLANG_OPT_MUSE_SPARK_VERIFY_ATTENTION=0
+# env SGLANG_RUST_BUILD_MODE=never
+# env SGLANG_TIMEOUT_KEEP_ALIVE=3600
+# sglang imported from: /work/serving/research/b119/tree-cand26/python/sglang
+# python -m sglang.launch_server --model-path /nvme/muse --speculative-draft-model-path /nvme/dflash2 --speculative-algorithm DFLASH --speculative-num-draft-tokens 8 --speculative-draft-attention-backend fa4 --mm-feature-transport cpu --tp-size 1 --quantization modelopt_fp4 --moe-runner-backend marlin --disable-prefill-cuda-graph --swa-full-tokens-ratio 0.5 --chunked-prefill-size 16384 --max-prefill-tokens 16384 --context-length 131072 --mem-fraction-static 0.85 --max-total-tokens 40000 --max-running-requests 4 --cuda-graph-max-bs-decode 4 --random-seed 1234 --skip-server-warmup --watchdog-timeout 3600 --host 127.0.0.1 --port 30130
+/work/serving/research/b119/tree-cand26/python/sglang/launch_server.py:71: UserWarning: 'python -m sglang.launch_server' is still supported, but 'sglang serve' is the recommended entrypoint.
+  Example: sglang serve --model-path <model> [options]
+  warnings.warn(
+[2026-11-19 19:19:37] MuseSparkForConditionalGeneration environment defaults: SGLANG_ENABLE_CUDA_GRAPH_DEDUP=True SGLANG_ENABLE_GRAPH_POOL_BORROW=True SGLANG_ENABLE_GRAPH_POOL_PRECARVE=True SGLANG_ENABLE_POST_CAPTURE_KV_SIZING=True SGLANG_OPT_UNIFIED_CACHE_FREE_OUT_OF_WINDOW_SLOTS=False SGLANG_FLASHINFER_NVFP4_PER_TOKEN_ACTIVATION=True
+[2026-11-19 19:19:37] Hybrid SWA model detected. architectures=['MuseSparkForConditionalGeneration']
+[2026-11-19 19:19:37] Enable TF32 matmul by default for Muse Spark
+[2026-11-19 19:19:37] Use fp8_e4m3 KV cache by default for Muse Spark
+[2026-11-19 19:19:37] Attention backend not specified. Use fa3 backend by default.
+[2026-11-19 19:19:40] Defaulting --reasoning-parser to 'muse' for model architecture 'MuseSparkForConditionalGeneration'
+[2026-11-19 19:19:40] Defaulting --tool-call-parser to 'muse' for model architecture 'MuseSparkForConditionalGeneration'
+[2026-11-19 19:19:40] Defaulting --chat-template to '/nvme/muse/chat_template.jinja' for MuseSparkForConditionalGeneration.
+[2026-11-19 19:19:40] server_args={'model_path': '/nvme/muse', 'tokenizer_path': '/nvme/muse', 'tokenizer_mode': 'auto', 'tokenizer_backend': 'huggingface', 'tokenizer_worker_num': 1, 'detokenizer_worker_num': 1, 'skip_tokenizer_init': False, 'load_format': 'auto', 'model_loader_extra_config': '{}', 'trust_remote_code': False, 'context_length': 131072, 'is_embedding': False, 'enable_multimodal': None, 'revision': None, 'model_impl': 'auto', 'model_config_parser': 'auto', 'json_model_override_args': '{}', 'dtype': 'auto', 'quantization': 'modelopt_fp4', 'quantization_param_path': None, 'kv_cache_dtype': 'fp8_e4m3', 'enable_fp32_lm_head': False, 'modelopt_quant': None, 'modelopt_checkpoint_restore_path': None, 'modelopt_checkpoint_save_path': None, 'modelopt_export_path': None, 'quantize_and_serve': False, 'rl_quant_profile': None, 'enable_tf32_matmul': True, 'mem_fraction_static': 0.85, 'max_running_requests': 4, 'max_queued_requests': None, 'max_total_tokens': 40000, 'chunked_prefill_size': 16384, 'prefill_decode_interval': 0, 'enable_dynamic_chunking': False, 'max_prefill_tokens': 16384, 'prefill_max_requests': None, 'schedule_policy': 'fcfs', 'enable_priority_scheduling': False, 'disable_priority_preemption': False, 'default_priority_value': None, 'abort_on_priority_when_disabled': False, 'schedule_low_priority_values_first': False, 'priority_scheduling_preemption_threshold': 10, 'retraction_policy': 'length', 'schedule_conservativeness': 1.0, 'page_size': 1, 'c128_page_size': 16, 'swa_full_tokens_ratio': 0.5, 'disable_hybrid_swa_memory': False, 'radix_eviction_policy': 'lru', 'radix_eviction_policy_config': None, 'prefill_only_disable_kv_cache': False, 'disable_radix_cache': False, 'enable_page_major_kv_layout': False, 'enable_unified_memory': False, 'disable_chunked_prefix_cache': False, 'disable_overlap_schedule': False, 'num_continuous_decode_steps': 1, 'scheduler_recv_interval': 1, 'enable_mixed_chunk': False, 'nccl_port': None, 'dist_timeout': None, 'dist_init_addr': None, 'gated_launch_port': None, 'nnodes': 1, 'node_rank': 0, 'tp_size': 1, 'dcp_size': 1, 'pp_size': 1, 'pp_max_micro_batch_size': None, 'pp_async_batch_depth': 0, 'dp_size': 1, 'attn_dp_size': 1, 'load_balance_method': 'round_robin', 'attn_cp_size': 1, 'moe_dp_size': 1, 'dwdp_size': 1, 'dcp_comm_backend': 'ag_rs', 'dcp_replicate_q_proj': None, 'enable_prefill_cp': False, 'cp_strategy': None, 'enable_dsa_cache_layer_split': False, 'enable_cp_decode_attn_tp': False, 'enable_kv_cache_sharding': False, 'enable_dp_attention': False, 'enable_dp_attention_local_control_broadcast': False, 'enable_dp_lm_head': False, 'enable_tp_lm_head_all_to_all': False, 'enable_attn_tp_input_scattered': False, 'enable_shared_experts_attn_tp': False, 'shared_experts_tp_size': None, 'enable_dense_mlp_attn_tp': False, 'enable_layernorm_sp': False, 'disable_attn_tp_gather': False, 'enable_p2p_check': False, 'device': 'cuda', 'base_gpu_id': 0, 'gpu_id_step': 1, 'random_seed': 1234, 'mlx_enable_sampling': False, 'watchdog_timeout': 3600.0, 'soft_watchdog_timeout': None, 'sleep_on_idle': False, 'use_ray': False, 'custom_sigquit_handler': None, 'numa_node': None, 'gc_threshold': None, 'host': '127.0.0.1', 'port': 30130, 'fastapi_root_path': '', 'smg_grpc_mode': False, 'grpc_mode': False, 'grpc_port': None, 'grpc_worker_threads': 4, 'sidecar': None, 'sidecar_args': None, 'skip_server_warmup': True, 'warmups': None, 'enable_http2': False, 'http2_max_concurrent_streams': 200, 'http2_initial_connection_window_size': 1048576, 'ssl_keyfile': None, 'ssl_certfile': None, 'ssl_ca_certs': None, 'ssl_keyfile_password': None, 'enable_ssl_refresh': False, 'api_key': None, 'admin_api_key': None, 'served_model_name': '/nvme/muse', 'weight_version': 'default', 'chat_template': '/nvme/muse/chat_template.jinja', 'trust_request_chat_template': False, 'hf_chat_template_name': None, 'completion_template': None, 'file_storage_path': None, 'enable_cache_report': False, 'return_input_ids': False, 'return_output_ids': False, 'reasoning_parser': 'muse', 'default_chat_template_kwargs': None, 'strip_thinking_cache': False, 'enable_strict_thinking': False, 'tool_call_parser': 'muse', 'tool_server': None, 'sampling_defaults': 'model', 'asr_max_buffer_seconds': 60, 'asr_max_concurrent_sessions': 32, 'preferred_sampling_params': None, 'allow_auto_truncate': False, 'stream_interval': 1, 'batch_notify_size': 16, 'stream_response_default_include_usage': False, 'incremental_streaming_output': False, 'enable_streaming_session': False, 'enable_session_radix_cache': False, 'log_level': 'info', 'log_level_http': None, 'log_requests': False, 'log_requests_level': 2, 'log_requests_format': 'text', 'log_requests_target': None, 'uvicorn_access_log_exclude_prefixes': [], 'crash_dump_folder': None, 'show_time_cost': False, 'enable_metrics': False, 'smg_http_sidecar_port': None, 'enable_mfu_metrics': False, 'enable_metrics_for_all_schedulers': False, 'load_snapshot_publish_interval': 15, 'tokenizer_metrics_custom_labels_header': 'x-custom-labels', 'tokenizer_metrics_allowed_custom_labels': None, 'extra_metric_labels': None, 'bucket_time_to_first_token': None, 'bucket_inter_token_latency': None, 'bucket_e2e_request_latency': None, 'prompt_tokens_buckets': None, 'generation_tokens_buckets': None, 'gc_warning_threshold_secs': 0.0, 'decode_log_interval': 40, 'enable_request_time_stats_logging': False, 'kv_events_config': None, 'load_publish_endpoint': None, 'enable_forward_pass_metrics': False, 'forward_pass_metrics_worker_id': '', 'forward_pass_metrics_ipc_name': None, 'enable_trace': False, 'trace_modules': 'request', 'otlp_traces_endpoint': 'localhost:4317', 'export_metrics_to_file': False, 'export_metrics_to_file_dir': None, 'stat_loggers': None, 'constrained_json_whitespace_pattern': None, 'constrained_json_disable_any_whitespace': False, 'constrained_json_max_whitespace_cnt': None, 'attention_backend': 'fa3', 'decode_attention_backend': None, 'enable_lean_attention': None, 'prefill_attention_backend': None, 'sampling_backend': 'flashinfer', 'grammar_backend': 'xgrammar', 'radix_cache_backend': None, 'mm_attention_backend': None, 'fp8_gemm_runner_backend': 'auto', 'fp4_gemm_runner_backend': 'auto', 'bf16_gemm_backend': 'auto', 'dsa_prefill_backend': None, 'dsv4_prefill_backend': 'auto', 'dsa_decode_backend': None, 'dsa_paged_mqa_logits_backend': 'auto', 'dsa_topk_backend': 'sgl-kernel', 'disable_flashinfer_autotune': False, 'flashinfer_autotune_skip_ops': None, 'mamba_backend': 'triton', 'cuda_graph_config': {'decode': {'backend': 'full', 'max_bs': 4, 'bs': [1, 2, 3, 4], 'tc_compiler': 'eager', 'max_context_size': None, 'full_prefill_max_req': None, 'full_prefill_prefix_chunk_tokens': None, 'max_seq_len': None}, 'prefill': {'backend': 'disabled', 'max_bs': 16384, 'bs': [4, 8, 12, 16, 20, 24, 28, 32, 48, 64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240, 256, 288, 320, 352, 384, 416, 448, 480, 512, 576, 640, 704, 768, 832, 896, 960, 1024, 1280, 1536, 1792, 2048, 2304, 2560, 2816, 3072, 3328, 3584, 3840, 4096, 4608, 5120, 5632, 6144, 6656, 7168, 7680, 8192, 8704, 9216, 9728, 10240, 10752, 11264, 11776, 12288, 12800, 13312, 13824, 14336, 14848, 15360, 15872, 16384], 'tc_compiler': 'eager', 'max_context_size': None, 'full_prefill_max_req': None, 'full_prefill_prefix_chunk_tokens': None, 'max_seq_len': None}}, 'cuda_graph_backend_decode': None, 'cuda_graph_backend_prefill': None, 'cuda_graph_max_bs_decode': 4, 'cuda_graph_max_bs_prefill': None, 'cuda_graph_bs_decode': None, 'cuda_graph_bs_prefill': None, 'cuda_graph_prefill_max_context': None, 'disable_prefill_cuda_graph': True, 'disable_decode_cuda_graph': False, 'disable_cuda_graph': False, 'disable_cuda_graph_padding': False, 'enable_profile_cuda_graph': False, 'enable_cudagraph_gc': False, 'debug_cuda_graph': False, 'enable_layerwise_nvtx_marker': False, 'enable_nccl_nvls': False, 'enable_symm_mem': False, 'triton_attention_reduce_in_fp32': False, 'triton_attention_num_kv_splits': 8, 'triton_attention_split_tile_size': None, 'flashinfer_mla_disable_ragged': False, 'enable_fused_qk_norm_rope': None, 'enable_precise_embedding_interpolation': False, 'enable_fused_moe_sum_all_reduce': False, 'enable_deepseek_v4_fp4_indexer': False, 'disable_custom_all_reduce': False, 'enable_mscclpp': False, 'enable_torch_symm_mem': False, 'enable_scattered_sconv': False, 'pre_warm_nccl': False, 'boundary_reduction': 'rs+rsv', 'enable_quant_communications': False, 'enable_flashinfer_allreduce_fusion': False, 'enforce_disable_flashinfer_allreduce_fusion': False, 'flashinfer_allreduce_fusion_backend': None, 'enable_aiter_allreduce_fusion': False, 'enable_torch_compile': False, 'enable_torch_compile_debug_mode': False, 'torch_compile_max_bs': 32, 'speculative_algorithm': 'DFLASH', 'uno_lora_path': None, 'speculative_draft_model_path': '/nvme/dflash2', 'speculative_draft_model_revision': 'main', 'speculative_draft_load_format': None, 'speculative_num_steps': 1, 'speculative_eagle_topk': 1, 'speculative_num_draft_tokens': 8, 'speculative_dflash_block_size': None, 'speculative_dspark_block_size': None, 'speculative_dspark_sps_table_path': None, 'speculative_dspark_confidence_sts_path': None, 'speculative_dspark_align_verify_tokens_to_graph_tier': False, 'speculative_accept_threshold_single': 1.0, 'speculative_accept_threshold_acc': 1.0, 'speculative_use_rejection_sampling': False, 'speculative_token_map': None, 'speculative_attention_mode': 'prefill', 'speculative_draft_attention_backend': 'fa4', 'speculative_dsa_topk_backend': 'sgl-kernel', 'speculative_draft_kv_cache_dtype': None, 'speculative_draft_window_size': None, 'speculative_moe_runner_backend': 'marlin', 'speculative_moe_a2a_backend': None, 'speculative_enable_w4a4_mxfp4_megamoe': None, 'speculative_draft_model_quantization': 'modelopt_fp4', '_speculative_draft_quantization_explicitly_set': False, 'enable_multi_layer_eagle': False, 'speculative_adaptive': False, 'speculative_adaptive_config': None, 'decoupled_spec_bind_endpoint': None, 'decoupled_spec_connect_endpoints': None, 'decoupled_spec_rank': None, 'decoupled_spec_role': 'null', 'spec_trace_dir': None, 'speculative_ngram_min_bfs_breadth': 1, 'speculative_ngram_max_bfs_breadth': 10, 'speculative_ngram_match_type': 'BFS', 'speculative_ngram_max_trie_depth': 18, 'speculative_ngram_capacity': 10000000, 'speculative_ngram_external_corpus_path': None, 'speculative_ngram_external_sam_budget': 0, 'speculative_ngram_external_corpus_max_tokens': 10000000, 'ep_size': 1, 'moe_a2a_backend': 'none', 'enable_w4a4_mxfp4_megamoe': False, 'deepep_v2_mode': 'direct', 'moe_runner_backend': 'marlin', 'flashinfer_mxfp4_moe_precision': 'default', 'deepep_mode': 'auto', 'fuseep_mode': 2, 'deepep_dispatcher_output_dtype': 'auto', 'ep_num_redundant_experts': 0, 'ep_dispatch_algorithm': None, 'init_expert_location': 'trivial', 'enable_eplb': False, 'eplb_algorithm': 'auto', 'eplb_rebalance_num_iterations': 1000, 'eplb_rebalance_layers_per_chunk': None, 'eplb_min_rebalancing_utilization_threshold': 1.0, 'expert_distribution_recorder_mode': None, 'expert_distribution_recorder_buffer_size': 1000, 'expert_balancedness_report_mode': 'off', 'deepep_config': None, 'moe_dense_tp_size': None, 'elastic_ep_backend': None, 'enable_elastic_expert_backup': False, 'mooncake_ib_device': None, 'enable_waterfill': False, 'ep_join_mode': None, 'ep_join_rank_offset': 0, 'elastic_ep_initial_size': None, 'max_ep_size': None, 'elastic_ep_scale_timeout': 600, 'disable_flashinfer_cutlass_moe_fp4_allgather': False, 'disable_shared_experts_fusion': False, 'enforce_shared_experts_fusion': False, 'max_mamba_cache_size': None, 'mamba_ssm_dtype': None, 'mamba_max_states_per_path': -1, 'enable_mamba_cache_stochastic_rounding': False, 'mamba_cache_philox_rounds': 0, 'mamba_full_memory_ratio': 0.9, 'mamba_radix_cache_strategy': 'auto', 'uses_mamba_radix_cache': False, 'mamba_track_interval': 256, 'enable_int8_mamba_checkpoint': False, 'int8_mamba_ckpt_size': None, 'linear_attn_backend': 'triton', 'linear_attn_decode_backend': None, 'linear_attn_prefill_backend': None, 'linear_attn_verify_backend': None, 'enable_linear_replayssm': False, 'linear_replayssm_cache_len': 16, 'enable_linear_replayssm_spec': False, 'enable_hierarchical_cache': False, 'hicache_host_memory_mode': 'cache', 'hicache_ratio': 2.0, 'hicache_size': 0, 'hicache_write_policy': 'write_through', 'hicache_io_backend': 'kernel', 'hicache_mem_layout': 'page_first', 'hicache_storage_backend': None, 'hicache_storage_prefetch_policy': 'timeout', 'hicache_storage_backend_extra_config': None, 'hicache_storage_prefetch_retry_poll_interval': 8, 'hicache_storage_prefetch_retry_max_attempts': 8, 'enable_unified_cache_external_linker': False, 'unified_cache_external_linker_backend': 'mooncake', 'enable_hisparse': False, 'hisparse_config': None, 'enable_broadcast_mm_inputs_process': False, 'enable_prefix_mm_cache': False, 'mm_enable_dp_encoder': False, 'mm_process_config': {}, 'mm_processor_worker_num': 0, 'mm_io_worker_num': 0, 'allowed_media_domains': [], 'media_url_max_file_size_mb': 64, 'mm_preprocess_cache_size_mb': None, 'trust_mm_content_hashes': False, 'limit_mm_data_per_request': None, 'enable_mm_global_cache': False, 'image_processor_backend': 'auto', 'mm_global_cache_backend': 'mooncake', 'disable_fast_image_processor': False, 'mm_feature_transport': 'cpu', 'enable_lora': None, 'enable_lora_overlap_loading': None, 'max_lora_rank': None, 'lora_target_modules': None, 'lora_paths': None, 'max_loaded_loras': None, 'max_loras_per_batch': 8, 'lora_eviction_policy': 'lru', 'lora_backend': 'csgmv', 'max_lora_chunk_size': 16, 'experts_shared_outer_loras': None, 'lora_use_virtual_experts': False, 'lora_strict_loading': False, 'lora_drain_wait_threshold': 0.0, 'enable_two_batch_overlap': False, 'enable_single_batch_overlap': False, 'tbo_token_distribution_threshold': 0.48, 'cpu_offload_gb': 0, 'offload_group_size': -1, 'offload_num_in_group': 1, 'offload_prefetch_step': 1, 'offload_mode': 'cpu', 'enable_lmcache': False, 'lmcache_config_file': None, 'enable_flexkv': False, 'flexkv_config_file': None, 'kt_weight_path': None, 'kt_method': 'AMXINT4', 'kt_cpuinfer': None, 'kt_threadpool_count': 2, 'kt_num_gpu_experts': None, 'kt_max_deferred_experts_per_token': None, 'dllm_algorithm': None, 'dllm_algorithm_config': None, 'dllm_fdfo': True, 'disaggregation_mode': 'null', 'disaggregation_transfer_backend': 'mooncake', 'disaggregation_bootstrap_port': 8998, 'disaggregation_ib_device': None, 'disaggregation_decode_enable_radix_cache': False, 'disaggregation_decode_enable_offload_kvcache': False, 'disaggregation_decode_retraction_backup': None, 'num_reserved_decode_tokens': 512, 'disaggregation_decode_extra_slots': None, 'disaggregation_decode_polling_interval': 1, 'optimistic_prefill_attempts': 0, 'encoder_only': False, 'language_only': False, 'language_model_only': False, 'encoder_transfer_backend': 'zmq_to_scheduler', 'encoder_urls': [], 'encoder_bootstrap_port': 8997, 'encoder_register_urls': [], 'enable_adaptive_dispatch_to_encoder': False, 'enable_pdmux': False, 'pdmux_config_path': None, 'sm_group_num': 8, 'startup_weight_load_mode': 'serial', 'custom_weight_loader': [], 'weight_loader_disable_mmap': False, 'weight_loader_prefetch_checkpoints': False, 'weight_loader_prefetch_num_threads': 4, 'weight_loader_drop_cache_after_load': False, 'remote_instance_weight_loader_seed_instance_ip': None, 'remote_instance_weight_loader_seed_instance_service_port': None, 'remote_instance_weight_loader_send_weights_group_ports': None, 'remote_instance_weight_loader_backend': 'nccl', 'remote_instance_weight_loader_start_seed_via_transfer_engine': False, 'engine_info_bootstrap_port': 6789, 'modelexpress_config': None, 'download_dir': None, 'model_checksum': None, 'delete_ckpt_after_loading': False, 'decrypted_config_file': None, 'decrypted_draft_config_file': None, 'checkpoint_engine_wait_weights_before_ready': False, 'enable_prefill_delayer': False, 'prefill_delayer_max_delay_passes': 30, 'prefill_delayer_token_usage_low_watermark': None, 'prefill_delayer_forward_passes_buckets': None, 'prefill_delayer_wait_seconds_buckets': None, 'prefill_delayer_queue_min_ratio': None, 'prefill_delayer_max_delay_ms': None, 'min_free_slots_delay': None, 'enable_deterministic_inference': False, 'rl_on_policy_target': None, 'kv_canary': 'none', 'kv_canary_real_data': 'none', 'kv_canary_sweep_interval': 0, 'enable_dynamic_batch_tokenizer': False, 'dynamic_batch_tokenizer_batch_size': 32, 'dynamic_batch_tokenizer_batch_timeout': 0.002, 'enable_tokenizer_batch_encode': False, 'disable_tokenizer_batch_decode': False, 'debug_tensor_dump_output_folder': None, 'debug_tensor_dump_layers': None, 'debug_tensor_dump_input_file': None, 'enable_memory_saver': False, 'enable_weights_cpu_backup': False, 'enable_draft_weights_cpu_backup': False, 'enable_custom_logit_processor': False, 'enable_return_hidden_states': False, 'return_hidden_states_mode': None, 'enable_return_routed_experts': False, 'enable_return_indexer_topk': False, 'sampling_mask_max_tokens': 4096, 'disable_outlines_disk_cache': False, 'enable_mis': False, 'weight_cache_mode': 'off', 'weight_cache_socket': None, 'weight_cache_timeout': 1800, 'forward_hooks': None, 'msprobe_dump_config': None, 'ple_offload_embedding': None, 'ple_offload_backend': 'pinned', 'ple_offload_dir': None, 'disaggregation_enable_kv_checksum': False, 'enable_pd_role_switch': False, 'speculative_domino_candidate_pool_size': 2048, 'flashinfer_a2a_dispatch_type': None, 'cuda_graph_max_seq_len_prefill': None, 'prefill_kv_cache_dequant_dtype': 'auto', 'dsv4_attn_backend': 'auto', 'otlp_service_name': None, '_radix_eviction_policy_explicitly_set': False, 'hicache_host_memory_fraction': 0.8, 'enable_linker_mla_dedup': False, '_swa_full_tokens_ratio_explicitly_set': True, 'swa_prefix_tails': None, 'enable_encoder_swa_bounded_replay': False, 'enable_decoder_swa_bounded_replay': None, 'enable_response_store': False, 'disaggregation_decode_host_receive_threshold': 1.0, 'qsa_indexer_dtype': 'auto', 'disaggregation_decode_allocation_policy': 'early', 'speculative_boundary_reduction': 'ar', 'speculative_use_block_verification': False, 'speculative_draft_sink_size': None, 'disable_aiter_allreduce_fusion_in_prefill': False, 'disable_aiter_allreduce_fusion_in_decode': False, 'enable_amd_monokernel': False, 'dsa_triton_union': 0, 'enable_dsa_fused_indexer': None, 'enable_cp_tp_group_sharing': False, 'enable_watermark': False, 'watermark_config': '<redacted>', 'watermark_key': '<redacted>', 'watermark_key_b': '<redacted>', 'watermark_context_window': 4, 'watermark_mixing_probability': 0.5, 'watermark_max_probability': 1.0, 'watermark_default_enabled': False, 'watermark_enforce_all': False, 'grpc_response_timeout_secs': 300, 'enable_paged_experts': False, 'paged_experts_num_resident': None, 'enable_nvidia_megakernel': False, 'enable_megamoe_for_layernorm_sp': False, 'layernorm_sp_min_tokens': None, 'layernorm_sp_pipeline_part_tokens': None, 'layernorm_sp_pipeline_pull': False, 'layernorm_sp_lend_experts': False, 'layernorm_sp_expert_replicas': 0, 'enable_http_worker_reuseport': False, 'prefill_decode_interval_min_bs': 0, 'unified_cache_external_linker_config': None, 'enable_return_aux_hidden_states': False, 'aux_hidden_state_capture': None, 'return_aux_hidden_state_layer_ids': None}
+[2026-11-19 19:19:50] Init parallel begin.
+[2026-11-19 19:19:50] Init parallel ends. elapsed=0.23 s
+[2026-11-19 19:19:52] Processor tokenizer for /nvme/muse is TokenizersBackend, reloading via get_tokenizer
+[rig-real pid=16250] patched MuseSpark1xFp4Experts
+[rig-real pid=16250] patched MuseSpark1xBf16Experts
+[2026-11-19 19:19:55] Processor tokenizer for /nvme/muse is TokenizersBackend, reloading via get_tokenizer
+[rig-real pid=16345] patched MuseSpark1xFp4Experts
+[rig-real pid=16345] patched MuseSpark1xBf16Experts
+[2026-11-19 19:20:00] Multimodal preprocess cache enabled for MuseSpark1xOmniMultimodalProcessor: 256 MiB total (256 MiB per tokenizer worker), at most 8192 entries; caller content hashes are verified.
+[2026-11-19 19:20:00] Memory baseline taken. mem usage=0.00 GB
+[2026-11-19 19:20:00] Load weight begin. avail mem=78.51 GB
+[2026-11-19 19:20:00] Using ModelOptModelLoader due to ModelOpt quantization config.
+[2026-11-19 19:20:00] ModelOptModelLoader: Loading base model...
+[2026-11-19 19:20:00] Model is already quantized, loading directly...
+[2026-11-19 19:20:00] Detected nvfp4 checkpoint.
+[2026-11-19 19:20:01] Finalize AR fusion unavailable: requires Blackwell TP4/EP4 or TP8/EP8 without DP attention. Using separate finalize and AR.
+[2026-11-19 19:20:01] Multimodal attention backend not set. Use fa3.
+[2026-11-19 19:20:01] Using fa3 as multimodal attention backend.
+[2026-11-19 19:20:02] Multimodal preprocess cache enabled for MuseSpark1xOmniMultimodalProcessor: 256 MiB total (256 MiB per tokenizer worker), at most 8192 entries; caller content hashes are verified.
+[2026-11-19 19:20:03] Multimodal processor concurrency enabled with 2 isolated worker threads (auto).
+[2026-11-19 19:20:03] Loading chat template from argument: /nvme/muse/chat_template.jinja
+[2026-11-19 19:20:03] Detected user specified Jinja chat template with content format: openai
+[rig-real pid=16345] dense load: 1876 tensors read, 484 expert tensors left on disk, 22.2s
+[rig-pager pid=16345] pack /nvme/pack: 60/60 fp4 layers complete, block 28315648 B
+[rig-pager pid=16345] RAM cache: 3750 expert blocks (98.9 GiB pinned) in 85s
+[rig-pager pid=16345] finalized: 60 fp4 + 2 bf16 paged layers; pinned 7.88 GiB; gpu raw staging 0.84 GiB; torch allocated 48.36 GiB
+[rig-real pid=16345] model loaded + pager finalized in 115.2s
+[2026-11-19 19:21:56] Using FP8 KV cache but no scaling factors provided. Defaulting to scaling factors of 1.0.
+[2026-11-19 19:21:56] Load weight end. elapsed=115.17 s, type=MuseSparkForConditionalGeneration, quant=modelopt_fp4, quant_algo=NVFP4, avail mem=29.40 GB, mem usage=49.11 GB.
+[2026-11-19 19:21:58] Processor tokenizer for /nvme/muse is TokenizersBackend, reloading via get_tokenizer
+[rig-real pid=16345] RIG_DUMP_ACCEPT: dumping verify steps to /work/serving/research/b118/aab3c-cand26/steps.jsonl
+[2026-11-19 19:22:04] Memory baseline taken. mem usage=0.00 GB
+[2026-11-19 19:22:04] Load weight begin. avail mem=29.40 GB
+[rig-real pid=16345] dense load: 81 tensors read, 0 expert tensors left on disk, 1.9s
+[rig-real pid=16345] load_model: DFlash2DraftModel loaded without the pager (draft model)
+[2026-11-19 19:22:06] Using FP8 KV cache but no scaling factors provided. Defaulting to scaling factors of 1.0.
+[2026-11-19 19:22:06] Load weight end. elapsed=2.00 s, type=DFlash2DraftModel, avail mem=20.21 GB, mem usage=9.20 GB.
+[2026-11-19 19:22:06] DFLASH fa4 draft: overriding KV cache dtype torch.float8_e4m3fn -> torch.bfloat16 (fa4 needs K.dtype == Q.dtype; cannot read the target's quantized KV).
+[2026-11-19 19:22:06] Initialized DFLASH draft runner. attention_backend=fa4, model=DFlash2DraftModel, block_size=8, draft_window_size=None, compact_cache=False
+[2026-11-19 19:22:06] DFLASH draft runner ready. mask_token=<|MASK|>, mask_token_id=200002, mask_token_id_override=200002, noise_embed_scale=1.0
+[2026-11-19 19:22:06] DFLASH fused KV materialization enabled. n_layers=5, num_kv_heads=8, head_dim=128
+[2026-11-19 19:22:06] DFLASH fa4 draft: overriding KV cache dtype torch.float8_e4m3fn -> torch.bfloat16 (fa4 needs K.dtype == Q.dtype; cannot read the target's quantized KV).
+[2026-11-19 19:22:07] Reserving 0.10 GB of the KV budget for post-sizing multimodal allocations (feature-transport pools + embedding cache).
+[2026-11-19 19:22:07] Use sliding window memory pool. full_layer_tokens=87379, swa_layer_tokens=43689
+[2026-11-19 19:22:07] Use sliding window memory pool. full_layer_tokens=40000, swa_layer_tokens=20000
+[2026-11-19 19:22:07] Full KV Cache is allocated. dtype: torch.float8_e4m3fn, #tokens: 40000, K size: 0.61 GB, V size: 0.61 GB
+[2026-11-19 19:22:07] SWA KV Cache is allocated. dtype: torch.float8_e4m3fn, #tokens: 20000, K size: 0.88 GB, V size: 0.88 GB
+[2026-11-19 19:22:07] SWAKVPool mem usage: 2.98 GB, swa size: 20000, full size: 40000
+[2026-11-19 19:22:07] Memory pool end. avail mem=17.00 GB
+[2026-11-19 19:22:07] KV Cache is allocated. dtype: torch.bfloat16, #tokens: 40000, K size: 0.38 GB, V size: 0.38 GB
+[2026-11-19 19:22:07] Memory pool end. avail mem=16.23 GB
+[2026-11-19 19:22:07] Overriding draft attention backend to fa4.
+[rig-real pid=16345] target worker: decode/verify CUDA graph capture skipped (paged forward does host I/O)
+[2026-11-19 19:22:07] Disable prefill CUDA graph because cuda_graph_config resolved prefill.backend='disabled' (e.g. via --cuda-graph-backend-prefill=disabled or auto-disable rules).
+[2026-11-19 19:22:07] DFLASH selector decode folded into the draft cuda graph (sampling_enabled=True).
+[rig-real pid=16345] draft worker: init_cuda_graphs(capture_decode_cuda_graph=True)
+[2026-11-19 19:22:07] Disable prefill CUDA graph because cuda_graph_config resolved prefill.backend='disabled' (e.g. via --cuda-graph-backend-prefill=disabled or auto-disable rules).
+[2026-11-19 19:22:07] Capture draft verify CUDA graph begin. backend=full, num_tokens_per_req=8, avail mem=16.17 GB
+[2026-11-19 19:22:07] Draft metadata glue graph off: the attention backend declares no host-free draft prep.
+  0%|          | 0/4 [00:00<?, ?it/s]Capturing batches (bs=4 avail_mem=16.14 GB):   0%|          | 0/4 [00:00<?, ?it/s][2026-11-19 19:22:10] Graph pool pre-carved: 0.02 GB
+Capturing batches (bs=4 avail_mem=16.14 GB):  25%|██▌       | 1/4 [00:02<00:07,  2.54s/it]Capturing batches (bs=3 avail_mem=16.08 GB):  25%|██▌       | 1/4 [00:02<00:07,  2.54s/it]Capturing batches (bs=2 avail_mem=16.08 GB):  25%|██▌       | 1/4 [00:02<00:07,  2.54s/it]Capturing batches (bs=1 avail_mem=16.08 GB):  25%|██▌       | 1/4 [00:02<00:07,  2.54s/it]Capturing batches (bs=1 avail_mem=16.08 GB): 100%|██████████| 4/4 [00:02<00:00,  1.81it/s]Capturing batches (bs=1 avail_mem=16.08 GB): 100%|██████████| 4/4 [00:02<00:00,  1.42it/s]
+[2026-11-19 19:22:11] Capture draft verify CUDA graph end. bs=[1, 2, 3, 4], elapsed=3.76 s, mem usage=0.09 GB, avail mem=16.08 GB.
+[2026-11-19 19:22:11] Graph pool borrow capacity: 24.7 MiB available, largest contiguous region 22.0 MiB, 8 regions
+[2026-11-19 19:22:11] Graph pool borrow pre-carved: 0.0 MiB
+[rank0]:[W1119 19:22:11.280531216 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 27262976 bytes (free: 17097424896, total: 85019590656).
+[rank0]:[W1119 19:22:11.281196944 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 27262976 bytes (free: 17200185344, total: 85019590656).
+[2026-11-19 19:22:11] Graph pool DFLASH sampling rehearsal exhausted graph-pool memory for the 4x8x202048 verify probability matrices; disabling borrowing and reserving the measured headroom in the post-capture KV sizing instead
+[2026-11-19 19:22:11] Graph pool borrow disabled: DFLASH sampling rehearsal exhausted graph-pool memory for the 4x8x202048 verify probability matrices
+[2026-11-19 19:22:11] DFLASH sampling pre-warm: borrowing=False bs=4 peak=79763456 B headroom=105625600 B
+[2026-11-19 19:22:11] KV pool holds 40000 tokens, fewer than --context-length 131072. One full-length request cannot fit, so long requests will be refused or truncated at serving time. Lower --context-length, raise --mem-fraction-static, or free memory taken before the pool is sized.
+[2026-11-19 19:22:11] max_total_num_tokens=40000, chunked_prefill_size=16384, max_prefill_tokens=16384, max_running_requests=4, context_len=131072, available_gpu_mem=15.92 GB
+[rig-real pid=16345] using stock extension /sgl-workspace/sglang/python/sglang/srt/mem_cache/rust_tree_core/mem_cache.cpython-312-x86_64-linux-gnu.so
+[rig-real pid=16345] using stock extension /sgl-workspace/sglang/python/sglang/srt/mem_cache/rust_tree_core/mem_cache.cpython-312-x86_64-linux-gnu.so
+[rig-real pid=16345] using stock extension /sgl-workspace/sglang/python/sglang/srt/mem_cache/rust_tree_core/mem_cache.cpython-312-x86_64-linux-gnu.so
+[2026-11-19 19:22:11] Init Unified Radix Cache. Components: (<ComponentType.FULL: 0>, <ComponentType.SWA: 1>). Tree Core: RustUnifiedTreeCore
+[2026-11-19 19:22:11] Tree cache initialized: source=default impl=UnifiedRadixCache hybrid_swa=True hybrid_ssm=False hicache_attached=False
+[2026-11-19 19:22:12] Engine startup timings (s): load_weight=117.17, kv_cache_allocation=0.87, scheduler_e2e=142.32, cuda_graph={prefill=0.00, decode=0.00, target_verify=0.00, draft_prefill=0.00, draft_decode=3.76, draft_extend=0.00}, tokenizer_e2e=152.56
+[2026-11-19 19:22:12] INFO:     Started server process [16250]
+[2026-11-19 19:22:12] INFO:     Waiting for application startup.
+[2026-11-19 19:22:12] Using default chat sampling params from model generation config: {'temperature': 1.0, 'top_k': 64, 'top_p': 1}
+[2026-11-19 19:22:13] INFO:     Application startup complete.
+[2026-11-19 19:22:13] INFO:     Uvicorn running on http://127.0.0.1:30130 (Press CTRL+C to quit)
+[2026-11-19 19:22:13] post-warmup freeze_gc failed
+Traceback (most recent call last):
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/connection.py", line 239, in _new_conn
+    sock = connection.create_connection(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/util/connection.py", line 85, in create_connection
+    raise err
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/util/connection.py", line 73, in create_connection
+    sock.connect(sa)
+ConnectionRefusedError: [Errno 111] Connection refused
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/connectionpool.py", line 793, in urlopen
+    response = self._make_request(
+               ^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/connectionpool.py", line 499, in _make_request
+    conn.request(
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/connection.py", line 567, in request
+    self.endheaders()
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/http/client.py", line 1381, in endheaders
+    self._send_output(message_body, encode_chunked=encode_chunked)
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/http/client.py", line 1141, in _send_output
+    self.send(msg)
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/http/client.py", line 1085, in send
+    self.connect()
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/connection.py", line 398, in connect
+    self.sock = self._new_conn()
+                ^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/connection.py", line 254, in _new_conn
+    raise NewConnectionError(
+urllib3.exceptions.NewConnectionError: HTTPConnection(host='127.0.0.1', port=30130): Failed to establish a new connection: [Errno 111] Connection refused
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/opt/sglang/lib/python3.12/site-packages/requests/adapters.py", line 696, in send
+    resp = conn.urlopen(
+           ^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/connectionpool.py", line 847, in urlopen
+    retries = retries.increment(
+              ^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/urllib3/util/retry.py", line 555, in increment
+    raise MaxRetryError(_pool, url, reason) from reason  # type: ignore[arg-type]
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+urllib3.exceptions.MaxRetryError: HTTPConnectionPool(host='127.0.0.1', port=30130): Max retries exceeded with url: /freeze_gc (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=30130): Failed to establish a new connection: [Errno 111] Connection refused"))
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/work/serving/research/b119/tree-cand26/python/sglang/srt/entrypoints/http_server.py", line 2561, in _freeze_gc_after_server_warmup
+    res = requests.post(
+          ^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/requests/api.py", line 134, in post
+    return request("post", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/requests/api.py", line 71, in request
+    return session.request(method=method, url=url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/requests/sessions.py", line 651, in request
+    resp = self.send(prep, **send_kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/requests/sessions.py", line 784, in send
+    r = adapter.send(request, **kwargs)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/sglang/lib/python3.12/site-packages/requests/adapters.py", line 729, in send
+    raise ConnectionError(e, request=request)
+requests.exceptions.ConnectionError: HTTPConnectionPool(host='127.0.0.1', port=30130): Max retries exceeded with url: /freeze_gc (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=30130): Failed to establish a new connection: [Errno 111] Connection refused"))
+[2026-11-19 19:22:13] The server is fired up and ready to roll!
+[2026-11-19 19:22:21] INFO:     127.0.0.1:35744 - "GET /model_info HTTP/1.1" 200 OK
+/opt/sglang/lib/python3.12/site-packages/torch/nn/functional.py:3012: UserWarning: Mismatch dtype between input and weight: input dtype = float, weight dtype = c10::BFloat16, Cannot dispatch to fused implementation. (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/native/layer_norm.cpp:347.)
+  return torch.rms_norm(input, normalized_shape, weight, eps)
+[2026-11-19 19:22:22] Using default MoE kernel config. Performance might be sub-optimal! Config file not found at /work/serving/research/b119/tree-cand26/python/sglang/srt/layers/moe/moe_runner/triton_utils/configs/triton_3_8_0/E=32,N=4096,device_name=NVIDIA_H100_80GB_HBM3.json, you can create them with https://github.com/sgl-project/sglang/tree/main/benchmark/kernels/fused_moe_triton
+[2026-11-19 19:22:22] Using default MoE kernel config. Performance might be sub-optimal! Config file not found at /work/serving/research/b119/tree-cand26/python/sglang/srt/layers/moe/moe_runner/triton_utils/configs/triton_3_8_0/E=32,N=4096,device_name=NVIDIA_H100_80GB_HBM3_down.json, you can create them with https://github.com/sgl-project/sglang/tree/main/benchmark/kernels/fused_moe_triton
+[rig-pager pid=16345] extend T=16384 forward 72.1s: {'wall_s': 72.084, 'read_s': 58.208, 'h2d_s': 7.619, 'process_s': 0.0, 'compute_s': 4.722, 'host_s': 0.992, 'bytes_requested_GB': 465.37, 'bytes_from_disk_GB': 426.546, 'page_cache_hit': 0.083, 'ram_cache_hits': 0, 'bytes_from_ram_cache_GB': 0.0, 'gpu_cache_hits': 0, 'experts_paged': 15155, 'slot_hits': 0, 'waves': 496, 'layer_calls': 62}
+[rig-pager pid=16345] extend T=2809 forward 60.3s: {'wall_s': 60.339, 'read_s': 50.192, 'h2d_s': 8.501, 'process_s': 0.0, 'compute_s': 1.193, 'host_s': 0.119, 'bytes_requested_GB': 401.405, 'bytes_from_disk_GB': 354.598, 'page_cache_hit': 0.117, 'ram_cache_hits': 0, 'bytes_from_ram_cache_GB': 0.0, 'gpu_cache_hits': 0, 'experts_paged': 12988, 'slot_hits': 0, 'waves': 496, 'layer_calls': 62}
+[2026-11-19 19:24:34] Prefill batch, #new-seq: 1, #new-token: 16384, #cached-token: 0, full token usage: 0.48, swa token usage: 0.24, #running-req: 0, #queue-req: 0, #pending-token: 2809, cuda graph: False, input throughput (token/s): 115.00
+[2026-11-19 19:24:45] Prefill batch, #new-seq: 1, #new-token: 2809, #cached-token: 0, full token usage: 0.48, swa token usage: 0.10, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 259.71
+[rig-pager pid=16345] decode x16 (last T=8): {'wall_s': 103.766, 'read_s': 20.736, 'h2d_s': 71.669, 'process_s': 0.0, 'compute_s': 7.858, 'host_s': 0.089, 'bytes_requested_GB': 431.174, 'bytes_from_disk_GB': 294.174, 'page_cache_hit': 0.318, 'ram_cache_hits': 21882, 'bytes_from_ram_cache_GB': 619.603, 'gpu_cache_hits': 0, 'experts_paged': 33632, 'slot_hits': 38, 'waves': 7852, 'layer_calls': 992}
+[rig-pager pid=16345] decode x16 (last T=8): {'wall_s': 101.75, 'read_s': 13.28, 'h2d_s': 76.914, 'process_s': 0.0, 'compute_s': 8.591, 'host_s': 0.189, 'bytes_requested_GB': 374.207, 'bytes_from_disk_GB': 245.157, 'page_cache_hit': 0.345, 'ram_cache_hits': 23352, 'bytes_from_ram_cache_GB': 661.227, 'gpu_cache_hits': 0, 'experts_paged': 33292, 'slot_hits': 57, 'waves': 7831, 'layer_calls': 992}
+[2026-11-19 19:28:56] Decode batch, #running-req: 1, #full token: 19412, full token usage: 0.49, #swa token: 2266, swa token usage: 0.11, accept len: 5.28, accept rate: 0.61, cuda graph: False, gen throughput (token/s): 0.52, #queue-req: 0
+[2026-11-19 19:29:08] INFO:     127.0.0.1:35758 - "POST /generate HTTP/1.1" 200 OK
+[rig-pager pid=16345] extend T=1 forward 2.1s: {'wall_s': 2.121, 'read_s': 0.689, 'h2d_s': 1.071, 'process_s': 0.0, 'compute_s': 0.233, 'host_s': 0.002, 'bytes_requested_GB': 8.12, 'bytes_from_disk_GB': 6.712, 'page_cache_hit': 0.173, 'ram_cache_hits': 243, 'bytes_from_ram_cache_GB': 6.881, 'gpu_cache_hits': 0, 'experts_paged': 494, 'slot_hits': 2, 'waves': 345, 'layer_calls': 62}
+[2026-11-19 19:29:17] Prefill batch, #new-seq: 1, #new-token: 1, #cached-token: 19192, full token usage: 0.48, swa token usage: 0.10, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 0.00
+[rig-pager pid=16345] decode x16 (last T=8): {'wall_s': 98.151, 'read_s': 15.503, 'h2d_s': 72.59, 'process_s': 0.0, 'compute_s': 7.106, 'host_s': 0.08, 'bytes_requested_GB': 388.222, 'bytes_from_disk_GB': 251.924, 'page_cache_hit': 0.351, 'ram_cache_hits': 23253, 'bytes_from_ram_cache_GB': 658.424, 'gpu_cache_hits': 0, 'experts_paged': 33504, 'slot_hits': 43, 'waves': 7849, 'layer_calls': 992}
+[rig-pager pid=16345] decode x16 (last T=8): {'wall_s': 96.411, 'read_s': 14.156, 'h2d_s': 71.967, 'process_s': 0.0, 'compute_s': 7.329, 'host_s': 0.081, 'bytes_requested_GB': 373.487, 'bytes_from_disk_GB': 245.242, 'page_cache_hit': 0.343, 'ram_cache_hits': 23476, 'bytes_from_ram_cache_GB': 664.738, 'gpu_cache_hits': 0, 'experts_paged': 33411, 'slot_hits': 56, 'waves': 7820, 'layer_calls': 992}
+[2026-11-19 19:33:03] Decode batch, #running-req: 1, #full token: 19388, full token usage: 0.48, #swa token: 2242, swa token usage: 0.11, accept len: 5.20, accept rate: 0.60, cuda graph: False, gen throughput (token/s): 0.84, #queue-req: 0
+[2026-11-19 19:33:33] INFO:     127.0.0.1:47980 - "POST /generate HTTP/1.1" 200 OK
+[rig-pager pid=16345] extend T=1 forward 2.1s: {'wall_s': 2.08, 'read_s': 0.694, 'h2d_s': 1.061, 'process_s': 0.0, 'compute_s': 0.213, 'host_s': 0.002, 'bytes_requested_GB': 8.177, 'bytes_from_disk_GB': 6.767, 'page_cache_hit': 0.172, 'ram_cache_hits': 241, 'bytes_from_ram_cache_GB': 6.824, 'gpu_cache_hits': 0, 'experts_paged': 494, 'slot_hits': 2, 'waves': 345, 'layer_calls': 62}
+[2026-11-19 19:33:43] Prefill batch, #new-seq: 1, #new-token: 1, #cached-token: 19192, full token usage: 0.48, swa token usage: 0.10, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: False, input throughput (token/s): 0.00
+[rig-pager pid=16345] decode x16 (last T=8): {'wall_s': 98.226, 'read_s': 15.905, 'h2d_s': 72.596, 'process_s': 0.0, 'compute_s': 7.234, 'host_s': 0.082, 'bytes_requested_GB': 406.429, 'bytes_from_disk_GB': 267.413, 'page_cache_hit': 0.342, 'ram_cache_hits': 22736, 'bytes_from_ram_cache_GB': 643.785, 'gpu_cache_hits': 0, 'experts_paged': 33561, 'slot_hits': 36, 'waves': 7831, 'layer_calls': 992}
+[rig-pager pid=16345] decode x16 (last T=8): {'wall_s': 98.875, 'read_s': 15.713, 'h2d_s': 72.918, 'process_s': 0.0, 'compute_s': 7.219, 'host_s': 0.081, 'bytes_requested_GB': 405.033, 'bytes_from_disk_GB': 274.775, 'page_cache_hit': 0.322, 'ram_cache_hits': 23176, 'bytes_from_ram_cache_GB': 656.243, 'gpu_cache_hits': 0, 'experts_paged': 34174, 'slot_hits': 63, 'waves': 7828, 'layer_calls': 992}
+[2026-11-19 19:37:11] Decode batch, #running-req: 1, #full token: 19399, full token usage: 0.48, #swa token: 2253, swa token usage: 0.11, accept len: 6.08, accept rate: 0.72, cuda graph: False, gen throughput (token/s): 0.98, #queue-req: 0
+[2026-11-19 19:37:41] INFO:     127.0.0.1:38770 - "POST /generate HTTP/1.1" 200 OK
+[2026-11-19 19:37:41] INFO:     Shutting down
+[2026-11-19 19:37:41] INFO:     Waiting for application shutdown.
+[2026-11-19 19:37:41] INFO:     Application shutdown complete.
+[2026-11-19 19:37:41] INFO:     Finished server process [16250]
+[2026-11-19 19:37:41] kill_process_tree called: parent_pid=16250, include_parent=False, pid=16250
+Traceback (most recent call last):
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "uvloop/loop.pyx", line 1515, in uvloop.loop.Loop.run_until_complete
+asyncio.exceptions.CancelledError
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/work/serving/research/b119/tree-cand26/python/sglang/launch_server.py", line 84, in <module>
+    run_server(server_args)
+  File "/work/serving/research/b119/tree-cand26/python/sglang/launch_server.py", line 67, in run_server
+    launch_server(server_args)
+  File "/work/serving/research/b119/tree-cand26/python/sglang/srt/entrypoints/http_server.py", line 3179, in launch_server
+    _setup_and_run_http_server(
+  File "/work/serving/research/b119/tree-cand26/python/sglang/srt/entrypoints/http_server.py", line 3010, in _setup_and_run_http_server
+    server.run()
+  File "/opt/sglang/lib/python3.12/site-packages/uvicorn/server.py", line 86, in run
+    return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "/opt/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/runners.py", line 123, in run
+    raise KeyboardInterrupt()
+KeyboardInterrupt
+[2026-11-19 19:37:42] Subprocess detokenizer (pid=16378) crashed with exit code -9. Triggering SIGQUIT for cleanup...

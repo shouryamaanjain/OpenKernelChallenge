@@ -1,0 +1,57 @@
+outputs exact: L0 50/50, L1 50/50 | constants W 131072 N_MIN 12 CONF_MAX 0.7 CONF_SLOTS 3 FORK_MIN 5 FORK_MAX 0.95 FORK_AGREE 0.999 FORK_SPLIT 0.5 | rule: consensus
+  (constants from wt-astra-dp/python/sglang/kernels/ops/speculative/dflash.py)
+chat route L0 (/v1/chat/completions + input_ids): replies exact 2/2; require_reasoning seen by the scheduler ['True']; proposal == walk at 99/99 steps, live substituted 0 (rule substitutes 0, rule would 16); verify steps [51, 48]
+    t00204/004: usage {'prompt_tokens': 18025, 'total_tokens': 18245, 'completion_tokens': 220, 'prompt_tokens_details': None, 'reasoning_tokens': 221, 'completion_tokens_details': {'reasoning_tokens': 221}} finish length exact True
+    t00209/012: usage {'prompt_tokens': 19124, 'total_tokens': 19344, 'completion_tokens': 220, 'prompt_tokens_details': None, 'reasoning_tokens': 22, 'completion_tokens_details': {'reasoning_tokens': 22}} finish length exact True
+chat route L1 (/v1/chat/completions + input_ids): replies exact 2/2; require_reasoning seen by the scheduler ['True']; proposal == rule at 92/94 steps, live substituted 13 (rule substitutes 11, rule would 11); verify steps [51, 43]
+    t00204/004: usage {'prompt_tokens': 18025, 'total_tokens': 18245, 'completion_tokens': 220, 'prompt_tokens_details': None, 'reasoning_tokens': 221, 'completion_tokens_details': {'reasoning_tokens': 221}} finish length exact True
+    t00209/012: usage {'prompt_tokens': 19124, 'total_tokens': 19344, 'completion_tokens': 220, 'prompt_tokens_details': None, 'reasoning_tokens': 22, 'completion_tokens_details': {'reasoning_tokens': 22}} finish length exact True
+stop-string veto (lookup on, stop [zzzz-never-occurs]): outputs exact 2/2; proposal == walk at 99/99 steps, substituted 0 (without the veto the rule would substitute 16 of these steps)
+logit-bias veto (lookup on, logit_bias {5: 0.0}): outputs exact 2/2; proposal == walk at 99/99 steps, substituted 0 (without the veto the rule would substitute 16 of these steps)
+step by step on live lattices: L0 proposal == walk at 23267/23267 steps (substituted 0); L1 proposal == rule at 21546/21984 steps (live substituted 1968, rule substitutes 1938)
+  L1 steps with a match (m >= 3) and a fork (a < 7), by second occurrence: agree: 1478 steps, live substituted 824, rule substitutes 1028; split: 1283 steps, live substituted 461, rule substitutes 227; none: 1834 steps, live substituted 683, rule substitutes 683
+verify counts == offline prediction from the dense dumps: L0 48/50, L1 15/50
+  L0 total verify steps 23267 over 50 turns/stretches
+  L1 total verify steps 21984 over 50 turns/stretches
+  L0 t00204/004: live verify steps 51, offline 51
+  L0 t00204/005: live verify steps 37, offline 37
+  L0 t00209/012: live verify steps 48, offline 48
+  L0 t00209/013: live verify steps 30, offline 30
+  L0 t00218/010: live verify steps 41, offline 41
+  L0 t00218/011: live verify steps 36, offline 36
+  L0 t00222/008: live verify steps 38, offline 38
+  L0 t00222/009: live verify steps 42, offline 42
+  L0 t00239/010: live verify steps 41, offline 41
+  L1 t00204/004: live verify steps 51, offline 50
+  L1 t00204/005: live verify steps 37, offline 36
+  L1 t00209/012: live verify steps 43, offline 43
+  L1 t00209/013: live verify steps 31, offline 31
+  L1 t00218/010: live verify steps 40, offline 39
+  L1 t00218/011: live verify steps 39, offline 38
+  L1 t00222/008: live verify steps 36, offline 35
+  L1 t00222/009: live verify steps 33, offline 33
+  L1 t00239/010: live verify steps 35, offline 34
+first step mismatches L1:
+  fresh1__t00204_004 pos 18228: m 5 a 2 class split g 2 p_fork 0.768177 conf 0.7676 rule_sub False live_sub True live [73989, 7585, 84970, 30, 26, 18783, 290] chain [73989, 7585, 84970, 30, 26, 18783, 290] walk [73989, 7585, 26, 6394, 1451, 641, 21374]
+  fresh1__t00204_005 pos 19174: m 8 a 0 class split g 0 p_fork 0.742059 conf 0.3002 rule_sub False live_sub True live [41, 13929, 811, 200023, 140680, 328, 19669] chain [41, 13929, 811, 200023, 140680, 328, 19669] walk [19669, 200023, 2991, 1657, 328, 4969, 84303]
+  fresh1__t00204_005 pos 19258: m 16 a 3 class split g 3 p_fork 0.531594 conf 1.0000 rule_sub False live_sub True live [31, 26, 34, 98326, 10305, 695, 33255] chain [31, 26, 34, 98326, 10305, 695, 33255] walk [31, 26, 34, 22245, 4309, 84, 695]
+  fresh1__t00204_005 pos 19327: m 16 a 1 class agree g 3 p_fork 0.966788 conf 0.9666 rule_sub True live_sub False live [1932, 45290, 430, 25519, 392, 1251, 11410] chain [1932, 17914, 430, 89, 64929, 9144, 17751] walk [1932, 45290, 430, 25519, 392, 1251, 11410]
+  fresh1__t00204_005 pos 19367: m 15 a 4 class split g 2 p_fork 0.566075 conf 0.9939 rule_sub False live_sub True live [200008, 200022, 140680, 328, 41, 26730, 2073] chain [200008, 200022, 140680, 328, 41, 26730, 2073] walk [200008, 200022, 140680, 328, 41485, 34431, 104139]
+  fresh1__t00209_012 pos 19289: m 16 a 2 class split g 0 p_fork 0.735659 conf 0.7356 rule_sub False live_sub True live [5640, 12985, 721, 4234, 430, 451, 695] chain [5640, 12985, 721, 4234, 430, 451, 695] walk [5640, 12985, 695, 33255, 38, 16691, 460]
+  fresh1__t00218_010 pos 19735: m 8 a 1 class split g 0 p_fork 0.943626 conf 0.3633 rule_sub False live_sub True live [29007, 38, 310, 1015, 660, 90282, 186965] chain [29007, 38, 310, 1015, 660, 90282, 186965] walk [29007, 76, 552, 1978, 220, 29007, 198]
+  fresh1__t00218_011 pos 19946: m 8 a 1 class split g 1 p_fork 0.870759 conf 0.8698 rule_sub False live_sub True live [768, 2797, 1780, 831, 3656, 4518, 373] chain [768, 2797, 1780, 831, 3656, 4518, 373] walk [768, 25256, 290, 126518, 12985, 2017, 328]
+  fresh1__t00222_008 pos 16151: m 8 a 4 class split g 4 p_fork 0.662911 conf 0.9201 rule_sub False live_sub True live [41, 13929, 811, 200023, 44970, 13, 8193] chain [41, 13929, 811, 200023, 44970, 13, 8193] walk [41, 13929, 811, 200023, 629, 12640, 220]
+  fresh1__t00222_008 pos 16205: m 16 a 2 class agree g 7 p_fork 0.994827 conf 0.9948 rule_sub True live_sub False live [1110, 27, 3149, 27, 11122, 7561, 190779] chain [1110, 27, 68688, 27, 11122, 7561, 190779] walk [1110, 27, 3149, 27, 11122, 7561, 190779]
+  fresh1__t00222_009 pos 20401: m 16 a 0 class agree g 7 p_fork 0.951110 conf 0.7260 rule_sub True live_sub False live [6737, 29, 80, 12985, 1932, 45290, 430] chain [190779, 766, 294, 98, 766, 28, 26] walk [6737, 29, 80, 12985, 1932, 45290, 430]
+  fresh1__t00222_009 pos 20565: m 16 a 5 class split g 5 p_fork 0.723770 conf 0.9996 rule_sub False live_sub True live [1932, 45290, 430, 94, 392, 555, 20528] chain [1932, 45290, 430, 94, 392, 555, 20528] walk [1932, 45290, 430, 94, 392, 37875, 14]
+  fresh1__t00239_010 pos 19241: m 16 a 2 class agree g 7 p_fork 0.991882 conf 0.9919 rule_sub True live_sub False live [9830, 1110, 82435, 430, 25519, 392, 10964] chain [9830, 1110, 5112, 756, 68688, 5580, 2746] walk [9830, 1110, 82435, 430, 25519, 392, 10964]
+  gen1__book_de_000@20565+1600 pos 20995: m 5 a 0 class split g 0 p_fork 0.620802 conf 0.1810 rule_sub False live_sub True live [15059, 5651, 90970, 1045, 22478, 263, 14362] chain [15059, 5651, 90970, 1045, 22478, 263, 14362] walk [42036, 22017, 310, 1022, 3752, 24, 3645]
+  gen1__book_de_000@20565+1600 pos 21338: m 7 a 0 class split g 0 p_fork 0.888869 conf 0.8797 rule_sub False live_sub True live [26719, 3752, 1956, 24014, 8995, 715, 174141] chain [26719, 3752, 1956, 24014, 8995, 715, 174141] walk [10555, 138029, 1956, 27832, 24, 5780, 24]
+  gen1__book_de_000@20565+1600 pos 21794: m 4 a 3 class agree g 4 p_fork 0.952434 conf 0.9613 rule_sub True live_sub False live [4112, 3949, 25197, 330, 22944, 96, 1956] chain [4112, 3949, 25197, 335, 161426, 141339, 74690] walk [4112, 3949, 25197, 330, 22944, 96, 1956]
+  gen1__book_de_000@20565+1600 pos 22121: m 8 a 0 class split g 0 p_fork 0.943560 conf 0.1465 rule_sub False live_sub True live [71890, 16521, 15760, 5651, 32854, 401, 7748] chain [71890, 16521, 15760, 5651, 32854, 401, 7748] walk [27925, 71165, 24, 1124, 63017, 24, 10751]
+  gen1__book_de_000@20565+1600 pos 22162: m 4 a 6 class split g 4 p_fork 0.891318 conf 0.9464 rule_sub False live_sub True live [4112, 3949, 25197, 335, 24014, 531, 4005] chain [4112, 3949, 25197, 335, 24014, 531, 4005] walk [4112, 3949, 25197, 335, 24014, 531, 96]
+  gen1__book_en_a_000@5332+1600 pos 6746: m 5 a 0 class split g 0 p_fork 0.768924 conf 0.7117 rule_sub False live_sub True live [3049, 63515, 341, 140076, 12506, 38, 622] chain [3049, 63515, 341, 140076, 12506, 38, 622] walk [23666, 618, 177004, 24, 341, 198, 48]
+  gen1__book_fr_000@27634+1600 pos 28682: m 3 a 3 class split g 3 p_fork 0.716517 conf 0.9831 rule_sub False live_sub True live [334, 1511, 2459, 532, 18575, 1447, 198] chain [334, 1511, 2459, 532, 18575, 1447, 198] walk [334, 1511, 2459, 1297, 518, 198, 311]
+first step mismatches L1chat:
+  fresh1__t00204_004 pos 18228: m 5 a 2 class split g 2 p_fork 0.770962 conf 0.7704 rule_sub False live_sub True live [73989, 7585, 84970, 30, 26, 18783, 290] chain [73989, 7585, 84970, 30, 26, 18783, 290] walk [73989, 7585, 26, 6394, 1451, 641, 21374]
+  fresh1__t00209_012 pos 19289: m 16 a 2 class split g 0 p_fork 0.729598 conf 0.7296 rule_sub False live_sub True live [5640, 12985, 721, 4234, 430, 451, 695] chain [5640, 12985, 721, 4234, 430, 451, 695] walk [5640, 12985, 695, 33255, 38, 16691, 460]

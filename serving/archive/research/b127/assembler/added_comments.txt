@@ -1,0 +1,139 @@
+kernels/ops/attention/__init__.py:430: [51]         # FP8 wgmma and CTA clusters: Hopper only.
+kernels/ops/attention/muse_spark_qk_norm_rope_store.py:315: [84]             # One row count that is a multiple of 16 (always within 16 counts) and,
+kernels/ops/attention/muse_spark_qk_norm_rope_store.py:316: [65]             # unless heads is a multiple of 16, one that is not.
+kernels/ops/attention/muse_spark_verify_attention.py:23: [81] # Fixed by the kernels: tokens per request, head width, query heads per KV head.
+kernels/ops/attention/muse_spark_verify_attention.py:27: [62] # Muse Spark's sliding window; lean8s splits it over 16 CTAs.
+kernels/ops/attention/muse_spark_verify_attention.py:30: [87] # fp32 per cluster for the cross-cluster merge: 128 query rows x (64 + max, sum, pad).
+kernels/ops/attention/muse_spark_verify_attention.py:32: [87] # Sliding layers take one cluster per request and KV-head pair; larger is faster while
+kernels/ops/attention/muse_spark_verify_attention.py:33: [37] # all fit the first wave (measured).
+kernels/ops/attention/muse_spark_verify_attention.py:35: [92] # attn8w (two consumers on alternate key tiles) wins on long per-CTA key ranges (measured).
+kernels/ops/attention/muse_spark_verify_attention.py:38: [68] # Kernel merge_global takes at most this many clusters per request.
+kernels/ops/attention/muse_spark_verify_attention.py:99: [87]     # lean8s (2 clusters of 16 small CTAs per KV head) wins while all run in the first
+kernels/ops/attention/muse_spark_verify_attention.py:100: [23]     # wave (measured).
+kernels/ops/attention/muse_spark_verify_attention.py:129: [88]         # attn8 and attn8w have the same footprint, so one occupancy query serves both.
+kernels/ops/communication/muse_spark_all_gather.py:35: [85] # SM90 pays the [M, N] gather inline: at TP8, 8192 wide, it outgrows the GEMM saving
+kernels/ops/communication/muse_spark_all_gather.py:36: [51] # past 64 rows (measured, H200); TP4 not measured.
+kernels/ops/layernorm/muse_spark_rms_norm.py:24: [81] # torch's kernel: 128 threads x 4-element chunks per row (layer_norm_kernel.cu).
+kernels/ops/layernorm/muse_spark_rms_norm.py:26: [72] # Register budget: x and the weight for 16 chunks per thread at H 8192.
+kernels/ops/layernorm/muse_spark_rms_norm.py:28: [84] # torch's vectorized path needs vec_size * sizeof(bf16) alignment on every pointer.
+kernels/ops/layernorm/muse_spark_rms_norm.py:30: [89] # Measured on H100 after a GEMM: faster up to here at H 4096 and 8192, not always above.
+kernels/ops/layernorm/muse_spark_rms_norm.py:57: [43]     # No autograd: the op has no backward.
+kernels/ops/moe/__init__.py:360: [59]         # BF16 wgmma with TMA weight streams: Hopper only.
+kernels/ops/moe/muse_spark_expert_lending.py:16: [88] # A lent expert's routes are split by row index modulo this (the kernels' kSplitUnits).
+kernels/ops/moe/muse_spark_expert_lending.py:18: [77] # Loans a rank takes part in per pass: the kernels' kMaxLent / kMaxBorrowed.
+kernels/ops/moe/muse_spark_expert_lending.py:21: [54] # An id no route has: an unused (expert, split) pair.
+kernels/ops/moe/muse_spark_nvfp4_experts.py:22: [56] # Fixed by the kernel: one EP8 rank of Muse Spark Open.
+kernels/ops/moe/muse_spark_nvfp4_experts.py:26: [80] # The kernel's post-expert RMSNorm: weight first, then normalize with this eps.
+kernels/ops/moe/muse_spark_nvfp4_experts.py:28: [74] # Tokens per launch (kernel MAXM): route lists must fit in shared memory.
+kernels/ops/moe/muse_spark_nvfp4_experts.py:31: [61] # Rows of a route-row launch (that build's MAXM); arbitrary.
+kernels/ops/moe/muse_spark_nvfp4_experts.py:33: [74] # Kernel SCRATCH_PAIRS: rows per copy of the row scratch, in every build.
+kernels/ops/moe/muse_spark_nvfp4_experts.py:35: [79] # Kernel LAUNCH_FILL_ROWS: rows laid out before the next token opens a launch.
+kernels/ops/moe/muse_spark_nvfp4_experts.py:37: [69] _LAYOUT_CHUNK_TOKENS = 256  # kernel CHUNK_TOKENS (route-row layout)
+kernels/ops/moe/muse_spark_nvfp4_experts.py:38: [50] # Kernel WMAXN: routes of the widest expert pass.
+kernels/ops/moe/muse_spark_nvfp4_experts.py:40: [90] # Kernel TILE_PAD_ROWS: padding rows of a launch's packed operand tiles (kernel-checked).
+kernels/ops/moe/muse_spark_nvfp4_experts.py:50: [67] _SENTINEL = -1  # 0xFFFF in the BF16 scratch rows: not written yet
+kernels/ops/moe/muse_spark_nvfp4_experts.py:51: [51] _CTRL_INTS = 1024  # the kernel's control counters
+kernels/ops/moe/muse_spark_nvfp4_experts.py:52: [70] # Kernel WMIN: the tokens an expert needs to take the wide-tile path.
+kernels/ops/moe/muse_spark_nvfp4_experts.py:54: [82] # Kernel MAX_CALL_TOKENS of the multi-pass build (its 64 (expert, pass) entries).
+kernels/ops/moe/muse_spark_nvfp4_experts.py:56: [65] # Kernel MAX_CTAS: the persistent grid its schedule arrays hold.
+kernels/ops/moe/muse_spark_nvfp4_experts.py:58: [82] _GRANULE_BYTES = 1152  # 16 rows x 128 columns: 1024 B of codes + 128 B of scales
+kernels/ops/moe/muse_spark_nvfp4_experts.py:59: [86] # Kernel RMAX: bank rows after the local experts, for copies of other ranks' experts.
+kernels/ops/moe/muse_spark_nvfp4_experts.py:61: [85] # Kernel replica table: the count, then an entry per replica row of each of 8 ranks.
+kernels/ops/moe/muse_spark_nvfp4_experts.py:63: [81] # Larger calls run as route-row launches, which do not move experts to replicas.
+kernels/ops/moe/muse_spark_nvfp4_experts.py:78: [56]     no_replicas: torch.Tensor  # an empty replica table
+kernels/ops/moe/muse_spark_nvfp4_experts.py:111: [93]     # Up to 32 tokens: builds without the wide-tile path. Bounds are capacities, not tuning.
+kernels/ops/moe/muse_spark_nvfp4_experts.py:173: [66]     # A zero block scale zeroes the block whatever its codes are.
+kernels/ops/moe/muse_spark_nvfp4_experts.py:185: [118]     # bit positions (m, e0, e1, s) per code: a0 in place, a1 / a2 rotated left by 10 / 13, a3 via the multiply spread
+kernels/ops/moe/muse_spark_nvfp4_experts.py:196: [40]     # word: int32 [n_mt, 8p, 8j, 32, 4]
+kernels/ops/moe/muse_spark_nvfp4_experts.py:199: [40]     )  # j = 2 G' + jj: granule 4p + G'
+kernels/ops/moe/muse_spark_nvfp4_experts.py:200: [78]     # scales: [n_mt, 8p, 32 lanes, 8j, 2 (rows g, g+8)] of block 32p + 4j + c
+kernels/ops/moe/muse_spark_nvfp4_experts.py:325: [75]         # Launches filled with local routes (a row per route), not tokens.
+srt/arg_groups/layernorm_sp_hook.py:50: [75]         # Every part but a pass's last is a whole number of rows per rank.
+srt/arg_groups/layernorm_sp_hook.py:56: [71]         # The parts read the request-to-token table at their own rows.
+srt/arg_groups/layernorm_sp_hook.py:58: [52]         # The parts are cut from one TP-wide batch.
+srt/arg_groups/layernorm_sp_hook.py:68: [65]         # The outboxes are sized by the largest prefill forward.
+srt/arg_groups/layernorm_sp_hook.py:70: [70]         # A sum over the ranks in rank order is not the all-reduce's.
+srt/arg_groups/layernorm_sp_hook.py:72: [63]         # CUDA IPC maps a rank's device memory into its peers.
+srt/arg_groups/layernorm_sp_hook.py:86: [90]         # A lent route joins another rank's sum: rounding depends on the batch's routing.
+srt/arg_groups/layernorm_sp_hook.py:88: [66]         # Borrowers read the owners' weights in place on the GPU.
+srt/arg_groups/layernorm_sp_hook.py:112: [89]         # Lending and replicas need the NVFP4 expert kernel: NUM_LOCAL_EXPERTS per rank.
+srt/arg_groups/layernorm_sp_hook.py:246: [85]         # Marlin experts stay on their rank: SP gathers their input, reduce-scatters
+srt/arg_groups/layernorm_sp_hook.py:247: [41]         # their output, no A2A dispatch.
+srt/entrypoints/api_contract.py:11: [83] # A JSON parser yields exact `int`; `bool` is an int subclass the decoder rejects.
+srt/entrypoints/api_contract.py:24: [94] # The generated decoder checks token ids one Python call each (about 9 ms at 80K ids); ids it
+srt/entrypoints/api_contract.py:25: [95] # would accept become the accepted [] in the same key position, so only its own errors remain.
+srt/entrypoints/engine.py:1922: [91]     # Lazy loading loads a kernel at first launch, serialized with running kernels: beside
+srt/entrypoints/engine.py:1923: [67]     # an SP eager collective waiting for another rank, a deadlock.
+srt/environ.py:1009: [91]     # Muse Spark NVFP4 experts on Hopper: one persistent kernel per EP rank of 32 experts;
+srt/environ.py:1010: [52]     # other shapes, or False, run the Marlin chain.
+srt/environ.py:1571: [91]     # Muse Spark on Hopper: one kernel per 8-token verify attention block (QK-norm, FP8 KV
+srt/environ.py:1572: [76]     # write, attention, output gate); otherwise, or False, the stock chain.
+srt/environ.py:1576: [95]     # Split the unquantized DFLASH draft fc over the draft TP ranks and all-gather the slices.
+srt/environ.py:1591: [91]     # "rng": only the startup probes and the sites that draw random numbers; deterministic
+srt/environ.py:1592: [81]     # decisions are computed alike on every rank. Set "all" if TP ranks diverge.
+srt/layers/layernorm_sp_pipeline.py:102: [83]         except BaseException as error:  # re-raised by run() on the calling thread
+srt/layers/layernorm_sp_pipeline.py:123: [83]             except BaseException as error:  # outside the part's body: same report
+srt/layers/muse_spark/muse_spark_expert_lending.py:24: [44] # Arbitrary; twice what one donor may lend.
+srt/layers/muse_spark/muse_spark_expert_lending.py:28: [64] # Four 128-route passes; from a time model on recorded routing.
+srt/layers/muse_spark/muse_spark_expert_lending.py:30: [89] # The borrowed call's fixed cost in routes of expert work (measured), once per borrower.
+srt/layers/muse_spark/muse_spark_expert_lending.py:35: [38]     expert: int  # physical expert id
+srt/layers/muse_spark/muse_spark_expert_lending.py:38: [68]     # Rows with index % _SPLIT_UNITS below this go to the borrower.
+srt/layers/muse_spark/muse_spark_expert_lending.py:46: [79]     # taken[rank][local][split - 1]: the routes a split moves to the borrower.
+srt/layers/muse_spark/muse_spark_expert_lending.py:67: [83]         # Twice the routes to move, once the borrower has paid for its extra call.
+srt/layers/muse_spark/muse_spark_expert_lending.py:76: [81]             # The split that fits evenly spread routes; its exact routes decide.
+srt/layers/muse_spark/muse_spark_expert_lending.py:81: [74]             # Unevenly spread routes can exceed the gap: no uphill loans.
+srt/layers/muse_spark/muse_spark_expert_lending.py:108: [76]     # Packed-layout rows, one per borrowed expert, and every slot's scales.
+srt/layers/muse_spark/muse_spark_expert_lending.py:162: [81]     # Destroying it unmaps every peer's tables: it lives as long as the process.
+srt/layers/muse_spark/muse_spark_expert_lending.py:216: [83]     # Touch every peer table: peer access to a mapping is set up at its first use,
+srt/layers/muse_spark/muse_spark_expert_lending.py:217: [45]     # else at the first loan from that rank.
+srt/layers/muse_spark/muse_spark_expert_lending.py:229: [83]     # Behind all issued work: the last borrowed call is then done with the tables.
+srt/layers/muse_spark/muse_spark_expert_lending.py:317: [81]         # Exact with one loan; rows holding both borrowed experts take one slot.
+srt/layers/muse_spark/muse_spark_expert_replicas.py:18: [78] # Divisible by every tie size up to 8 ranks, so a tie's shares stay integers.
+srt/layers/muse_spark/muse_spark_expert_replicas.py:20: [56] # Fixed-point scale of the per-batch-size step weights.
+srt/layers/muse_spark/muse_spark_expert_replicas.py:22: [82] # The pass's last rows build the table (a prompt's opening routes unlike decode).
+srt/layers/muse_spark/muse_spark_expert_replicas.py:23: [13] # Arbitrary.
+srt/layers/muse_spark/muse_spark_expert_replicas.py:28: [87]     # The rank's packed experts, then replica rows; the layer's tables view the first.
+srt/layers/muse_spark/muse_spark_expert_replicas.py:33: [67]     # The kernel's replica table: empty until the rows are filled.
+srt/layers/muse_spark/muse_spark_expert_replicas.py:100: [49]     # Rule order: most routed first, ties by id.
+srt/layers/muse_spark/muse_spark_expert_replicas.py:111: [52]     # [experts, steps], and per rank [ranks, steps]
+srt/layers/muse_spark/muse_spark_expert_replicas.py:114: [63]     # Exact in float64: every credit sum stays far below 2^53.
+srt/layers/muse_spark/muse_spark_expert_replicas.py:123: [84]     # Per expert: the credit of the steps routing to it where its owner is busiest.
+srt/layers/muse_spark/muse_spark_expert_replicas.py:132: [81]         # Ranks with a free row other than each rank itself (an expert's owner).
+srt/layers/muse_spark/muse_spark_expert_replicas.py:147: [64]         # Only the steps routing to the new replica can change.
+srt/layers/muse_spark/muse_spark_expert_replicas.py:180: [85]         # Rows a request adds to a decode step: the draft block the target verifies.
+srt/layers/muse_spark/muse_spark_expert_replicas.py:196: [87]     # Behind the copies in stream order: a call reads the table and the rows together.
+srt/layers/muse_spark/muse_spark_fp4_moe.py:60: [70]     # The persistent expert kernel has one post-expert norm built in.
+srt/layers/muse_spark/muse_spark_fp4_moe.py:159: [84]         # The persistent kernel's fixed shape: an EP rank of 32 experts, 4096 wide,
+srt/layers/muse_spark/muse_spark_fp4_moe.py:160: [34]         # top-8, BF16, on Hopper.
+srt/layers/muse_spark/muse_spark_fp4_moe.py:200: [85]         # Every rank's expert scales, by physical expert id; set after loading under
+srt/layers/muse_spark/muse_spark_fp4_moe.py:201: [39]         # --layernorm-sp-lend-experts.
+srt/layers/muse_spark/muse_spark_fp4_moe.py:204: [85]         # Every rank's experts_w13 / experts_w2, set with the scales; the peers' are
+srt/layers/muse_spark/muse_spark_fp4_moe.py:205: [46]         # views of their memory, not buffers.
+srt/layers/muse_spark/muse_spark_fp4_moe.py:208: [66]         # Set after loading under --layernorm-sp-expert-replicas.
+srt/layers/muse_spark/muse_spark_layers.py:33: [80]     # The JIT kernel is bit-identical to torch's fused kernel where it applies.
+srt/layers/muse_spark/muse_spark_nvfp4_moe.py:151: [90]         # The loader frees the previous layer's native tensors after its packing: release
+srt/layers/muse_spark/muse_spark_nvfp4_moe.py:152: [75]         # them first, or a packed tensor carved from such a block pins it.
+srt/layers/muse_spark/muse_spark_nvfp4_moe.py:162: [80]         # Marlin carries one global scale per expert: the gate column of w13's.
+srt/layers/muse_spark/muse_spark_nvfp4_moe.py:170: [85]             # The layer's tables are the banks' first rows: one copy of the experts.
+srt/model_executor/runner/base_cuda_graph_runner.py:58: [79]         # A collection can finalize a Triton kernel; unloading its module on a
+srt/model_executor/runner/base_cuda_graph_runner.py:59: [73]         # capturing stream is not permitted and invalidates the capture.
+srt/model_executor/runner_backend/full_cuda_graph_backend.py:218: [75]         # Captured kernels can read tensors owned only by the dummy batch.
+srt/models/dflash.py:785: [88]             # Replicated rows: each rank projects its columns, the gather rebuilds rows
+srt/models/dflash.py:786: [85]             # (SINGLE_GROUP); an SP pass's rows take the whole weight on their rank.
+srt/models/dflash.py:794: [93]             # Rows an SP pass did not project; the cap is arbitrary, larger gathers take the
+srt/models/dflash.py:795: [39]             # NCCL path (same values).
+srt/models/dflash.py:865: [75]             # Rows an SP pass projected on their ranks (shard_projection).
+srt/models/muse_spark.py:138: [52]     topk_scores: torch.Tensor  # [rows, top_k] fp32
+srt/models/muse_spark.py:139: [71]     topk_ids: torch.Tensor  # [rows, top_k] int32, physical expert ids
+srt/models/muse_spark.py:1569: [82]             # The parts swap this backend's metadata and write rows of their own.
+srt/models/muse_spark.py:1619: [79]         except Exception as error:  # filter_batch names the fields it refuses
+srt/models/muse_spark.py:2102: [86]         # The JIT RMSNorm builds one kernel per (width, weight) variant at first use.
+srt/speculative/dflash_worker_v2.py:327: [81]         # lookup_plain: the worker's verdict that this batch's verify is a plain
+srt/speculative/dflash_worker_v2.py:328: [52]         # greedy argmax (set before every staging).
+srt/speculative/dflash_worker_v2.py:344: [76]             # The stock walk treats 2 as greedy. Lookup vetoes it because a
+srt/speculative/dflash_worker_v2.py:345: [74]             # filtered batch can still take the sparse sampling verifier.
+srt/speculative/dflash_worker_v2.py:747: [82]         # Processors, penalties and masks see one request state at every row of a
+srt/speculative/dflash_worker_v2.py:748: [79]         # verify block; stop strings and a session's next prompt are taken per
+srt/speculative/dflash_worker_v2.py:749: [76]         # committed block. With any of them the emitted text depends on the
+srt/speculative/dflash_worker_v2.py:750: [32]         # proposals: no lookup.
+srt/speculative/dflash_worker_v2.py:788: [85]         # The runner retains this output per graph key, including its exact lattice.

@@ -1,0 +1,15 @@
+PL9q31 (= consensus gate + the barrier) FULL ladder, runs right after chain30 by research/b125/chain31.sh (read it).
+Tree: research/b125/q31/tree-cand31   Patch: patch-PL9q31.diff (399,971 B, sha256 ae3519153e7e10f3)
+Already in: 50 unit tests (research/b125/q31/pytest-q31.out); stress research/b125/q31/stress8-q31.out (0 wrong of 72,000
+while the unfixed control research/b125/q31/stress8-ctl-q27.out had 251).
+Status lines "b125-chain31 ..." in rig/logs/chain-pl.status. Result files:
+  rig/logs/b125-31-lat.out                                    latency of two searches + apply in a CUDA graph, alone on the GPU
+  research/b127/consensus-ref/live-cand31.txt (+ rig/logs/b125-31-live.out)   live replay: outputs exact; kernel == offline CONSENSUS rule step by step
+  rig/logs/b125-31-L1s.out, -L1t.out, -L1cmpsim.out            4 ranks, simulated acceptance, lookup on / off, compare
+  rig/logs/b125-31-L2r.out                                    rungs 1 / 4 / 16
+  research/b118/aab31-cand31/ (+ rig/logs/b125-31-aab.out)    real weights, turn t00222/009, W / A / B on a fresh server
+  rig/logs/b125-31-L2x32.out                                  soak, 32 conversations
+Criteria: as for PL9q26, plus: live replay must say kernel == consensus rule at every step (FORK_AGREE 0.999, FORK_SPLIT 0.5)
+with outputs exact; lookup latency inside the graph at 32 requests: typical history under ~100 us, periodic under ~300 us
+(break-even for the consensus gain is 0.87% of a step, i.e. ~260-390 us at 16-32 users).
+Write research/b127/ladder/VERDICT-q31.md. Expected completion about 22:10 UTC.
