@@ -1,0 +1,379 @@
+# Lab log extract (technical results from the job log)
+
+These are the lab and run results from the working job log, in time order, with the queue, quota and polling
+text removed. Each line names a lab or build and gives the knobs it varied ("tests:"), the measured effect and
+the verdict.
+
+How to read the numbers and labels:
+- **Signs:** numbers are time changes (+ = slower) unless they say speedup or ratio (base / variant).
+- **Where measured:** "g80" / "grid 80" = the local H100 run with 80 CTAs (our H200 emulation); "native" =
+  the local H100 at full width; "H200" = the judge.
+- **Dates:** taken from the nearest judge job, so a line may sit one day late. Times are UTC where recorded.
+- **Names:** variant names are build flags (see RESEARCH.md); E=2/3/4 = local experts touched (bs-1 D1K labs).
+
+## Oct 27
+
+- lab56 tests: v122: earr, earr1, eacd, eacd1, ftb, fteacd
+- lab57 tests: v122: nocnt, ids8, ncid, itb, itnc
+- lab58 tests: v123: nocnt, edisp, ednc, l2src, itl2, fted
+- lab59 tests: v123: nocnt, stag, ltnc, all3, itall
+- lab60 tests: v123: allt, alltnc, i2, rt
+- lab61 tests: v124: bs (BSTAGE), bsnc, i2bs
+- lab62 tests: v125: wcB/wcC/wcD W cost retune, itwcB
+- lab63 tests: v126 = v125 + wcD; ng, nocnt, ngnc, itng
+- lab64 tests: v126: dq4, dq9, grab2, np6, dq2g2
+- lab64 result: dq4 +0.29%, dq9 +0.38%, grab2 +0.61%, np6 +0.10%, dq2g2 +0.54% (all worse); base v126 scored 2.2394 (d1 2.738 d16 1.966 d32 1.642 v1 2.123 v16 2.476 v32 2.716) = new best
+- lab65 tests: v127 base=v126: wg (WGATE), wg1 (WGATE1), pb (PBST), wgpb, ftwg, i2pb
+- lab65 result: wg +16.0%, wg1 +14.8%, pb +3.9%, wgpb +22.1% (all much worse); base scored ~v126
+- lab66 tests: v127: pad32, alltx, d1b, dqs4, tlbw, dqs2
+- lab66 result: pad32 +0.62%, alltx +1.72%, d1b +0.42%, dqs4 +1.62%, tlbw +0.29%, dqs2 +0.84% (all worse); base scored 2.2129
+- lab67 tests: v127: i2 (B by class), pc1, dq13, nolt, i2pc1, dq19
+- lab67 result: pc1 +0.24%, dq13 -0.15%, nolt +0.09%, dq19 +0.04% (noise); H200 i2: ph0 switch B 0.29, ph1 switch B 0.93-0.97 (d16n 3.67 us/CTA, v1 3.04, d32 2.74, v16 2.47), ph1 first 1.1-1.6
+- lab68 tests: v127: ina, inazna, i2, i2ina(+zna), inalt5, inanc
+- lab68 result: ina +0.38%, inazna +0.66%, inalt5 +0.92%, inanc +0.63% (worse); i2ina ph1 switch B 0.91-0.95 (unchanged)
+- lab69 tests: v127: htl, dq10, dq10ht, d3, i2dq10, i2htl
+- lab69 result: htl +0.75%, dq10 -0.43% (d16n -1.6, v1 -1.6, d32 -0.9, d16 +2.2; ph1 switches 3.8 -> 1.0/CTA), dq10ht +0.01%, d3 +0.30%
+- lab70 tests: v127: dq10a, dq11, dq11a, wt, i2dq11a
+- lab70 result: dq10a -0.53%, dq11 -0.68%, dq11a -0.68% (d16n -2.2, v1 -2.2, no W-shape regression); H200 W stages compute-bound: wait ~140 cycles, compute N32 ~1000, N48 ~1110, N64 ~1290
+- lab71 tests: base v128: dq12, p04, p08, i2, dq10
+- lab77 tests: v128: edisp, edisp4, wu (W-unit breakdown), ws (per-warp A item), fted
+- lab78 tests: v129 = v128 + WBLK/WPOOL/W2ST flags + MOE_WU: wblk, wbwc1 (WC 144/170/186/200), wbpl (WBLK+WPOOL), wuwb, wu
+- lab76 tests: v128: noe2, noe2lts, ftb, ftlts, ftnoe2
+- lab79 tests: v129: wce (compact W epilogues), wcebk (+WBLK), wcebp (+WBLK+WPOOL), wuce (W-unit trace), wsce (per-warp A item trace)
+- lab80 tests: v129: wp2, wp4, wp6 (WPOOL: dynamic pool per CTA in W phases), wp4ce (+WCE), i2wp4
+- lab81 tests: v129: fa (FIRSTA), fawce, fawp4, fcw (FIRSTA+WCE+WPOOL=4), i2fa
+
+## Oct 28
+
+- lab84 tests: WC recalibration 158/202/230/270, +WCOLD, mid 156/194/220/258, +WCE
+- lab85 tests: v130: PSLOT warpgroup-private W slots N<=32; wu / pswu W-unit traces; bwss steady-state BW probe
+- lab86 tests: base v131 = v128 + PSLOT + PSLOTE; nops, pswu, wcm, peo
+- lab87 tests: v132 = v128 flags: wsc per-phase cycles/ns, wscst +STAG, stag, stag7, e2wce
+- lab88 tests: v132: edisp1 = EDISP with only warp 7 dry, e1e2w, ftb, fted1
+- lab89 tests: v132: ps, pswa/pswb = PSLOT + WC retunes, wch = WC48/64 up, e2w
+- lab90 03:30 (v132: DBG_A5T byte-savings timing (1536 / 3072 B less per A unit, wrong results), DBG_A5A unpack ALU cost)
+- lab93 tests: base v134 = per-bs builds; variants now/w16/w32/ctl, cc cold-code analyzer, Ltl traces on the layer routing
+- v134c 06:46 scored (v134 + CMPCT (startup loops not unrolled) + A-only bs<=8 build with every W path compiled out: 4512 instr; H100 d1 -2.0 / v1 -2.4 us vs v134)
+- lab94 tests: base v137 = v134c buckets; variants wce, now (A-only on max<=8 shapes), w16, w16c, w32, w32c, ctl
+- v139 tests: bs<=8 A-only; bs<=16 A-only + MPASS passes of 8; bs<=32 W32 + WCE; full + WCE
+- v139 result: 2.3182 (d1 3.094, d16 2.068, d32 1.629, v1 2.263, v16 2.451, v32 2.687) NEW BEST
+- v138 tests: = v139 but bs<=32 A-only + MPASS: d32 test
+- v138 result: 2.3214 (d1 3.098, d16 2.076, d32 1.657, v1 2.257, v16 2.438, v32 2.668) NEW BEST (MPASS-8 for bs<=32 beats W32 on d32 +1.8%)
+- v140 tests: v139 + A16R for bs 17-32: passes of 16, A16 units with both B halves in registers
+- v140 result: 2.3078 (d32 1.5998 WORSE: A16R loses to MPASS-8; d1 3.124, d16 2.073, v1 2.232, v16 2.449, v32 2.668)
+- lab95 tests: base v138; A-only flag re-tests: a8, a8b ctl, earr, allt, df3, dfn, nocnt, mp, mpnc
+- lab95 result: scored (v138 base) 2.3473 NEW BEST (d1 3.123, d16 2.109, d32 1.663, v1 2.294, v16 2.470, v32 2.696); lab: nocnt -1..-1.6% on A-only shapes, earr -0.3..-1%, allt +2..6% (dead), df3/dfn mixed; controls a8/a8b within 0.3%
+- v141 tests: v138 + NOCNT all builds + EARLYARR A-only builds
+- v141 result: 2.3519 NEW BEST (d1 3.182, d16 2.096, d32 1.675, v1 2.277, v16 2.470, v32 2.693)
+- lab96 tests: base v142 = v141 + merged PSLOT code; full-build W variants: wce, wceb ctl, ps, e2w, pse, wcm; tlw trace v16/v32/Lv32
+- lab97 tests: traces of the compact A-only builds: ta8 d1/v1, ta32 d16/d32, it8 item breakdown
+- lab103 tests: W shapes: AWMIXT, +AWMIX0, +wc10, +WPASSL2; two controls
+- lab104 tests: cold-code cost 'cc' on J8/J16/J32/J128/J256 for base/a8/a32
+- labs 100/101/102 regenerated with startup variants a8st / a32st (CNTATOM+RANKB) and wst (CNTATOM+IDS8+RANKB; H100 J256 trace: first TMA 6.6 -> 5.0 us, U0 11.7 -> 10.4); a8fr/a32fr dropped
+- lab99 tests: IT2 per-item breakdown with TRACE_SMEM stamps on J8 / J16+J32
+
+## Oct 30
+
+- v150c tests: v150 + WU2 WSLOTU MOE_SUSP all buckets
+- v150c result: 2.3617 NEW BEST (d1 3.174, d16 2.100, d32 1.663, v1 2.332, v16 2.479, v32 2.707)
+- v151 tests: hybrid: v150c for bs<=32 + alygg77/vjeux Apache-2.0 MAIN kernel for bs>32
+- v151 result: 2.4092 NEW BEST (d1 3.162, d16 2.091, d32 1.672, v1 2.290, v16 2.641, v32 2.925)
+
+## Nov 2
+
+- lab170 tests: probe: launch/chain/barrier + d1k nomma/nmnw
+- xlab71 tests: W path bs32 x5 seeds: dbg/useg/xnr (racy timing)
+- lab172 tests: D1K paired: ncw16 / endb3 / n16e3
+- lab174 tests: D1K paired: lean
+- lab175 tests: D1K paired: dqa / lean+dqa
+- v235s tests: v234 + D1_LEAN + D1_DQA + D1_CHOIST
+- v235s scored 2.4300 (d1 3.238 23.87us, d16 2.078, d32 1.666, v1 2.327, v16 2.658, v32 2.969)
+- lab176 tests: D1K comb1p vs d1k, paired 300 reps
+- lab176: comb1p x0.983/0.985/0.993 (E=2/3/4) WORSE -> dead; check's scored shapes 2.4530 (d1 3.273 d16 2.112 d32 1.678 v1 2.365 v16 2.660 v32 2.986)
+- lab177 tests: D1K nc3 / d0d3nc3 / d3nc3 vs d1k, paired 300 reps
+- lab177: nc3 x0.965/0.987/0.994, d0d3nc3 x0.955/0.986/0.996, d3nc3 x0.952/0.984/0.990 (E=2/3/4) WORSE -> claims are not the D1K stream limiter; check scored 2.4298
+- lab178 tests: D1K cwarm2 / cnthint / all3 (cwarm2+cnthint+onegen) vs d1k paired 300 reps + end-game traces base / cwarm2
+- lab178: cwarm2 x1.007/0.991/0.988, cnthint x1.006/0.990/0.989, all3 x0.997/0.979/0.974 (E=2/3/4): dead. EG H200 base E=2: done med 15.62 max 16.64, R 16.90, poll exit-R 0.51/0.77/1.28, comb end-exit 1.02/1.02, comb end max 18.94, polls 2/4; cwarm2 end-exit still 1.02
+- v237s tests: v234 + D1K LEAN+DQA+CHOIST+CRED; hybcheck 96/96, freshstress d1 400 clean
+- v237s scored 2.4291 (d1 3.316 23.29us best d1 so far; d16 2.080, d32 1.679, v1 2.280 low draw 65.98us, v16 2.632, v32 2.955)
+- NCW16 on CRED: native +1.9/+0.5/+2.6%, grid80 +2.4/+1.8/+2.8% -> dead
+- lab179 tests: D1K cpoll3 / c3og on CRED + EG traces
+- xlab74 tests: W final pass FINLD
+- 14:06 heldout sub_v239: seed1 32/32, wide777 32/32 pass
+- 15:04 W32 (tools/patch_w32.py, sub_v241: bs<=32 build, 4 weight + 4 x slots of 32 rows, MMAX 32, own scratch; FT_T 32 spilled STACK 12864 -> WGSXR knob): hybcheck 96/96, bs32 grid80 +0.71%, native +1.70% (worse) -> dead
+- 15:14 D1_TMACUT (timing only): native -4% (E=2 -0.9us), grid80 0% -> H200 lab needed before D1K CSC
+- v242s tests: sub_c4f: v234 + D1K PMAX32 LEAN DQA CHOIST CRED CPOLL2 CPOLL3 REDLEAN ONEGEN + FINLD; hybcheck 96/96, freshstress d1 400 / bs256 150 / bs32 150 clean
+- 15:39 v242s scored 2.4586 (BEST; d1 3.343 23.38us, d16 2.115 88.63, d32 1.682 121.29, v1 2.348 60.58, v16 2.658 172.34, v32 2.975 206.83) CI [2.4217, 2.4955]
+- 15:42 SHPB (shared phase code, tools/patch_shpb.py, sub_v243): correct, local +0.2..+3.4% worse -> dead
+- 15:54 D8K probe: D1K E=8 slower per expert than A path at bs8 -> dead
+- 15:58 NS2 (2-slot W ring): native -1%, grid80 +4.8..+8.6% -> dead
+- 16:17 W32b (bs<=32 build: 32-row x slots + MMAX 32, no extra slot = more L1): grid80 +0.02%, native -0.15% -> dead
+- 16:24 BSHAPE: native +3..+6%, grid80 +17..+18% -> dead; W32b neutral; xlab75 (bs128 budget) prepared
+- 16:35 FINPP (sub_v248): grid80 -0.4/-0.8/-0.47%, native mixed; xlab74 = finld / fp / fsh (+bs32 seeds), dry run OK
+- v248s tests: v242 + FINPP; hybcheck 96/96, freshstress bs128/256/32 120 clean
+- 16:45 XSNAP (x producer polls the job's 16 doneAs counters at once): grid80 -0.13/+0.11/+0.26%, native +0.3..+1.0% -> dead
+- 16:52 BARACQ neutral (grid80 +0.15/+0.02/+0.39%)
+- xlab75 tests: bs128 per-segment budget on v242's W path
+- 16:57 EARLYW=3 for bs<=32 build (sub_v251): grid80 +0.62%, native +0.25% -> dead
+- 17:02 D1_CSC implemented: correct, native -1..-1.7%, grid80 +4.5..+5.2% -> dead
+- 17:05 v248s scored 2.4489 (d1 3.345 22.88us, d16 2.093, d32 1.669, v1 2.307, v16 2.663, v32 3.004): within noise of v242s 2.4586 (A-path shapes, same code, -1..-1.7%)
+- lab180 tests: D1K csc / tmacut on all4 base
+- 17:12 sub_v252 (v248 + D1_CSC plumbing: tools/patch_d1csc.py): hybcheck 96/96, freshstress d1 300 clean; heldout running
+- 17:12 sub_v252 heldout: seed1 32/32, wide777 32/32 (candidate if lab180 csc wins)
+- 17:24 DFIN3 bs<=32 (sub_v254): grid80 +1.51%, native +0.53% -> dead
+- 17:27 FINPP H200-confirmed (teammate ab192 in-layer: v32 +0.36, v16 +0.53, d32 +0.56%); sub_v253 (SHPB+FINPP) validated
+- 18:20 icache probe (warm vs cold i-cache, L2 flushed both): W path no effect (grid 80 +-0.3%), bs1 +0.86 us; launch shape cost flat 3.5-3.7 us; store-width probe dead; A-path builds have no CCTL.IVALL; D1K 2 CTAs/SM +28% dead
+- 18:25 sub_v255 = v253 (v242 + SHPB + FINPP) + D1_CSC plumbing (patch_d1csc + embed_d1k): candidate if xlab74 fsh AND lab180 csc win (NOT validated yet)
+- 18:37 WGSFCI sweep (grid 80): 3 stays (1/2/5 noise, 7 +1.5-2%)
+- 18:45 D1_STAG (staggered 2nd start-up TMA, 300/600/1000 ns): native + grid 80 neutral -> dead
+- 18:55 ONESTAGE (one stage body, -20.6% W SASS): =1 spills, =2 (flush first) grid80 +3.5/+5.4/+6.5% -> shelved
+- 18:59 sub_v255 validated: STACK 0, hybcheck 96/96, freshstress cases 4/5/2 clean, heldout seed1 + wide777 32/32
+- 19:04 D1K per-unit profile: switches cheap (430-760 cyc), mma ALU-bound ~1400 cyc/unit, ~4% slack vs DRAM -> no cheap lever
+- 19:07 sub_v256 = v248 + cpoll3-only D1K flags (no REDLEAN/ONEGEN): hybcheck 96/96, freshstress bs128 150 + bs1 300 clean; v255 bs1 freshstress 300 clean
+- 19:18 hot/cold WG pairing (bench/wgsmix.py): mixed +0.8..+4.6% vs uniform avg -> refuted, no rewrite
+
+## Nov 3
+
+- 00:12 lab179 done: all4 >= cpoll3 (keep v248 flags); tmacut x1.02 -> no D1K CSC
+- 00:34 lab180 done: D1_CSC x0.985-0.989 (slower) -> v252/v255 dropped; xlab74 + xlab75 FAILED (illegal address at setup)
+- 01:47 xlab76 (sub_xlab76.py: base / gc (GATHC) / gcef (GATHC+EFIN2) / useg; crash-diagnosable harness)
+- xlab77 tests: XORD xo1 / xo2 / dbg / xo1dbg
+- 02:10 EPSM-9 timing-only grid80 vs v263: -0.43/-0.23/-0.18% -> EPSM ceiling small, parked
+- xlab78 tests: WGSA1 116/120/124 vs 112; bs128 x3, bs256 x3, bs192
+- 02:25 xlab77 done: XORD xo1 +0.62 / xo2 +0.10% (cons-st0 -2 us, end unchanged) -> dead
+- 02:33 xlab78 done: WGSA1 116/120/124 -> +0.88/+2.01/+2.55% (worse, monotonic)
+- xlab79 tests: WGSA1 108/104/100 vs 112
+- 02:49 xlab79 done: WGSA1 108/104/100 -> -0.27/+0.05/+0.62% total; bs32 s41001 a100 -5.3% (!), bs256 a100 +3% -> per-bs tables
+- tlab1 tests: RTCOST table sweep a104/a96/a88/a108/aw95/aw105/b92/b108; bs32x3, bs128x2, bs256x2
+- 03:01 tlab1 done: bs128/256 base tables optimal; bs32 a88 -3.6/-2.2%, b92 -1.2/-1.9% (mixed-N seeds)
+- tlab2 tests: bucket-0 sweep a96/a88/a80/a72/a96b92/a88b92/a88b84/a88w105/w110/b84; bs32 x6, bs40
+- 03:14 tlab2 done: bucket0 a88b92 -2.09% (7 seeds) -> sub_v270
+- 03:14 tlab3 (check sub_tlab3.py on v270: buckets 2/3 per-entry A16/A24/A32/A64 +-5%, B16 +-5%)
+- 03:14 v270s (scored sub_v270: v248 + RTCOST bucket0 a88b92; validated hybcheck 96/96, freshstress, heldout)
+- tlab4 tests: on v270: bucket0 per-entry A16/A24/A32 B16/B24 +-~7%
+- xlab81 tests: on v271: EREL 2/4 (weight slot freed before decode), PFL2 4 (L2 prefetch 4 stages ahead), useg base / usegE2; bs32 x2, bs128 x2, bs256 x2
+- xlab80 tests: on v248+SMID stamps: dbg; are late phase-A CTAs slow-class SMs on the H200?
+- 04:30 xlab81 done: EREL 2/4 +0.6/+1.0% (worse), PFL2 4 +11.6% (dead); xlab80 done: late phase-A CTAs not SM-class related on H200
+- xlab82 tests: on v270: useg with fixed 16-seg view + stage-completion timeline; grid 126/120/112 absorption test; bs32 x2, bs128 x2, bs256 x2
+- xlab84 tests: on v272 (W32 patch, prod W32 off): useg timeline (full grid), w32 (4 slots), w32n3 (3 slots, 32-row x), w32useg; bs32 x3 + bs24 for W32, bs128/256 x2 for timeline
+- 05:23 xlab87 (check sub_xlab87.py on v276 (W32 + PBRT patches, prod off): pbrt (phase as run-time value: shared stage loops, -21% SASS), useg base timeline, w32n3 (MMAX32 + 32-row x, 3 slots) replication, w32n3p; bs32 x4, bs128 x2, bs256 x2)
+- jlab1 tests: JOBC=2 (job start cost at n-tile changes) sweep JC 48/96/160/240/360 both phases, ja160, jb160; bs32 x3, bs128 x3, bs256 x3, bs192
+- 05:50 jlab1 done: JOBC JC 48..360 within +-0.15% (dead);
+- plab1 tests: on v277: A path vs W MAIN vs W32 at bs 8/12/16/20/24/32; does d16 belong on the W path with the bucket-0 tables?
+- 06:01 plab1 done: A path wins bs8-20 on H200 (bs16 by 6.5-7%), W wins bs24/32 (routing-dependent +-9%); dispatch unchanged
+- 06:07 xlab89 (check sub_xlab89.py on v277: XREL release warp (STACK 8, spills outside loops) xrel B16/T2000, xrelb4, xrelb8t1; bs32 x3, bs128 x2, bs256 x2, bs192)
+- 06:16 xlab89 done: XREL +0.05..+0.29% (dead)
+- 07:37 EPI0 bound (sub_xlab92 local): -1.3% avg grid 80 -> no epilogue offload; CTAOF (sub_xlab93) neutral; BPERM lab sub_xlab94 running
+- 07:46 BPERM (sub_xlab94 local grid 80) +0.6..+2.0% WORSE -> dead; D1K traces running
+- 08:03 EPIPK/EPIRCP ~-0.3% W shapes (grid 80, sub_xlab95/96); sub_v283 = v277 + EPIPK + EPIRCP validating
+- 08:05 EPIPK/EPIRCP native +0.5% bs32 vs grid80 -0.3%: shelved (v283 dropped)
+- 08:25 research: web (Triton MXFP4 twiddle < DQ7; MonoMoE/warp-decode 21-58% peak), MPASS cost d16 2.9%, FWARM/FCI re-sweep optimal
+- 08:44 D1K placement: same kernel, different weight copy +0.4..+1.9% -> judge_local cross-sub noise +-1-2%
+- 08:51 ptxas options (W/A/D1K) dead; placement autotuning dead (D1K spread 0.8% stable but tiny, W noise)
+- 09:35 XFIRST (tools/patch_xfirst.py) + sub_xlab100 (xf1/xf3/ew1/w32 variants) local: all +0.5..+0.9% -> dead
+- 09:55 D1_SUB4 dead: sub_d1ab3 paired sub4 0.980 / sub4w 0.970 / sub2 0.984 (TMA split costs 1.6-3%)
+- 10:06 SS-wgmma dead (replica N16 SS 3155 vs RS 1628 cycles/stage)
+- 10:23 FINREL dead (xlab102: +0.4..+0.55%; gap -0.9 us but first-B waits grow)
+- 11:08 SFIN lab hang (W32 scratch fill at the MAIN offset -> doneAs -1);
+- 11:11 SFIN worse (+2.5..+3.2%, polled final 6.6-20 us after B done);
+- 11:17 SFIN/SFINF dead (+2.7%);
+- 11:24 BIAS: paired-lab variants (even null copies) run ~1.7% slower than the prod module; mkd1ord load-order test running
+- 11:44 v285 switched to SSPR=16 (native +2.65%); validation restarted
+- 11:49 WBREP dead (neutral vs null); W module bias +0.1..+0.6%
+- 11:54 v285 (v277 + D1_SSPR=16) VALIDATED (hybcheck 96/96, freshstress 0/-5/3 x300, heldout 32/32)
+- 12:50 d1ab7 (SSPR base, null 1.0014): DEPTH0=3 +0.8%, ENDX=3 +0.7%, DEPTH=3 +0.4%, ENDD=2 -0.7%, NCLAIM=2 -3.8%;
+- 12:59 d1ab8 (null 1.0031): ENDX=4 +1.83%, DEPTH0=3+ENDX=3 +1.44%, d03x4 +1.10, DEPTH3+ENDX3 +0.91, DEPTH0=4 +0.14;
+- 13:10 d1ab9: ENDX>2 gains native only; grid80 flat/worse (x4 -0.1, x8 -3.5%) -> D1K knobs stay (H200 lab167 agrees)
+- 13:31 d1ab10 grid80: pair5d3 +0.6% (E>=3 +1.8..+3.8, E=2 -0.5), pair(4 slots) -10%; native losses. sub_d1ab11 (H200: null/ncw16/pair5/pair5d3/x4 on SSPR) prepared
+- 13:42 d1ab12: pair ENDX=1 / NSTAT=1 no help; ncw16 +1.3% g80 / +0.95% native
+- v287 tests: v286+EPIPK/EPIRCP
+- 14:08 d1ab14: PAIRSEQ q5d3 +2.6% g80 (E=2 +1.5) / -3.8% native; d1ab11 rebuilt with q5d3;
+- 14:13 d1ab15: q5d3 best (+2.6% g80); v290 = v289 + q5d3 validating
+- 14:18 VALIDATED: v289 (full suite), v287/v288 (hybcheck), v290 (hybcheck + bs1 freshstress x300 + heldout); sub_d1ab11 final dry run OK
+- 14:25 d1ab16: PAIRSEQ+ENDD2 +3.0% g80, +DEPTH0=4 +2.65%;
+- 14:27 v291 = v290 + D1_ENDD=2 (g80 +0.5% over q5d3) validating
+- 14:34 APAIRSEQ (A path) grid80 worse (+0.7/+1.8%): dead.
+- 14:41 d1ab17: PAIRSEQ combos +2.0..+3.1% g80 (q5d3 +2.75, qe2d4 +3.1): equivalent; v291 VALIDATED
+- 14:51 D1K E=2 end chain = last expert's B half 1 (~3.3 us after ph1 start; polls behind in-flight TMA); sub_d1diag2 (paired, both K-half stamps) ready
+- v292 tests: unpaired D1K
+- 15:01 v292 VALIDATED
+- 15:03 v293 (= v287 + q5d3) / v294 (= v287 + BPIPE) validating (no b0: grid-80 judge_local bs32 b0 +1.62% vs W32)
+- 15:05 v293/v294 VALIDATED
+- 15:06 judge_local bs1: v294 (BPIPE) -2.7% g80 / +0.6% native vs v289; v293 (pair) -2.7% / +4.7%
+- 15:12 DMASK (W phase-B stage counters per line) neutral: dead
+- 15:17 d1ab19: NCW16+PMAX16+BPIPE g80 +3.6..3.9% (bp32 best, native +0.56%) -> v294 main D1K candidate
+- 15:21 d1ab20: bp32 +3.5% g80/+0.7% native; pairing doesn't stack with BPIPE; next D1K = NCW16+PMAX16+BPIPE32(+ENDX3)
+- 15:23 v295 VALIDATED
+- 15:24 d1diag3 (v295 D1K traced) dry run OK: done max -0.87 us, comb -0.6 us vs prod;
+- 15:34 PPOLL dead (-3.5..-4.5%); CPOLL2/3 carry ~3% of v295's g80 gain
+- 16:10 RESULTS: v277s 2.4472 (ref); v281s 2.4516 (d32 -3.3%: b0 OUT); v283s 2.4811 (EPIPK/EPIRCP: d32 +1.3, v16 +0.3, v32 +0.9%: KEEP)
+- 16:15 v285s 2.4535 (d1 3.450), v286s 2.4421 (d1 3.391); identical-D1K runs d1 3.331/3.448/3.430: SSPR/NCW16 within noise on H200 single runs
+- 16:18 H200 runs: v289 2.4378 (b0 again -3.7% d32), v294 2.4570, v295 2.4559: NCW16/PMAX16/BPIPE family d1 3.39 (tight) vs SSPR-only 3.450: no H200 gain from BPIPE/NCW16 (grid-80 wrong for D1K). v296 = v285 (SSPR) + EPIPK/EPIRCP validating
+- xlab108 tests: v296 base = SSPR+EPIPK; nul / XL2=1 / XL2=2 / MS1X4
+- 16:35 v296s = 2.5123 (d1 3.438, d16 2.148, d32 1.743, v1 2.339, v16 2.731, v32 3.058; all shapes high = partly a lucky draw; real: SSPR + EPIPK/EPIRCP + W32)
+- xlab109 tests: nul/axdef/dmask/axdm on v296
+- 17:01 v297 (v296 + AXDEF + DMASK + WBREP8 + MS1X4 + XL2=1; long-name hash fix) VALIDATED (STACK 0 MAIN+W32, hybcheck 96/96, freshstress 7 cases, heldout);
+- xlab110 tests: v296 base: nul / RWARM / EARLYW2+GLW+RWARM / EARLYW3+GLW+RWARM; H200 w-tma0 4.6/5.4/6.7 us vs gather loads 2.3/2.8/3.6
+- 17:20 v298 = v296 + EARLYW2 + GLW + RWARM (+ name-hash fix) validating (for use if xlab110 wins)
+- 17:15 d1ab22 rebuilt: perm1 (D1_PERM=1 in-order m-tiles) +1.0% local native;
+- 17:25 v298 (v296 + EARLYW2+GLW+RWARM) VALIDATED; d1ab23: PERM 1/129 +0.6..0.7% native, +0.3..0.5% g80 (small)
+- v299 tests: AXDEF DMASK WBREP8 MS1X4 XL2 EARLYW2 GLW RWARM
+- 17:38 v299 VALIDATED (STACK 0 MAIN+W32, hybcheck 96/96, freshstress 7, heldout);
+- 17:50 analysis: v32/v16 ratio rises with routing weight (light routings = fixed-overhead bound); d32 ratio flat 1.69-1.72 (uniform stream efficiency).
+- 18:20 AXDEF=2 correct but g80 worse (+0.4..+1.3%); parked
+- 20:45 local judge (grid 80, bs32 / 128 / 256): v297 +1.1 / +0.4 / +0.3%, v299 +1.8 / +1.4 / +1.0%, native similar: both dropped
+- 22:13 v300a (= v296 + W:MS1X4) VALIDATED (scratch/validate_v300a.log)
+- 22:56 H200 verdicts: xlab110 RWARM -0.32% KEEP (bs32 -0.60, bs128 -0.43, bs256 +0.02), ew2g +0.18 neutral, ew3g +0.39 DROP; xlab105 WBREP wb4 +0.23 DROP / wb8 +0.16; d1ab22 (prepare >300 s, partial) s9 +0.67% KEEP, perm1 +0.52% KEEP, dep3 +0.34 / s6 +0.39 / s6dep3 -0.06 neutral; xlab108 + xlab109 CRASHED (illegal address, variant unknown; AXDEF ran in-layer fine, -0.45%). v300as (v296+MS1X4) run . Built v305 (RWARM+MS1X4+NSTAT9+PERM1), v306 (RWARM+NSTAT9+PERM1), v307 (RWARM+MS1X4), v309/v310 (q5d3 + RWARM [+MS1X4]) -- validating
+- d1ab26 tests: D1K per-E rule on v314: prod=RT vs null / b296 / p1only / s9only; local dry run 0 mismatches
+- d1ab27 tests: v314 base: NSTATHI 6 / 12 / 16 vs prod 9 for E>=3; local 0 mismatches
+- xlab108f tests: MS1X4 / XL2 rerun
+- xlab111 tests: v315 base: nul / b296w = RWARM+MS1X4 off / norw / noms; fixed harness; local dry run OK
+- 23:55 alab2 (v315 base, A path DQ_PER_CTA 3 / 10 / 16 vs 6 on J4/J8/J12/J16 + layer routings; local dry run OK, H100: dq16 -0.4% J16
+- d1ab28 tests: v314 base: E<=2 static share NSTAT 1 / 3 / 4 vs 2; no local dry run, flag-only
+- 00:47 v317 v318 v319 v320 VALIDATED (full suite)
+- 01:29 v300as DONE: 2.4689 [2.432, 2.506] (d1 3.405 d16 2.081 d32 1.725 v1 2.314 v16 2.667 v32 3.002): MS1X4 production-safe on the H200; ~v296 true mean
+- d1ab29 tests: D1K ENDX 1/3/4 on v321; local endx3 x1.016/1.010/1.007 (E=2/3/4)
+- v321 tests: v296 + per-E NSTAT (2 at E<=2, 9 at E>=3; PERM 37); validated
+- alab3 tests: A path DEPTHF_W (no in-flight cap in A-only phases); local +0.5..+1.9% slower
+
+## Nov 4
+
+- d1ab31 tests: D1_FIRSTSPLIT on v321: first unit as 8 per-warp 4.6 KB pieces on own barriers; tools/patch_d1first.py; local 0 mismatches, neutral as expected on the DRAM-bound H100
+- 09:54 v323 v324 v325 v326 VALIDATED (full suite)
+- d1ab32 tests: FIRSTSPLIT 1 vs 2 on v321; local 0 mismatches
+- 10:06 d1ab29 H200: ENDX 1/3/4 vs 2: -0.21 / -0.38 / -0.60% (E=2: x0.989 / 0.995 / 0.993 vs null 1.005) -> ENDX stays 2 (local +1.6% did not transfer); v322-v325 (with endx3) out
+- 10:20 alab3 H200 TIMEOUT at J16 timing (b32 MPASS; local dry run clean): DEPTHF_W (no A-phase cap) deadlocks on the H200 -> dfw OUT (v326 / v328 out); production keeps DEPTHF=2
+- 10:20 d1ab30 H200: ENDD 2 -0.58% (E=2 x0.991 vs null 1.004), ENDX3+ENDD2 +0.07%, ENDX4+ENDD2 -0.73% -> D1K end zone defaults (ENDX 2, ENDD 1) are the H200 optimum
+- 10:23 v321s 2ce0126b 2.4730 (d1 3.420 d16 2.093 d32 1.712 v1 2.327 v16 2.666 v32 3.010); d1 across runs: new-D1K runs 3.416-3.425 vs unchanged 3.386 (+0.9-1.1%)
+- 10:37 d1ab31 H200: FIRSTSPLIT x0.979 / 0.982 / 0.981 (E=2/3/4) vs null x0.993 / 0.995 / 0.994 -> -1.3% DEAD (8 x 4.6 KB first-unit copies cost more than the earlier start saves); v327 out. 
+- 10:43 W-path knob sweep: xlab112 tests EPITANH / GATHV / WGSFCI 2,4; xlab113 tests FWARM 32,96 / GATHB 16 / WGSREORD 0; local: all within +-0.4% except gb16 +7.9%, reord0 +2.8%
+- 12:11 d1ab32 H200: FIRSTSPLIT 1 x0.985/0.986/0.990, FIRSTSPLIT 2 x0.971/0.974/0.978 (E=2/3/4) vs null x0.997 -> both DEAD (confirms d1ab31). Layer robustness pass closed: synccheck 0 real errors (2 tool false positives with repros scratch/sync/bar_pc.cu, mbar_mw3.cu); racecheck too slow in prepare
+- 12:38 xlab112 H200: EPITANH -1.12% (OUT: accuracy policy), GATHV/WGSFCI neutral; GRP2F local noise (dead)
+- v330 tests: v321 + EPITANH MAIN
+- 12:44 xlab113 H200: FWARM 32/96 neutral, GATHB16 +6.5%, REORD0 +6.1% -> defaults stay
+- 12:52 v330 VALIDATED (STACK 0 MAIN+W32, hybcheck 96/96, freshstress 7x100, heldout 64/64)
+- 12:55 v331 VALIDATED (STACK 0, hybcheck 96/96, freshstress 7x100, heldout 64/64)
+- 12:56 local judge d32 v331 vs v330 (W32 EPITANH): grid80 -0.41%, native -0.06% (small); decide on the layer's ab318 d32 row
+- 13:23 prebuilt v332 (v330 + WGSA wide-N -3%) and v333 (-1.5%) for xlab116's verdict; validating
+- 13:41 v330s ee940516 2.4622 (d1 3.473 d16 2.074 d32 1.698 v1 2.300 v16 2.665 v32 2.974): within run noise of v321s 2.4730 (v1 -1.2% with unchanged A code; v32 -1.2% vs xlab112's paired -1.2% gain);
+- 13:42 alab4 tests: v330q A path: nul / NMTSH / ATANH / both; local grid80 NMTSH -0.40/-0.16 & -0.52/-0.38%, native dry run +-0.5%
+- 13:44 xlab116 H200: wa1 +0.41%, wa15 -0.03%, wa1b1 +0.53% (null -0.10%) -> tables stay; v332/v333 out
+- 13:51 alab4 H200: NMTSH J8 -1.56 J16 -3.68 L8 -1.67 L16 -3.78% (all cases); ATANH small; NMTSH+ATANH only -0.4..-1.4 (layout) -> v335 (NMTSH only) validating for a scored run
+- 13:58 v335 VALIDATED; local alab5 dry run clean (native all within +-1.2%)
+- 13:59 layer ab319 in-layer: NMTSH neutral (d16 +0.03/+0.12, v1 -0.31/-0.29%) -> layout-dependent
+- 14:03 v335s 743d4c35 2.4792 (d1 3.420 d16 2.087 d32 1.710 v1 2.338 v16 2.691 v32 3.025): no d16 jump (lab said -3.7%): NMTSH's lab gain does not carry into the judge's process; within noise of v321s/v330s.
+- 14:04 alab5 H200: NMTSH neutral on replicate (alab4's -3.7% was process-specific); v335 = v330 performance-wise
+- 14:13 v335 nearby sweep (17 shapes bs2-512, local native, checks on): within +-0.8% of v296, no failures; NWPF dead (STACK 8)
+- 14:32 FASTD32 local alab6 dry run: +0.8..+2.5% worse (both copies): skip H200
+- 14:39 INAEL/ZEL local neutral; FASTD32 local loss -> neither sent
+- 14:49 alab7 H200: ATANH within control noise -> not shipped
+- 15:05 Nov 4 xlab118 (H200 CTAOF lab on v335c): total nul +0.05 | ctaof +0.12 | fw63 -0.00 | ctfw +0.26%: CTAOF DEAD (the 64-bit divide CALL in wgs_cta_of is not on the H200 critical path either).
+- 15:40 D1_HALFT (tools/patch_d1halft.py, TIMING ONLY bound: last expert's W2 as 512 half units) paired lab scratch/sub_d1ab30.py local: native x0.999 / 0.995 (E=2/3), ENDX4 x0.977; grid 80 x0.942 / 0.948 (WORSE 5.5%): finer end-zone units double the just-in-time claim round trips. Dead; no H200 check spent.
+- 15:48 v336s (scored: v335 + -DATANH A path + EPITANH in W32; validated full suite)
+- 16:00 v336s = 2.4589 (d1 3.395 d16 2.085 d32 1.706 v1 2.277 v16 2.670 v32 3.010) vs v335s 2.4792: v1 -2.6% (ATANH's b8 build?), unchanged-code shapes d1/v16/v32 -0.5..-0.8% (slow run). NOT adopted; v335 stays the best code.
+- 16:40 d1ab31 (H200): E=2 nul x0.990 | endx1 0.973 | endx3 0.991 | endd2 0.977 (overall nul 0.993, endx1 0.990, endx3 0.994, endd2 0.987): nothing beats prod; ENDX 2 / ENDD 1 stay.
+- bs33-48 ratio trough is SGLang's config switch, ours smooth
+- local all within +-1%
+- 17:35 alab10 (RTOUCH: L1 touches via plain register loads; local +-1%
+- alab11 tests: INAEL replicate: inael / inaelb layout copy / inzel = INAEL + ZEL; base v335 + inael + rtouch patches, flags off
+- d1ab33 tests: D1_INEL: D1K inter / zbuf / ssp stores evict_last; inel / inelb copy; local neutral, 0 mismatches
+- 16:55 d1ab33 (H200): D1_INEL x1.000 / 1.007 / 1.006 vs nul x1.004 / 1.007 / 1.004 (inelb copy 1.007 / 1.010 / 1.012): neutral, dropped. alab10 RTOUCH +0.9..+3% (dead). alab11 INAEL replicated (~-0.5% A shapes).
+- v337s tests: v335 + INAEL; validated full suite
+- 18:35 v337s = 2.5163 (d1 3.373 d16 2.162 d32 1.729 v1 2.375 v16 2.749 v32 3.082): NEW BEST RUN
+- 18:50 alab12 local: all ~neutral, DQ_GRAB 4 +1..+3% (dropped)
+- alab12 tests: PIPECLAIM / PIPECLAIM layout copy / PC01 (v337 base)
+- d1ab34 tests: D1_PFW: L2 prefetch of the call's partial-write targets: inter rows + ssp segments; pfw / pfwb copy, v337 base
+- 19:20 d1ab34 (H200): D1_PFW x1.014 / 1.009 / 1.008, copy 1.009 / 1.010 / 1.011 vs nul 1.007 / 1.005 / 1.000 (overall pfw 1.0102, pfwb 1.0105, nul 1.0053): ~+0.5% d1, both copies -> adopt in v338.
+- 19:22 alab13 (APFW: A-path inter-row L2 pre-fill; local +-1% (noise)
+- 19:40 alab13 (H200): APFW -0.06/-0.32/-0.24/-0.58 (J8/J16/L8/L16) vs nul2 -0.31/-0.55/-0.33/-0.46, copy +0.4..+1.1: noise, dead. Building v338 = v337 + D1_PFW.
+- 19:55 W2L2 (W2 B rows from L2, no W2 touches, HTOUCH kept): local +9..+13% WORSE (both copies) -> dead; the L1 touches carry real weight.
+- v338s tests: v337 + D1_PFW; validated: STACK 0, hybcheck, freshstress 7x100, heldout 32/32
+- 19:47 v338s = 2.4826 (d1 3.468 d16 2.094 d32 1.702 v1 2.335 v16 2.694 v32 3.010): lower draw (same-code shapes -1.6..-3% vs v337s);
+- d1ab35 tests: D1K last-expert B detection: AUXMAX 128, BPIPE 64 alone; v338 base; local neutral
+- 19:35 alab15 (A-path helper: HPOLL64 / HRT plain-load HTOUCH / both; local +-0.5%
+- 19:55 d1ab35 (H200): AUXMAX 128 x1.005/1.003/1.000, BPIPE 64 x0.993/1.004/1.003 vs nul 1.004/0.999/0.998: noise, dead. alab15 (H200): HPOLL64 / HRT / both mixed (J8 +0.5..+1.1, J16 -0.1, L16 -0.3..-0.8): noise, dead.
+- alab16 tests: PIPECLAIM replicate x3 copies on v338
+- 20:05 alab16 (H200): PIPECLAIM x3 copies J8 +0.6..+0.7 J4 +1.1..+1.3 J16 -0.2..+0.5: DEAD (earlier -0.93% was noise).
+- 20:30 xlab119 (XPLB: late phase-B x slices by plain loads, 8 KB / 8 KB copy / 16 KB caps; local +0.2..+0.3% (bitwise identical)
+- 20:05 xlab119 (H200): XPLB xp8 +0.47 / copy +0.39 / xp16 +0.84%: DEAD.
+- alab17 tests: CPFW: A-path control-set L2 pre-fill; cpfw / cpfwb / nul2; v338 base; local noise
+- 20:25 alab17 (H200): CPFW +0.1..+0.7 (copy -1.6..+1.0, nul2 +0.2..+1.4): noise, dead.
+- 20:15 FXPF (W path fixup/doneAs L2 pre-fill): local +1.33 / +1.42% (both copies) -> dead, no check spent.
+- alab18 tests: RTOUCH2: non-blocking plain-load L1 touches with a persistent sink; rt2 / rt2b / nul2; v338 base; local noise
+- 20:30 alab18 (H200): RTOUCH2 rt2 +0.3..+1.4 (copy -0.2..+0.2, nul2 -0.8..+0.6): no gain, dead. A-path touch timing is not the limiter.
+- 21:15 alab19 (check; APFW2 = A-path zbuf-row L2 pre-fill for the combine's polls; local noise +-0.5%
+- 21:27 d1ab36 (H200): D1_PFW2 x1.012/1.007/1.004 (overall 1.0079), copy pfw2b 1.023/1.019/1.015 (1.0200) vs nul 1.028/1.024/1.017 (1.0250): dead. NOTE nul = SAME module as prod (_d1k_module caches by flags), only fresh state buffers differ: buffer placement alone = +2.5% this process (d1ab34 +0.5, d1ab31 -1.0)
+- 21:28 alab19 (H200): APFW2 +0.51/+0.10/+0.19/+0.04/+0.68/+0.29 (J8/J16/J4/J12/L8/L16), copy +0.07/-0.41/-0.66/-0.20/+0.42/-0.28: noise, dead
+- 21:28 d1ab37 (check; D1K placement spread: prod + n1/n2/n3 = SAME module, fresh state buffers each; local spread +0.25..+0.31%
+- 21:29 xlab121 (check; FXPF2 = FXPF's fixup-slot / doneAs L2 pre-fill from the consumers after the join: nul / fx2a (phase A slots) / fx2c (count + doneAs lines only); local nul +0.03, fx2a +0.71, fx2c -0.02%
+- 21:32 d1ab37 (H200): same-module placement spread n1 1.003/1.007/0.997, n2 1.000/1.001/0.998, n3 1.007/0.997/0.998 (prod E=2 17.95 us vs d1ab36's slow prod 18.50): placement effects are occasional (one bad state in d1ab36), not systematic -> D1PICK (tools/patch_d1pick.py, prepare-time pick of 6 states, 0.5 s) not worth it, dropped
+- 21:33 xlab121 (H200): nul -0.04 | FXPF2 fx2a (phase-A slots, consumer-side) +0.38 | fx2c (count + doneAs lines only) +0.09%: dead (fixup-line DRAM fills are not the W-path limiter)
+- 21:42 alab20 (H200): vs nul2 (nul 0.4-0.6% faster than nul2 = placement): dq1pc2 -0.14/+0.01/0.00/-0.14/+0.40/-0.02 noise; dqpc8 0.00/+0.42/-0.09/+0.24/+0.56/+0.31 slightly worse -> DQ1_PER_CTA 1 / DQ_PER_CTA 6 stay
+- 22:06 d1pl1 (H200): 6 fresh D1K states, shared out: spread 1.0000..1.0054 (<= 0.54%): state placement is not a lever (d1ab36/38's +-1.3..2.5% swings are occasional, not capturable by a prepare-time pick). D1PICK stays dropped.
+- 22:30 Debugging D8K (hang in the first test) for a genuine new candidate.
+- v339r tests: = v338 + RWARM re-applied via tools/patch_rwarm.py; check.py W shapes + skewed PASS
+- 23:00 v339r scored 2.4718 (RWARM: no gain).
+- 23:31 scored: v339d 2.4671, v339f 2.4928, v339rd 2.5104
+- 23:41 scored: v339z 2.4727, v339a2 2.4499, v339rn 2.4879, v339rf 2.4581, v339rdf 2.4707, v339rdn 2.4805, v339rda 2.4680; checks v339rd2 2.4713, v339rdz 2.4624; v339r2 + v339fd infra_error
+- 00:32 d1ab39 (check; D1_SUB4 + SUBFIRST 1/2: only each CTA's first unit(s) as 4 sub-transfers, interleaved granules; local native sf1 -1.8 / sf2 -1.1% vs nul
+- 00:39 D8K bs8 ring tests (grid 80): NROW10+NPART6 0.9604, NPART6 0.9618 vs default 0.9687: ring not the limiter; D8K stays bs 2-4 only (v340)
+- 00:55 NODE EFFECT: result.machine.node; ...bvj3jaur mean 2.504 (7 jobs) vs others 2.44-2.47; every MoE score > 2.49 came from it (profiles/runs_by_node.json).
+- 02:10 scored: v340 2.4748 (node d46ord7g), v340b 2.4894 (d46ord7g), v340c 2.4889 (5ktai2hy): v338-level;
+- 02:10 local: D1K per-unit gap re-measured (grid 80 slope: D1K 1.064 / A path 1.013 / D8K 1.066 us; native 1.564 / 1.590 / 1.545 -> only consumer-bound); bs8 slope (grid 80) A path 0.975 / D8K 1.014 us per unit, intercepts 12.72 / 12.49. Same unexplained gap as RESEARCH (Nov 1-2). D1_PROF grid 80 E=4: wait 180 / B 198 / mma 1412 / post 150 cycles per unit; SWPROF: 4 switches/CTA x 363 cycles, no bflag wait.
+- 02:10 bench/dqwide.py: rotations via mul.wide.u32 (IMAD.WIDE + 1 LOP3) instead of SHF + LOP3: 27% SLOWER (0.97 vs 0.76 us/unit NCW 8; 0.92 vs 0.72 NCW 16). Dead. Pure decode+MMA loop = 0.72-0.76 us/unit on the H100 (smem-resident).
+- 08:07 v322 (= v321 + D1_ENDX 3) VALIDATED
+- 13:10 xlab116 tests: v330t + nul / wa1 (WGSA wide-N -3%) / wa15 (-1.5%) / wa1b1. RTCOST: bs<=48 uses the runtime bucket-0 table, bs>=49 the compile-time WGSA/WGSB macros
+- 16:25 d1ab31 (second lab of that name) tests: D1K end zone on v335: nul / endx1 / endx3 / endd2; local native E=2 x0.999 / 0.973 / 1.012 / 0.977
+- 16:55 alab8 tests: A-path touches on/off on v335 (notouch / nolt / noht); local J8 -0.27, J16 -0.01, L16 +1.07% (tests the attention-problem finding that cp.async loads queue behind in-flight TMA bytes)
+- 17:10 alab9 tests: v335 + patch_inael (nt / inael / inaelnt); local all within +-1%
+- 21:13 d1ab36 tests: D1_PFW2 = D1_PFW + this call's zbuf rows into L2 for the combine's polls (nul / pfw2 / pfw2b, v338 base); local 0 mismatches, timing = layout noise (nul x1.015, pfw2 1.0015, pfw2b 1.020)
+- 22:02 d1ab38 (H200): NRED2 0.9868 / NSLOT5 0.9879 / nul 0.9867 (same as nul: dead). judge_local (H100) v338 1.9850 / v337 1.9916. d1pl1 tests: 6 fresh D1K states, same module, one shared out buffer = pure state placement (tools/mkd1pl.py); local spread <= 0.4%
+- 22:50 d8ab1 (H200): D8K vs A path bs8 0.9887 (D8K 1.1% slower), bs4 1.0158 (D8K 1.6% faster), 0 mismatches -> D8K dead for the scored v1 (bs8). v339d (DQ1_PER_CTA 2) and v339f (FXPF2=3) validated for scored runs
+
+## Nov 5
+
+- 00:47 d8ab2 tests: D8K variants vs A path: d8k / s4 (NSLOT 4 + NPART 4 + NOPW) / r2 (NRED 2) / s4r2; local bs8 0.9918 / 0.9817 / 0.9929 / 0.9820. D8K fit (H200 d8ab1): fixed cost ~5.8 us lower than the A path, per unit ~0.19 us higher
+- 01:35 d1ab39 (H200 check, node xj2gr5an): D1_SUB4 + SUBFIRST sf1 x0.945 / sf2 x0.944 vs prod (null x0.984): ~3.5-5.5% SLOWER at every E. Dead.
+- 01:43 d1ab40 tests: D1_PEK=4 x2 copies / PEK=1 / nul vs prod on v338 D1K; local grid 80 x1.022 / 1.021 / 0.988 / 0.994, 0 mismatches
+- 01:55 v340h 2.4631 (3dqc4qsz), v340i 2.4752 (2d6ccela). D1_PEK=4 (tools/patch_d1pek.py, sub_v341p.py) local grid 80 paired 240 reps: x1.025 (E=2 1.023, E=3 1.029, E=4 1.030), bitwise identical
+- 02:00 d8ab2 (H200 check): D8K vs A path bs8 x0.9825 (d8k) / 0.9758 (s4) / 0.9863 (r2) / 0.9695 (s4r2); bs4 x1.0167 / 1.0003 / 1.0145 / 0.9905: no D8K variant wins bs8; D8K stays bs<=4 (v340)
+- 02:05 d8ab3 (H200 check): D8K NSTATHI 30/45 and NSLOT4+NOPW+NSTATHI30: bs8 x0.981-0.989, bs4 x0.997-1.016: dead for bs8. Local APEK=2 (A path post-empty every 2 posts) bs8 grid 80 x0.989 (worse).
+- 02:15 d1ab40 (H200 check, node xj2gr5an, 300 reps, 0 mismatches): prod 17.86 us E=2 | pek4 x0.996 / pek4b x0.992 / pek1 x0.980 / nul x0.985 (prod has the usual ~1.5% placement edge over identical-code nul). PEK=4 vs same-class controls (pek1, nul): +0.7..+1.6%; grid 80 said +2.5..+3.2%. The PEK=4 gain is a ptxas re-schedule of the HMMA/decode loop (SASS: 798 changed lines vs 10-18 for PEK=1/2/8), not fewer waits (PEK=2 / 8 / NPART 16 do not reproduce it; D1_HOIST neutral).
+- v341 tests: = v340 + D1_PEK=4 [tools/patch_d1pek.py]; check 30/30 normal x2 calls + 12/12 skewed; bitwise = prod at bs1
+- 02:45 v341 scored 2.4756 (node 2d6ccela; same node as v340i 2.4752: d1 3.470 vs 3.476 -> PEK gain below run noise). PEK 3/5/6/7 grid 80: all ~2.5% worse than PEK=4 (PEK=4's schedule is a unique roll).
+- 02:25 local: APEK / NPART8+APEK4 / reg-usage-level 10 on the A path bs16 grid 80: x0.983 / 0.995 / 0.983 (all worse); bs8 x0.989 / 0.997 / 0.993. A-path schedule already good. D1K E=2 H200 tail analysis (d1diag1): DRAM done ~13 us, end ~18.5 (B handoff lastB 14.1, W2(e_last) ~1.8, reducer 0.45, combine 0.85).
+- v341b tests: v341 + v340b knob; check 16/16
+- v341j tests: v341 + v340j knob; check 16/16
+- 02:40 local grid 80 vs PEK=4: +PMAX64 1.001, +NSTATHI12 1.003, +NSTAT3 0.997, +AUXNS128 1.000: PEK=4 schedule stable; nothing better.
+- 02:25 v341b 2.4776 (bykmzftf). D8K + D8_PEK=4 (dev/d8k/d8k.py, default off) grid 80: bs8 x0.979 / bs4 x0.990 vs A path (D8K still loses bs8).
+- v341g tests: v341 + v340g knob; check 16/16
+- v341h tests: v341 + v340h knob; check 16/16
+- 02:35 v341j 2.4704 (t2bbslnu)
+- 02:55 v341g 2.4822 (23qfgn4r), v341h 2.4790 (bykmzftf). D1_LQ (tools/patch_d1lq.py, late-quarter B) grid 80 x0.957 (4.3% worse), bitwise identical.
+- 03:00 D1_LQ native x0.973 (E=2): dead (post-B work at solo speed vs shared; early stage later).
+- 03:20 PEK=4 native paired x1.002 (neutral when DRAM-bound)
+- 02:37 v341n 2.4896 (7ccbx4y3), v341r 2.4837 (fvmyulra). v341m3/s/w/nr validated 16/16.
+- 02:38 judge_local grid 80 W shapes: v341w (FWARM 56) / v341j (FWARM 48) vs v341 paired within +-0.44% (W schedule not sensitive). FP8 activations forbidden (TASK.md): bs256 hot-expert tensor work is a floor.
+- 02:43 v341e 2.4751 (m4smtst7). v341p8 (= v341 + D8_PEK=4 in embedded D8K, bs2-4) validated 24/24. moe8 W2 slowdown = per-batch red.global.add.v4 from consumer warps (suggested timing-only bound + support-warp reds).
+- 02:47 v341nr 2.4719 (m4smtst7). ptxas -O2 + PEK4 grid 80 x1.005 (neutral).
+- 02:48 LT_MAXR=3 is L1-capacity bound (~28 KB L1 next to 227 KB smem): not tunable.
+- 02:49 v341p8 2.4988 (2w24thxw) - best of the night
+- 02:49 v341p8r (v341p8 + RWARM) validated 16/16
+- 02:56 v341m3 2.4913 (xj2gr5an), v341s 2.4666 (z6jyzppv). D1_P0Z=1/2 + PEK4: native x0.985/0.974, grid 80 x0.985: dead again.
+- 03:06 FINAL runs: v341w 2.4887 (xj2gr5an), v341p8r 2.4946 (t2bbslnu; d1 3.527 best ever).
+- 03:37 alab21 tests: A path NSLOT 5 + MAXM 32 (x2 copies) / MAXM 32 alone vs nul (needs the DBG_NOW-guarded slot-pair assert, sub_v342n5.py); local native J16 -0.29/+0.04, L16 -2.0/-0.8, m32 L16 -1.6%
+- 03:42 alab21 (H200 check, node bykmzftf): A-path NSLOT 5 (+MAXM 32, two copies) WORSE: J8 +0.6/+0.8, J16 +0.5/+1.35, L8 +0.9/+1.3, L16 +0.6/+1.1%; MAXM 32 alone noise (-0.4..+0.3%). Dead. (Deeper rings lengthen every round trip, as before.)
+- 03:55 LAYER PORT: tools/patch_layer_moenew.py -> scratch/layer_moenew.py (the layer's sub_final62a.py + PACKSC + MPL2 under -DMOENEW = _MOEX bit 128 on the DBG_NOW b8/b16 builds).
+- MoE-only bitwise check in-layer 16/16 equal (max diff 0); harness 13/13 with MUSE_MOEX=144; whole-layer outputs nondeterministic in a 16-vs-16 control (7/8 differ) so whole-layer bitwise is not a valid test.
+- MOE_SUSP present in their fork but off (H200: neutral for A-only builds, only W shapes gained).
+- 04:43 LAYER: MPPF (tools/patch_layer_mppf.py -> scratch/layer_mppf.py, moeprep last-routing-warp plan + cp.async.bulk.prefetch.L2 of each A-path CTA's first 3 units): 13/13 both ways but 60-64 us SLOWER (14 MB of prefetch from one SM's TMA engine serializes; moeprep completion waits). In-layer vs standalone A path (local H100, CUPTI, same args): T=8 67.5 vs 68.3 us, T=16 77.8 vs 79.5 us: no in-layer inflation. Offered the T=8 A-path->wgemmz combine fusion (~1.5-2 us v1, risky).
+- 05:18 LAYER MPPF2 (tools/patch_layer_mppf2.py on the layer's sub_final62c.py): moeprep last routing warp publishes ctrl[1001] = C_GEN/G + 1 (st.release) after ids; A-path warp 11 (W_HELP) polls it before griddepcontrol.wait (<= 24 acquire polls), rebuilds build_order's early-unit plan in registers, cp.async.bulk.prefetch.L2 of its first K W13 units. Knob MUSE_MPPF2=K (0 = byte-identical kernels). MoE-only bitwise (scratch/layer_mppf2_check.py, STAT build, eager): 8/8 equal, max diff 0; flag at first poll 132/132 per call, 0 timeouts; prefetched unit == build_order early TMA unit 132/132 per call.
+- 05:25 LAYER MPPF2 timing (local H100, paired graphs, cold L2, 3 seeds x 30 reps, saved = off - on): v1 (flag + last-arriver atomic chain in moeprep) v1s -1.14 / v1f -2.29 / d16s -2.69 / d16f -3.47 us -> the fence/atomic/ldcg chain sits on moeprep's critical path. Harness 13/13. Graph-mode STAT: 131/132 CTAs per replay wait for the flag (arrive before routing ends), 0 timeouts, plan match 100%.
+- MPPF2b (tools/patch_layer_mppf2b.py: tagged ids (gen<<8|e) at ctrl[768+i] written next to ids, gen read before moeprep's PDL wait, no fences/atomics; poller reads the tagged words = data is the flag): v1s +0.43 / v1f -0.48 / d16s -0.85 / d16f -1.18 us = neutral to slightly negative.
+- Locally v2 (tagged ids) was neutral (-1.2..+0.4). Lesson: the A path's build_order early TMA already hides the first unit's DRAM latency behind its setup; L2 prefetch before the PDL wait has nothing left to hide, and any moeprep-side publish chain lands on moeprep's critical path.
+- 05:51 LAYER knob-value sweep on the layer's sub_final62d.py (scratch/layer_knobsweep.py): A path v1/d16: nothing >= 0.4 us (best d16s dq1pc2 +0.34, v1s dqpc8 +0.19). moe8 d1: nothing (xb0 f +0.34). XMOE d32: XRTC[0] ta-20 weak candidate (clean A/B 5 seeds: s +0.46, f +0.37; sweep 6 seeds s +0.78 f +0.31); efin17 -4.5..-5, MPETRIGS=1 -2..-6 (and the A-path sweep containing it hung).
+- mgrid: multi-variant sweep showed +4..+10 us for 128/130 = ARTIFACT (clean 3-graph A/B and CUPTI spans: 0; d16 grid130 CUPTI +7.8 us worse). Private copies of A-path scratch time ~1.3 us faster in single-replay events (placement); sharing scratch across different grids deadlocks replays.
+- 05:52 LAYER XMOE cost tables (local H100): d32 bucket 0 ta-16/-20/-24 sliding +0.7..+0.9 us (8 seeds), full ~0; v32 bucket 3 (_XRTC_DEF) ta-12 s +1.88 / f +1.64, ta-24 s +3.09 / f -1.32; v16 ta-24 +0.5/+0.36; ta+12 worse everywhere.
+- MOENEW b16 rejected by ab368 (+1.5 us d16s); local pre-validation agrees (neutral).
+- scratch/layer_prevalidate.py: one-process base vs candidate, H.check on 12 scored + 7 nearby shapes, paired graphs with null; 3-seed null: per case +-0.7%, weighted -0.17%.
+- 06:21 LAYER: v16 bucket-2 ta-20 TRANSFERRED on the H200 (ab381: v16 s -0.6..-0.9, f -1.5..-1.9 us) -> final62f scored 2.3329. Bucket 3 ta-20/-24 LOST on the H200 (ab382: +4..5 us v32 s; H100 said -2.2..-2.7) -> bucket 3 stays _XRTC_DEF (T=256 is consumer-bound on the H200).
