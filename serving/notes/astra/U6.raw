@@ -1,0 +1,21 @@
+Implemented U6. I’d ship the **16-token match with first-three-pick confidence strictly below 0.5**. The window is 131,072 tokens. Setting `CONF_MAX >= 1.0` restores U5 substitution even on NaN or infinite scores. My single judge diagnostic is the percentage change in accepted tokens per verify for plain ≥16 substitution versus stock at the same load. [Shipment note](/home/ubuntu/okc-work/serving/wt-astra-dp/ASTRA_NOTES/IDEAS-U5.md)
+
+Eager and captured decode both use the lattice the sampler actually walked. Each full decode graph retains its lattice tensor on its per-graph output, so replay writes fresh scores at the address the apply kernel reads. The gate adds no kernel launch. [Implementation notes](/home/ubuntu/okc-work/serving/wt-astra-dp/ASTRA_NOTES/LOOKUP.md)
+
+**All 9 CPU tests passed.** Across 1,971 recorded anchors and confidence depths 1–3, the CPU-evaluated kernel agreed with the FP64 reference on all 5,913 cutoff decisions. Maximum absolute confidence error was 4.41 × 10⁻⁷.
+
+| Production file vs. `wt-codex-q12` | Diff bytes |
+|---|---:|
+| `kernels/ops/speculative/dflash.py` | 5,013 |
+| `srt/environ.py` | 497 |
+| `srt/speculative/dflash_disaggregation.py` | 542 |
+| `srt/speculative/dflash_worker_v2.py` | 6,872 |
+| **Total** | **12,924** |
+
+The combined patch on `tree-q12s` is **394,904 bytes**, leaving **5,096 bytes** under the limit. I verified that it applies with zero fuzz and reproduces all 38 files byte for byte. [Incremental patch](/home/ubuntu/okc-work/serving/wt-astra-dp/ASTRA_NOTES/lookup.diff)
+
+The judge command runs all 27 tests, including the 18 CUDA cases pending hardware verification. It prints `graph_gate_delta_us` at 1, 4, 16 and 32 requests for both sparse and periodic histories. The <2 µs target remains unmeasured.
+
+```bash
+docker exec okc-serve bash -c 'cd /work/serving/wt-astra-dp && PYTHONPATH=$PWD/python python3 -m pytest -q -x -p no:cacheprovider ASTRA_NOTES/test_lookup.py'
+```

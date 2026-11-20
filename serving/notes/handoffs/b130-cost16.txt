@@ -1,0 +1,39 @@
+# Verify step at --speculative-num-draft-tokens 16 v 8 on a JUDGE rank, tree research/b125/q31/tree-cand31 unchanged
+# gpu-frontier, Nov 20 00:55 UTC. Measured on the H100 (TP1, one judge rank's shapes) + real-routing expert term +
+# judge scaling. Files: research/b130/gpu-frontier/ (run_blk.sh, blk8/blk16 .nsys-rep/.sqlite/-anatomy.txt, distinct16.txt)
+
+## ANSWER: step(16) / step(8) on the judge (low .. high, middle)
+| requests | step(8) judge (12.7 + 0.77 B) | added at block 16 (ms) | ratio low .. high (mid) |
+| 1  | 13.5 ms | +3.0 .. +5.1 | 1.22 .. 1.38 (1.30) |
+| 4  | 15.8    | +4.1 .. +6.2 | 1.26 .. 1.39 (1.32) |
+| 16 | 25.0    | +6.0 .. +9.3 | 1.24 .. 1.37 (1.31) |
+| 32 | 37.3    | +8.8 .. +15.0 | 1.24 .. 1.40 (1.32) |
+Break-even for the real-weights lookup result (32 -> 24 steps per turn) is 1.33: the measured cost sits AT it (mid
+1.30-1.32), within the band at every load. The stock walk (42 -> 38 steps, needs <= 1.105) loses at every load.
+Biggest uncertain part: the attention term (fused 8-row kernel -> stock FA3 at 16 rows at the judge's 74-90K contexts;
+FA3 at 16 rows on an H200 is not measured; +-0.4 ms at 1-4 users, +-0.9 ms at 32), then collectives (not measurable
+on one GPU; +-0.5 .. 1 ms at 16-32 users).
+
+## Parts, per step on the judge (ms) [how each was obtained]
+| part | 1 req | 4 req | 16 req | 32 req |
+| experts: busiest rank's distinct experts 7.4->10.1 / 14.3->17.3 / 21.1->23.7 / 23.9->26.0 (real routing, 16- v 8-row blocks) x 6.7 us x 62, + variant change (rows8->rows32, rows32->full) + per-route compute | +1.1..1.9 | +1.8..2.4 | +2.2..3.0 | +2.7..4.0 |
+| attention: fused kernel lost; Nov 14 H100 stock-v-kernel savings (1.1/1.1/2.1/3.4 ms at 8 rows), sliding layers kept (latency-bound), full layers x0.66..1.0, + FA3 16-row extra (TP1: +2..3 us sliding, +10..30% full) | +1.0..1.35 | +1.1..1.4 | +1.8..2.6 | +2.6..4.4 |
+| other target kernels (GEMMs at 2x rows, router split-bf16 at 1 req, norms, the stock chain's small kernels, graph idle +2 us/layer): TP1 measured +9.5 / +10 / +30 us per layer | +0.6..1.2 | +0.6..1.0 | +0.9..1.9 | +1.5..3.0 |
+| collectives (4 per layer at <= 8 req, 3 at 16-32; sizes x2; latency-bound at 1-4 req) [inferred] | +0.3..0.5 | +0.5..1.2 | +0.8..1.3 | +1.5..2.6 |
+| drafter (TP1 draft graph +1.2 / +2.6 / +8.6% at 1 / 4 / 16 req, on a ~1.0-1.6 ms judge drafter) | +0.01..0.06 | +0.03..0.06 | +0.15..0.3 | +0.3..0.6 |
+| epilogue (LM head 1/8 vocab, softcap/argmax rows) + eager tail (TP1 +27 / +91 / +343 us, full vocab) | +0.03..0.05 | +0.05..0.1 | +0.1..0.2 | +0.2..0.4 |
+
+## TP1 measurements (H100, muse-L5-rank32 dummy = one judge rank's attention / GEMM shapes, all 8 routes local, pooler /
+## unpooler / LM head / drafter full width; simulated acceptance 4.05; 20,000-token contexts; nsys --cuda-graph-trace=node)
+Block 16 confirmed in the server log (speculative_num_draft_tokens 16; "DFLASH block size mismatch ... using 16").
+Per target layer, sliding (mean of 4) / full, block 8 -> block 16:
+| req | wall per layer | experts (TP1, 8x routes) | attention | GEMM | launches | idle | whole TP1 step |
+| 1  | 338 / 331 -> 425 / 420 us | 235 -> 290 | 6.0 / 15.1 -> 28.6 / 31.0 (fused -> FA3 chain) | 109 -> 115 | 15 -> 26 | 3.5 -> 5.4 | 8.12 -> 8.64 ms (+6.3%) |
+| 4  | 532 / 555 -> 490 / 501 | 415 -> 342 (TP1 variant artefact) | 11.1 / 35.5 -> 30 / 42 | 120 -> 130 | 18 -> 26 | 3.6 -> 5.4 | 9.33 -> 9.32 |
+| 16 | 519 / 556 -> 706 / 746 | 384 -> 520 | 13.8 / 49.4 -> 34.7 / 85.3 | 131 -> 151 | 17 -> 24 | 4.2 -> 5.8 | 9.96 -> 11.71 (+17.6%) |
+Non-expert part of a target layer: +32 / +29 / +51 us (sliding), +22 / +18 / +62 us (full) at 1 / 4 / 16 req.
+Draft graph 4.73 -> 4.78 / 4.87 -> 4.99 / 5.32 -> 5.78 ms; epilogue 1.21 -> 1.22 / 1.25 -> 1.32 / 1.41 -> 1.66 ms.
+The 32-request phase did not form a full batch in either run (block 8 ran at bs 28, block 16 at bs 24, then the rest):
+the 32-request row above is extrapolated from 16 with the real-routing and collective terms, not measured.
+TP1 whole-step ratios are NOT the judge's: the TP1 step carries a full-width drafter (4.7 ms) and LM head (1.2 ms) that
+are 1/8 on a judge rank, and 8x a rank's expert routes.

@@ -1,0 +1,9 @@
+**Choose PL9q31 if the remaining ladder and audit pass.** Against q30, I estimate **+0.26% expected score** and **1% probability of a q31-only failure**.
+
+I split the difference between the live 0.44% step saving and the assistant-span 0.87%, deduct 0.06% for the extra search, and apply the measured 0.46 score sensitivity. That gives +0.27% before failure risk. The 1% is my run-level judgment, conditional on a green ladder. [Real-ring timings](/home/ubuntu/okc-work/serving/research/b125/q31/real_lat.out) · [Score sensitivity](/home/ubuntu/okc-work/serving/research/b127/BRIEF.md:62)
+
+**I found no output-changing race in the final SM90 binary.** Other warps can read `out[b]` after warp 0 writes it. Only warp 0 lanes 0–6 can commit, and their decision uses their own earlier load. The tag check is the last cross-warp reduction. All subsequent 8- and 16-lane reductions, including the FP64 sum, use warp-local shuffles. That conclusion is specific to the inspected lowering. [Final store predicate](/home/ubuntu/okc-work/serving/research/b127/nondet/asm31/_apply_lookup.2.ptx:1354) · [FP64 reduction](/home/ubuntu/okc-work/serving/research/b127/nondet/asm31/_apply_lookup.2.ptx:1320)
+
+Same-stream ordering fixes the first maximum before the bounded search writes its separate scratch row. Both loads precede `BAR.SYNC`; both resets precede the negative-key exit. Reusing a request row therefore starts clean. Graph capture uses the worker’s preallocated two-row buffer. [Final instructions](/home/ubuntu/okc-work/serving/research/b127/nondet/asm31/_apply_lookup.2.sass:34) · [Worker allocation](/home/ubuntu/okc-work/serving/research/b125/q31/tree-cand31/python/sglang/srt/speculative/dflash_worker_v2.py:809)
+
+**Checks:** No unpaired reading identifies consensus. The expected difference is about 0.03 accepted tokens per step, below the reported 0.1 increment.

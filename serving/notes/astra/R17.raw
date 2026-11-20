@@ -1,0 +1,34 @@
+**Swap to q26 at (5, 0.95) if the remaining ladder and audit pass.** The fork saved **39 verifies beyond q23** on historical assistant spans and **2** on clipped model replies. The assistant gain includes both commentary (457 → 449 verifies) and shell calls (328 → 306).
+
+| Set | Tokens | Walk steps (tok/step) | q23 armed | q26 union | Union vs armed, tok/step gain [95% CI] |
+|---|---:|---:|---:|---:|---:|
+| 76 assistant spans | 5,903 | 1,347 (4.382) | 1,309 (4.510) | 1,270 (4.648) | +3.07% [+1.49%, +4.98%] |
+| 9 clipped replies | 467 | 105 (4.448) | 101 (4.624) | 99 (4.717) | +2.02% [−4.55%, +9.09%] |
+
+Intervals use 50,000 paired bootstrap resamples of whole spans or replies. Resampling the 20 source records together gives an assistant interval of **[+1.91%, +4.59%]**. Union improved 30 assistant spans, worsened 11 and tied 35. The clipped replies split 3/3/3.
+
+**Fork grid.** Cells give assistant-span / clipped-reply verify steps. Lower is better.
+
+| FORK_MIN | 0.80 | 0.90 | 0.95 | 0.98 |
+|---|---:|---:|---:|---:|
+| Fork off | 1309 / 101 | 1309 / 101 | 1309 / 101 | 1309 / 101 |
+| 4 | 1281 / 98 | 1279 / 98 | 1277 / 99 | 1274 / 99 |
+| 5 | 1279 / 98 | 1272 / 98 | **1270 / 99** | 1268 / 99 |
+| 8 | 1296 / 101 | 1291 / 100 | 1287 / 101 | 1286 / 101 |
+| 12 | 1304 / 99 | 1303 / 98 | 1303 / 98 | 1302 / 98 |
+
+No alternative improves both sets. Moving to 0.98 saves two assistant steps and ties on replies.
+
+| Position | Tokens | Walk steps | Armed steps | Union steps |
+|---|---:|---:|---:|---:|
+| Assistant, first 50 | 3,133 | 765 | 731 | 696 |
+| Assistant, later | 2,770 | 582 | 578 | 574 |
+| Replies, first 50 | 312 | 76 | 72 | 69 |
+| Replies, later | 155 | 29 | 29 | 30 |
+
+Each verify is charged where it starts. Blocks cross token 50 without restarting.
+
+**Replica rows.** Keep one. I see no evidence for a factor-of-two revision to your estimates.
+
+**Where lookup hurts.** When the two latest occurrences of the matched suffix first disagreed **exactly where the walk and chain diverged**, 17 fork-only substitutions on visited assistant steps produced **0 wins, 10 losses and 7 ties** in accepted length. All three such substitutions on clipped replies lost. Suppressing just those substitutions saved another **8 assistant verifies and 1 reply verify** in sequential replay. A workload rich in conflicting continuations could therefore show a genuine acceptance decrease. A single below-baseline check cannot distinguish that mix from draw noise.
+exit 0

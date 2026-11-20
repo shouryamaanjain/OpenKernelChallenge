@@ -1,0 +1,21 @@
+**A.** I still recommend A′, PL9q24. Job P found zero ON-versus-OFF text splits across all 50 records, though nine prompt stretches differed across parsing modes. The four-rank real-acceptance run made zero substitutions. On `t00209/012`, ON and OFF-with-logprobs chose the same token at index 53 and first differed from each other at 112. That confirms the departure at 53 occurs with lookup off and leaves the cause at 112 unresolved. [Job P](/home/ubuntu/okc-work/serving/research/b115/stream_split_all.txt:5) · [Four-rank result](/home/ubuntu/okc-work/serving/rig/logs/chain-pl.status:505) · [ON](/home/ubuntu/okc-work/serving/research/b117/ab-cand/on.jsonl:3) · [OFF](/home/ubuntu/okc-work/serving/research/b117/ab-cand/offlp.jsonl:1)
+
+**B. I would score the first token where walk and chain disagree, and train the decision on verify steps saved.** I tested this on CPU. Let \(d\) be the first disagreement, \(m\) the match length, and \(c=p_0p_1p_2\). At slot \(d\), both proposals have the same predecessor. In that lattice row, compute \(r=\exp(s_{\rm chain}-s_{\rm walk})\), taking \(r=0\) if the chain token is absent. Identical proposals need no decision.
+
+Keep the armed gate. Additionally choose the chain when \(m\ge3\) and **any** of these holds:
+
+- \(r>1/128\)
+- \(m\ge13\) and \(r>1/4096\)
+- \(m=16\) and \(c\le0.98\)
+
+Confidence on shared tokens cannot distinguish the proposals. The fork score measures how surprising the copied alternative is exactly where the choice matters. To price that choice, I computed the armed policy’s remaining verify steps \(V(i)\) backwards on each prompt stretch. An eight-leaf tree learned from \(V(i+1+a_{\rm walk})-V(i+1+a_{\rm chain})\), where \(a\) is the accepted prefix length. This credits a longer draft only to the extent that its landing position saves subsequent work. The formula above rounds the full-prompt fit.
+
+| Sequential CPU replay | Armed gain vs walk | New gain vs walk | Records slower than armed |
+|---|---:|---:|---:|
+| 20 prompts, fitted on other 21 | +4.36% | +6.09% | 4/20 |
+| 21 prompts, fitted on other 20 | +4.43% | +6.17% | 4/21 |
+| 41 prompts, rounded full fit | +4.40% | +6.30% | 9/41 |
+| 9 generated replies, rounded rule | +3.41% | +4.90% | 3/9 |
+
+**I would keep tonight’s gate.** The held-out prompt gains justify further work. On generated replies the rounded rule saved five verify steps pooled, but three replies each needed two extra steps. That fails the per-turn criterion before charging for the extra lattice reads.
+exit 0

@@ -1,0 +1,21 @@
+1. **My leading hypothesis is a race between reading and clearing `best[row]` inside `_apply_lookup`.** If multiple warps load the scalar independently, one can store `-1` before another loads it. Warps could then disagree at `if key < 0`, before the batch-wide greedy reduction. This depends on the generated instructions. The strongest evidence against a launcher-only explanation is already on disk: q27 records **120 same-variant failures and one graph-only failure** at 32 periodic rows. Test q27 there first. Remove both reset stores from apply and clear the scratch in a separate same-stream kernel immediately afterward. A recurring failure rules out this race for that failure. If failures disappear, inspect SASS for replicated loads and an unbarriered reset. [q27 stress result](/home/ubuntu/okc-work/serving/research/b125/q29/concurrent-q27.out:5)
+
+2. **A wrong in-kernel read of `out` could suppress the entire store.** If apply sees the previous chain, `a == SLOTS` returns, leaving the newly staged walk intact. `stress6` snapshots `out` outside apply, then reruns both searches. It establishes what the copy saw. Feed apply the immutable `staged` pointer for its walk load, keeping the graph, destination address and final store identical. A failure with that split kills the stale-walk explanation. [Snapshot and relaunch](/home/ubuntu/okc-work/serving/research/b125/q28/stress6.py:61)
+
+3. **Next is cross-warp lowering of a reduction or runtime return.** With resets separated, change only apply to `num_warps=1`. A surviving failure rules out cross-warp disagreement. I rank search and argument specialisation lower. The relaxed atomics reduce integer keys across ordered launches, `best[1]` is naturally aligned for `int32`, and `LIMITS` is compile-time. Feed precomputed keys directly to the same apply binary to eliminate both searches. The graph-only failure already excludes eager argument marshalling as a necessary trigger.
+
+**q26: yes, the leading hypothesis applies structurally in graph-only mode.** It has the same primary-key load/reset. I would retain q26 on its roughly 60,000 clean stress sequences and keep q27 withdrawn. [q26 load/reset](/home/ubuntu/okc-work/serving/research/b119/tree-cand26/python/sglang/kernels/ops/speculative/dflash.py:513)
+
+**Smallest q29 candidate fix to stress**, pending the separate-reset experiment:
+
+```diff
+     key = tl.load(best + row)
+-    tl.store(best + row, -1)
+     if CONSENSUS:
+         key2 = tl.load(second + row)
++    tl.debug_barrier()
++    tl.store(best + row, -1)
+     if second is not None:
+         tl.store(second + row, -1)
+```
+exit 0

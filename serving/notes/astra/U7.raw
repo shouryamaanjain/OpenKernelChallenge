@@ -1,0 +1,18 @@
+**Go for the union.** It gained 3.14% in pooled tokens per step over the armed gate on the 25 agentic records. The main risk is repeated boilerplate where both proposals agree on the syntax but the copied value belongs to a different tool call. [Five-line position](/home/ubuntu/okc-work/serving/wt-astra-dp/ASTRA_NOTES/IDEAS-U5.md)
+
+Implemented the union in the apply kernel. Only the fork probability uses FP64 because adjacent FP32 logits can fall on opposite sides of 0.95 while their probabilities round to the same FP32 value. The worker and Claude’s guard tests are byte-identical to their starting versions. [Kernel](/home/ubuntu/okc-work/serving/wt-astra-dp/python/sglang/kernels/ops/speculative/dflash.py)
+
+**12 CPU tests passed.** The CPU-evaluated kernel matched the research rule’s output tokens at all **67,530 recorded anchors**. With `fork_max=0.0`, it also matched the Q23 kernel byte for byte on 3,080 synthetic rows. The tests cover agreement lengths 0–7, the `m + a` boundary, adjacent logits around 0.95, all four gate outcomes, ties, nonfinite scores, invalid IDs, graph replay with changed proposals or scores, and latency at 1/4/16/32 requests. [Tests](/home/ubuntu/okc-work/serving/wt-astra-dp/ASTRA_NOTES/test_lookup.py)
+
+| Bytes | Q23 | U7 | Change |
+|---|---:|---:|---:|
+| `dflash.py` source | 19,792 | 20,194 | +402 |
+| `dflash.py` Git patch section | 6,581 | 7,008 | +427 |
+| Assembled patch | 398,580 | **399,007** | +427 |
+
+The assembled patch applied with zero fuzz and leaves **993 bytes** under the limit. CUDA correctness and latency await the judge. This command runs all 46 cases and prints the paired union-minus-armed graph latency.
+
+```bash
+docker exec okc-serve bash -c 'cd /work/serving/wt-astra-dp && PYTHONPATH=$PWD/python python3 -m pytest -q -x -p no:cacheprovider ASTRA_NOTES/test_lookup.py ASTRA_NOTES/test_lookup_guard.py'
+```
+exit 0

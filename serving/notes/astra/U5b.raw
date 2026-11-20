@@ -1,0 +1,23 @@
+Rebuilt U5 as **default-on lookup substitution**. The stock PL9q12 walk and model file are byte-identical to baseline. After the walk, a 16-token suffix match replaces the seven proposals with an LZ77 continuation. One sampled request vetoes substitution for the whole batch. Padded rows neither vote nor write.
+
+The rebuild also handles a filtered batch whose remaining rows are greedy but whose verifier still takes the sparse sampling path. That batch keeps the stock proposals. [Implementation notes](/home/ubuntu/okc-work/serving/wt-astra-dp/ASTRA_NOTES/LOOKUP.md)
+
+| Changed file | `diff -u` bytes vs. `wt-codex-q12` |
+|---|---:|
+| `kernels/ops/speculative/dflash.py` | 3,749 |
+| `srt/environ.py` | 497 |
+| `srt/speculative/dflash_disaggregation.py` | 542 |
+| `srt/speculative/dflash_worker_v2.py` | 6,282 |
+| **Total** | **11,070** |
+
+The [incremental patch](/home/ubuntu/okc-work/serving/wt-astra-dp/ASTRA_NOTES/lookup.diff) reproduced all four files byte for byte. The combined PL9q12s patch measures **393,012 bytes**, leaving **6,988 bytes** below the limit.
+
+**CPU verification: 7 passed.** The tests executed the production kernel bodies against an independent brute-force oracle, including shuffled tile order, all thresholds from 3 through 16, ring wrap, and windows up to 131,072 tokens.
+
+**13 CUDA cases await the judge run.** This command runs all 20 tests and prints measured eager and graph latency at 1, 4, 16, and 32 requests for sparse matches and periodic text.
+
+```bash
+docker exec okc-serve bash -c 'cd /work/serving/wt-astra-dp && PYTHONPATH=$PWD/python python3 -m pytest -q -x -p no:cacheprovider ASTRA_NOTES/test_lookup.py'
+```
+
+CUDA compilation, replay, and latency are unverified here. TP agreement, greedy reply identity, and end-to-end throughput still require server validation.

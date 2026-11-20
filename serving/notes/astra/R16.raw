@@ -1,0 +1,18 @@
+**B. I’d spend the remaining H100 time testing two replica rows, and keep q26’s proposal code.**
+
+1. **Test q26 with `layernorm-sp-expert-replicas=2` and `mem-fraction-static=0.7522`.** This preserves the estimated KV capacity. Against one row, the measured kernel timings project to roughly 1.2% / 1.0% / 1.2% / 0.8% shorter decode steps at 1 / 4 / 16 / 32 users, worth about **0.5% score** if the savings reach the critical path. At 40% transfer probability I value that at **+0.2% expected score**. Spend up to two hours on four-rank proposal agreement, rungs and the 32-user soak. Keep one row if any fail. [Replica measurements](/home/ubuntu/okc-work/serving/research/b113/REPORT.md)
+
+2. **I tested two ways to get a new proposal source without widening verify.** Re-running suffix lookup after walking into the block gained **0.00%** over q26 on agentic text and **0.58%** on replies with the earliest qualifying splice. Reusing the previous verify’s discarded target argmaxes was worse. Across six real turns and 267 observed transitions, even choosing the better continuation in hindsight added only **14 tokens per 1,300** at those positions. Always taking it lost 391. Both failed the CPU screen. I would spend zero GPU minutes or patch bytes on either.
+
+**C. Forecast from assistant spans.** I replayed 76 fully covered historical assistant spans, capped at 220 tokens each. Across 5,903 tokens, q26 took **1,270 verifies versus 1,347**, moving **4.38 → 4.65 (+6.06%)**. The equivalent tool spans gained **39.65%**. Tool text accounts for much of the pooled agentic upside. Independently, clipping the nine generated replies at their first `<|eom|>` or `<|eot|>` gave **4.45 → 4.72 (+6.06%)**. That clipping measures sensitivity to reply composition. [Replay data](/opt/dlami/nvme/okc/b115/main/dense__none__r0)
+
+I rank **role and continuation mix** first. **Context depth** comes second. Historical assistant spans averaged 4.53 before 18K versus 4.37 afterward, with only nine early spans. **Target trajectory and numerical differences** also matter. Six lookup-vetoed real turns averaged 4.85 cold versus 5.06 cached. For **metric aggregation**, compare per-request means with pooled token/verify counts on the same runs. The server field includes the bonus. [Metric definition](/home/ubuntu/okc-work/serving/research/b119/tree-cand26/python/sglang/srt/managers/tokenizer_manager.py:3166)
+
+**Registered one-row q26 predictions**, discounting the measured 6% gain to 4.8% for eligibility and transfer:
+
+| Users | Acceptance | tok/s/GPU |
+|---:|---:|---:|
+| 1 | 4.3 | 12,630 |
+| 4 | 4.2 | 20,790 |
+| 32 | 4.5 | 35,390 |
+exit 0

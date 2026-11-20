@@ -1,0 +1,176 @@
+# gpu-frontier: frontier measurements on the H100 (Nov 19, helper of research/b127/BRIEF.md)
+# (The harness refuses FINDINGS.md / REPORT.md for helpers: this file holds the findings.)
+
+DRAFT 19:10 UTC from existing traces and CPU work; GPU sections are filled in after the slots ran (driver.sh, status
+lines in research/b127/STATUS.md).
+
+Validity labels: [TP1] one process on the H100 (per-kernel durations valid; H100, not H200). [TP4-count] four rank
+processes share the card (launch / collective COUNTS only). [twin] TP4 with the judge twin's GPU token (each rank's
+segment alone on the GPU: per-segment GPU times valid). [real-routing] CPU analysis of recorded real routing
+(rig/real/analysis/routes_night1.npy decode, routes_prompt_night1.npy prompt). [inferred] arithmetic / code reading.
+
+## 1. Small later-turn pass against a decode verify step
+
+### 1.1 Per layer, one judge rank's shapes [TP1]
+Source: research/b99/tp1q12-c1.sqlite (snap-PL9q12 = tree-cand26's target model; the candidate adds only the
+draft-side lookup), re-read with anatomy.py (tp1q12-anatomy.txt). muse-L5-rank32: 16 q heads, 2 KV heads, 32 local
+experts = a judge rank, BUT all 8 routes local (expert kernel 8x a judge rank's routes) and pooler / unpooler / LM head
+/ drafter full width (1/8 on the judge). Later-turn pass = ~880 new rows on 75K context, prefill graph (breakable:
+attention eager between graph segments).
+
+| per layer (TP1) | later-turn pass, 880 rows | verify, 1 request (8 rows) |
+|---|---|---|
+| launches (eager) | 24.7 (7.7 at the attention break) | 15 (0) |
+| wall, sliding layer | 1,752 us | 304-319 us |
+| experts (8x routes here) | 1,330 | 179-214 |
+| GEMMs (QKV, o_proj, pooler, unpooler, router) | 323 | 109 |
+| attention sliding / full | 61 / 769 (FA3 + glue) | 6 / 21 (fused verify kernel) |
+| norms + routing + small | 99 | 26 |
+| GPU idle inside the layer | 13-21 us (447 in layer 0: graph entry) | 3.4-4.6 us |
+| collectives per layer, rig TP4 [TP4-count] | 2 NCCL AR | 2 NCCL AR |
+| collectives per layer, judge [inferred, code] | 2 (o_proj AR, expert AR; pooler / unpooler full width above 512 / 64 rows) | 4 at <= 8 requests (+ pooler slice-AG, unpooler slice-AG-norm), 3 at 16 |
+Outside the layers, per pass [TP1]: before layer 0 3.64 ms GPU idle (host prep, 53 launches, 0.25 ms kernels);
+after the last layer 65 launches, 2.53 ms kernels, 3.23 ms GPU idle. Whole pass 19.5 ms wall, 12.5 kernels, 7.4 idle,
+240 launches (134 eager). Verify step at 1 request: 7.97 ms, 279 launches (50 eager), 226 us idle in total.
+
+### 1.2 Expert stage at a judge rank's routes [real-routing]
+Distinct local experts per judge rank (32 of 256) per layer; verify blocks = independent 8-row windows:
+| what | mean | busiest of 8 ranks |
+| verify 1 request | 4.5 | 7.5 |
+| verify 4 requests | 10.2 | 14.0 |
+| verify 16 requests | 17.3 | 21.3 |
+| verify 32 requests | 19.7 | 23.8 |
+| later-turn pass, 753 consecutive prompt rows | 23.4 | 26.9 |
+| that pass + a 16-request verify in ONE pass | 24.5 | 27.7 |
+Op cost per touched expert: 28.3 MB, 9.06 us on the H100 (Nov 15 fit, experts_decode_real.py), 6.4-7.0 us H200.
+
+### 1.3 A later-turn pass that interrupts running decoders [TP1, existing trace]
+research/b99/tp1q12-c4.sqlite (4 conversations; interleave.py): a ~1,000-row pass between two verify steps of the
+other conversations: verify end -> next draft start 18.4 ms, of which GPU busy 14.4 ms and GPU IDLE 4.0 ms (pre 1.5,
+layer-0 entry 0.3, post 1.7; launch lag ~0 = the GPU waits for the host), against 0.45 ms between two plain steps.
+So with decoders running ~3.6-4 ms of each later-turn pass is host time nobody overlaps (rig CPU); alone (c1) 7.4 ms.
+
+### 1.4 The answer, bottom-up for one judge rank's 753-row later-turn pass (H100 kernel times; [inferred] arithmetic)
+| part (62 layers) | per layer | per pass | fixed or per row |
+|---|---|---|---|
+| expert bank stream, busiest rank 26.9 experts x 9.06 us (H100) / ~6.7 us (H200) | 252 / ~185 us | 15.6 / ~11.5 ms | FIXED (bytes, not structure) |
+| GEMMs QKV, o_proj, full-width pooler + unpooler (> 512 / 64 rows), router | ~310 us | ~19 ms | per row |
+| attention: FA3, sliding ~52 us, full ~660 us | | ~13 ms | per row x context |
+| norms, routing, casts | ~75 us | ~4.7 ms | mostly per row |
+| collectives: 2 all-reduces of 12.3 MB (judge: custom AR v2) | 2 x ~45 us | ~5.6 ms (latency ~1.2 fixed) | mostly per row |
+| GPU idle inside layers + graph entry [TP1] | 15-20 us | ~1.5 ms | FIXED (launch structure) |
+| host-bound idle before / after the forward [TP1, rig CPU] | | 3.6 with decoders running, 7.4 alone | FIXED (host) |
+Sum ~60-64 ms against the judge's 79-88 ms (the rest: judge clocks under the 700 W cap, collective variance, host).
+Fixed part ~18-25 ms of the fitted 36: expert bytes ~11.5, host ~3.6-7.4, launch gaps ~1.5, collective latency ~1.2.
+Structural (launches + host + collective latency) = ~6-10 ms; the rest of the fixed cost is the expert bank's BYTES.
+
+Verify step for comparison: at 1 request per layer 15 launches, ~4 us idle, ~4.5-7.5 experts (50-76 us H100), no host
+gaps between graph nodes; judge collectives 4 per layer at <= 8 requests (more than the pass's 2).
+
+- If the pass's rows went through the verify step's kernels and graph ALONE: only the structural part goes, ~5-8 ms
+  (host-bound gaps 3.6-7.4 + eager attention-break gaps ~1), 6-10% of a 79-88 ms pass. The expert bank stream stays.
+- If they RIDE a 16-request verify step (one pass): the bank is streamed once (busiest rank 27.7 experts instead of
+  21.3 + 26.9: ~20 x 6.7 us = ~137 us per layer = ~8.5 ms) + the decode step's latency floors / collectives / host
+  (~4-5 ms): ~12-14 ms saved per mixed pass = the mixed-pass helper's realistic 12.6-15.7 ms (its row A, +1.06% score),
+  not its "whole step free" ceiling (+1.44%).
+
+## 3. Row pooling: what extra 8-query verify-attention tiles cost (S2, 22:16 UTC) [TP1 kernel bench, H100]
+va_pool_bench.py (tree-cand26 = cand27/31 attention kernel), per decode step = 16 full (window 0) + 46 sliding (2,048)
+calls, one cache per layer (L2 cold per call), contexts U[74,000, 80,000], e4m3 KV, page tables 131,072 wide, the plan
+the model picks for T tiles. "shared" = extra tiles are continuation tiles of existing requests (same prefix KV),
+"distinct" = T independent requests. Full table va_pool.out; penalties pool_penalty.txt.
+| B | T (T/B) | attention per step H100, today -> pooled (shared) | step penalty on the judge (x0.66; x0.51) |
+| 4 | 5 (1.25) | 1.411 -> 1.267 ms | -0.6% / -0.5% (faster: T=5's full plan c3x8 beats T=4's c16x2) |
+| 4 | 6 (1.5) | 1.411 -> 1.401 | 0.0% |
+| 16 | 20 (1.25) | 2.767 -> 3.308 | +1.4% / +1.1% |
+| 16 | 24 (1.5) | 2.767 -> 3.885 | +3.0% / +2.3% |
+| 22 | 28 (1.27) | 3.902 -> 4.321 | +0.9% / +0.7% |
+| 32 | 41 (1.28) | 4.804 -> 6.515 | +3.0% / +2.35% |
+| 32 | 48 (1.5) | 4.804 -> 8.283 | +6.2% / +4.8% |
+(a) today's cost per step: 0.59 / 1.41 / 2.77 / 3.90 / 4.80 ms at 1 / 4 / 16 / 22 / 32 requests (H100); full layers
+3.03 ms at 22 requests vs the main thread's ~2 ms on the judge -> scale 0.66 (= H100/H200 bandwidth ratio 0.70).
+Share of the judge step at T = B: 2.9 / 5.9 / 7.3 / 8.7 / 8.5% (1 / 4 / 16 / 22 / 32 req).
+(b) a tile costs by its keys: the kernel always computes 8 query rows; an extra tile costs 135-220 us per step (H100)
+against 150-175 us for today's average tile; continuation tiles of the same request are only 2-7% cheaper than
+independent ones (little L2 reuse). Plan steps dominate: at 32 requests the sliding plan (c1x3) needs a second wave
+above ~32 tiles (sliding 0.91 -> 1.70 ms), half of the 32-request penalty; a plan tuned for > 32 tiles would leave
+~+1.6% (full layers only).
+(c) at ~1.28 tiles per request: 4 users ~0%, 16 users +1.1..1.5%, 32 users +2.4..3.0% (fixable part ~1.4 pt).
+Against the thresholds: below 1.9% (fresh) at 4 and 16 users, above it at 32 unless the sliding plan is retuned; below
+5.2% (spans) everywhere at 1.28 tiles. Not measured: packing (a few small kernels) and KV commit (rows are written in
+place by the tiles; acceptance moves nothing), both expected << 0.1 ms per step.
+Side finding: at 4 requests the full-layer plan c16x2 is slower than c3x8 (902 v 759 us per step for 16 calls with 4 v 5
+tiles): a plan-table retune at 4 requests is worth ~0.1 ms per step (~0.6% of a 4-user step) for a later version.
+
+### 1.2b Expert op measured at a judge rank's real routes (S2) [TP1 bench, H100; rig/bench/experts_decode_real.py]
+| rows (routing) | distinct experts mean | op mean | busiest of 8 ranks | fit |
+| 8 = 1 request (decode) | 4.8 | 50.1 us | 78.8 us | 7.4 + 8.96 us/expert |
+| 32 = 4 req | 9.1 | 94.0 | 129.4 | 13.5 + 8.83 |
+| 128 = 16 req (consecutive rows; independent requests touch ~17.3) | 15.3 | 156.6 | 192.5 | 21.5 + 8.84 |
+| 256 = 32 req | 18.0 | 197.7 | 247.0 | 32.2 + 9.20 |
+| 753-row later-turn pass (prompt routing) | 23.9 | 340.2 | 421.7 | 52.1 + 6.77/expert + 0.168/route |
+So a 753-row pass's expert stage is NOT only the weight stream: x1.6 over the floor (0.168 us per route compute). Per
+pass (62 layers, busiest rank): ~26 ms on the H100, ~20-22 ms on an H200 [inferred: stream part x0.72, compute x1]:
+~11 ms bytes (fixed), ~3 ms op overhead (52 us per call, fixed), ~8 ms per-route compute.
+Corrected bottom-up sum for the pass: experts ~21 + GEMMs ~19 + attention ~13 + norms ~4.7 + collectives ~5.6 + launch
+gaps ~1.5 + host 3.6-7.4 + post ~0.7 = ~70-74 ms against the judge's 79-88 ms. Fixed part ~21-24 ms of the fitted 36.
+Mixed with a 16-request verify step: busiest-rank expert stage ~440 us instead of 193 + 422 us per layer (H100):
+~175 us x 62 x ~0.8 = ~8.7 ms saved on experts alone, ~12-14 ms with the shared floors (as in 1.4).
+
+### 1.5 S3 (22:37 UTC): the same on tree-cand26 + verify at 16 requests + a pass interleaved with decode [TP1]
+run_tp1.sh, trace tp1a.sqlite (nsys --cuda-graph-trace=node), analysis tp1a-anatomy.txt (anatomy.py, interleave.py).
+Verify step per layer (sliding / full layer), TP1:
+| requests | launches | wall per layer | experts (8x routes) | GEMMs | attention | idle | whole step |
+| 1 | 15 | 300 / 350 us | 194 / 229 | 110 | 6 / 22 | 3.5-3.9 us | 8.13 ms |
+| 4 | 18 | 528 / 575 | 410 / 415 | 117-121 | 11 / 55 | ~4 | 9.36 |
+| 16 | 17 | 528 / 635 | 387-389 | 130-134 | 14 / 126 | 4.2-4.6 | 10.05 |
+753-row later-turn pass alone (two passes, graph): 14.47 ms wall on 5 layers, 10.78 ms kernels, 3.95 ms idle (3.32 ms
+before layer 0 = host prep, 0.43 graph entry, 12-22 us per later layer, 0.12 after), 250 launches (144 eager); per
+layer 25 launches (8 eager at the attention break), sliding 1.50-1.54 ms / full 1.87: experts 1.18 (8x routes), GEMMs
+0.23-0.26, attention 0.05 / 0.40, norms 0.06, small 0.02.
+The same pass INTERLEAVED with a 16-request decode (interleave.py): verify end -> next draft start 12.79 ms against
+0.50 ms between plain steps (decode period 10.55 ms): GPU busy 10.88, GPU idle 1.91 (pre 0.08: the host prep overlapped
+the running decode; post 1.46). So with decoders running ~15% of the interruption is host time, ~85% kernels.
+
+### 1.6 SP pass of the same 753 rows (S4b, 23:05 UTC) [twin + TP4-count]
+run_tp4.sh (4 ranks, -e128-real 6 layers, --layernorm-sp-min-tokens 700, prefill graphs to 640 rows, twin armed >= 700
+rows; no lending / pull / replicas: the twin's token cannot sit beside the pull's cross-rank waits, and a 753-row pass
+does not lend). Passes 101 / 108 / 115 (twin_report.txt, twin_nsys.txt), per layer, mean of 4 ranks:
+| interval (ends at) | twin range | GPU busy | launches | kernels |
+| unpooler + norm/residual on the shard -> AG 11 MiB | 1.24 ms | 0.106 | 6.5 | unpooler GEMM, norm_residual |
+| QKV, attention, o_proj partial -> RS 11 MiB | 1.71 | 0.077 | 13 | FA3 0.033 (20K ctx, 4 heads/rank), o_proj |
+| norm, pooler, router on the shard -> AG routes | 1.42 | 0.067 | 10 | pooler, router |
+| (expert input gather) -> AG 5 MiB | 0.29 | 0.000 | 0 | |
+| expert kernel -> RS 5 MiB | 0.81 | 0.465 | 3 | moe_kernel 0.46 |
+| all | 5.9 | 0.77 | 34 (all eager) | 5 collectives per layer |
+GPU busy is 13% of the range: each segment's work (70-110 us outside the experts) is shorter than the host's time to
+issue its 6-13 eager launches (~20-25 us each, Nov 16) plus the collective handshake. The twin's syncs inflate the
+range, but even without them a small SP pass is launch-bound: ~0.7-0.85 ms of host per layer against ~0.5-0.8 ms of
+GPU work on a judge rank. That is the mechanism behind the fitted 149 ms (SP) v 79 ms (replicated) at 753 rows.
+Counts [TP4-count, tp4a/anatomy.txt]: replicated 600-row graph pass: 27 launches per layer (8 eager), 2 NCCL
+all-reduces per layer, 17 collectives per pass (1 before, 12, 4 after: LM-head / draft-KV gathers), 246 launches
+(112 eager). Verify step on the rig: 2 collectives per layer, 13 in the target graph, 12 in the draft graph, 3 eager
+(28 per step). (This rig model has 1 KV head per rank, so its verify uses FA3, not the fused kernel: 25 launches.)
+
+## SUMMARY of measurement 1 (the question asked)
+Of a 753-row later-turn pass's fitted 36 ms fixed cost, bottom-up for the judge's busiest rank: ~11 ms expert-weight
+BYTES (26.9 of 32 experts x 28.3 MB per layer) + ~3 ms expert-op per-call overhead + ~2-4 ms host before / after the
+forward (1.9 ms when decoders are running, 3.9 alone, TP1 rig CPU) + ~1-1.4 ms launch gaps in the layers (12-22 us
+per layer v 4 us in a verify layer) + ~1.2 ms collective latency (2 per layer; a verify layer has 4) = ~18-21 ms; the
+rest of the intercept is not one rank's work (fit weakly identified). STRUCTURAL (launches + host + collective
+latency) is only ~4-7 ms. Putting the rows through the verify step's graph ALONE would remove about that (~5-8% of a
+79-88 ms pass); the expert bytes and the per-row work stay. Riding a 16-request verify step shares the bank stream
+(busiest rank 27.7 experts instead of 21.3 + 26.9) and the step's floors: ~12-14 ms saved per mixed pass, consistent
+with research/b127/mixed-pass (its row A, +1.06% score), not with "whole step free". Running the 753 rows as an SP
+pass is worse, not better: launch-bound (34 eager launches + 5 collectives per layer for 0.77 ms of GPU work).
+
+## Files and commands (all in research/b127/gpu-frontier/)
+va_pool_bench.py (+ va_pool.out, pool_penalty.py / pool_penalty.txt): cd /tmp && PYTHONPATH=<tree>/python python
+  /work/serving/research/b127/gpu-frontier/va_pool_bench.py   (in okc-serve, inside rig/gpu_slot.sh)
+run_kbench.sh (S2: va_pool + rig/bench/experts_decode_real.py -> experts_decode.out, experts_prompt.out)
+run_tp1.sh + anat_client.py (S3; tp1a.nsys-rep/.sqlite; analysis anatomy.py, tgraphs.py, interleave.py -> tp1a-anatomy.txt)
+run_tp4.sh (S4b; tp4a/: trace, rank*.jsonl, twin_report.txt, twin_nsys.txt, anatomy.txt)
+tp1q12-anatomy.txt (re-read of research/b99/tp1q12-c1/c4.sqlite), driver*.sh / guard.sh (slot queue, 23:15 hard stop)
+S1 (cross-rank lattice under real acceptance) was taken over by the main thread (b125-scores2, tree-cand31: the
+replayed buffer bit-identical on 4 ranks at 1,366 of 1,366 steps). My CPU read of the first run: proposals identical on
+all ranks in all 750 steps; the shim's 60 buffers = 20 bs x (2 eager warm-ups + 1 capture).

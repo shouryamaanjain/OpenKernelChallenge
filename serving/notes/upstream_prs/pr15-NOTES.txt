@@ -1,0 +1,45 @@
+PR15 dossier notes (2026-11-14). V = verified by reading code/diff in this repo (file:line, base 297e54fd);
+C = claim from the PR text; E = my estimate.
+
+#48111 SGLANG_SPEC_TP_SYNC default "init"  (MERGED 2026-11-04, 1097b72f68, +11/-6, 2 files)
+- V: base already has the switch: environ.py:1582 SGLANG_SPEC_TP_SYNC=EnvStr("all"); presets all/off/none/init/rng
+  in speculative/spec_tp_sync.py:55-62. Judge cannot set env vars (flags only), so "free" = 1-line default in patch.
+- V: pr48111.diff applies cleanly to base AND to wt-next (git apply --check rc=0).
+- V: per greedy decode cycle the only DFlash site hit is DFLASH_ACCEPT_GREEDY (dflash_worker_v2.py:2229), one eager
+  torch.distributed.broadcast of target_predict [bs,8] int64 (pynccl disabled outside graphs, parallel_state.py:1557-1563).
+  target_predict comes from deferred_argmax's all_gather (logits_processor.py:1103-1119) -> already identical on all ranks.
+  DFLASH_TARGET (:2360) once per prefill batch. SELECTOR/ACCEPT_SAMPLE only when not all greedy (:2736-2753).
+- V: #38565 (deterministic top-p/top-k renorm, upstream's safety argument for non-greedy) is NOT in base
+  (dep38565.diff applies cleanly). For greedy irrelevant. Safer default for a backport: "rng" (keeps RNG sites,
+  drops DFLASH_ACCEPT_GREEDY) -> same saving for us.
+- E: ~10-20 us GPU + ~20-40 us host per cycle -> ~0.1-0.2% at all loads.
+
+#45895 TP-split DFlash context fc  (OPEN, head 0f3b89bd 2026-11-13, approved x2, CI red; +43/-2, 2 files)
+- V: upstream diff does NOT apply to base (context drift only: environ neighbours, dflash.py imports).
+  pr45895.rebased-on-base.diff = same hunks rebased; applies cleanly to base and wt-next; py_compile OK.
+  Deps all in base: ColumnParallelLinear, triton_symm_mem_ag.MultimemAllGatherer/recommended_max_tokens (:427,:449),
+  same pattern already in base models/dspark_minimax.py:139, kimi_k25_eagle3.py:221.
+- V: Muse drafter = DFlash2DraftModel (rig/hf/draft/config.json), non-quantizable -> nn.Linear fc [8192 x 40960]
+  (dflash.py:771-774), gate `type(self).project_target_hidden is DFlashDraftModel.project_target_hidden` holds.
+  fc called eagerly only at dflash_worker_v2.py:1929 (from prefill :2408 and decode :2986). Not in any graph.
+- C: body is stale (describes gemm_ag version). GB300 TP8 per-call us replicated/CPL+multimem: M=8 104/26.6,
+  M=64 117.7/30.4, M=256 152.5/38.6. InferenceX A/B Muse TP8 c1 GB300: verify step -1.3..-1.4%, thr +0.7..0.9%.
+- V(inferred from local TP1 nsys rig/prof): one N=8192 GEMM per cycle ~230 us (M=8, dec-b1) / ~259 us (M=256, bs32) on H100.
+- E (H200): decode saves ~125 us (c1-c16, ~1.0-1.1%), ~200 us at c32 (~1.7%); prefill fc ~17-25 ms per 16K chunk
+  (~2.5-3.5% of a ~690 ms SP chunk) -> ~2-3% of prefill GPU time. Weighted: c1 ~1.5%, c4 ~2%, c16/c32 ~2-2.5%.
+- Memory: weight 671 -> 84 MB/rank (goes into KV pool); symm buffer 16384x8192x2 = 256 MB/rank lazily after KV sizing.
+- Not bitwise equal (different GEMM N) but same precision; affects draft tokens only. Env opt-in -> must flip default.
+
+#50084 batched draft-KV writes  (OPEN, 388fbdeb 2026-11-12, CI red; +535/-4, 7 files; src +241/-3)
+- V: kernel file + fused_kv_materialize hook apply; dflash_worker_v2 hunks fail and need post-base APIs:
+  pool.layer_router / MHAKVView (srt/mem_cache/kv/memory/views.py, #46979), layer_window_locs (#48014),
+  ctx_swa_cache_loc (#48001/#48005), _init_draft_kv_ring context (#49664). Port = rewrite binding code.
+- V: our path = fused materialize + 5x set_kv_buffer_prefix_valid (dflash_worker_v2.py:2053-2083, memory_pool.py:3292),
+  draft KV bf16 (fa4 override kv_cache_dtype.py), 1 KV head x 128 per rank at TP8 -> tiny launches.
+- C: 5 layers/16 rows 4.49->1.70 us; 128 rows prefix 10.94->2.25 us; e2e within +-1% (noise). E: <0.1% all loads.
+
+Other merged (>= 2026-10-28), none clears 1% on H200 for our cycle:
+- #47678 bulk decode-prep fill (e32f8850, applies cleanly, pr47678.diff): host-only ~0.2-0.3 ms at bs32, hidden by overlap.
+- #47685 KV page top-up: page_size>1 only; judge runs page_size=1 (judge-fe6bf0cd.startup.log) -> no-op.
+- #47641 JIT MoE router (Muse 1.64->1.27 us T=1 on B200): E ~0.3-0.5%; big (+1554/-2694), routing-weight bits may change.
+- #45876/#43703 Blackwell-only; #47200 EAGLE/trtllm only; #48439 merged to an AMD side branch (row-split prefill fc).
