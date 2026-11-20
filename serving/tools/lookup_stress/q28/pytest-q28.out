@@ -1,0 +1,208 @@
+.............U8 lookup W=131072 bs=1 history=sparse eager_union_with_reset_us=79.75 graph_bypass_net_us=4.92 graph_armed_net_us=5.73 graph_union_net_us=6.46 graph_consensus_net_us=9.08 graph_consensus_minus_union_us=+2.86
+U8 lookup W=131072 bs=1 history=periodic eager_union_with_reset_us=84.19 graph_bypass_net_us=5.84 graph_armed_net_us=7.09 graph_union_net_us=8.50 graph_consensus_net_us=14.37 graph_consensus_minus_union_us=+5.97
+.U8 lookup W=131072 bs=4 history=sparse eager_union_with_reset_us=84.15 graph_bypass_net_us=6.31 graph_armed_net_us=7.28 graph_union_net_us=8.91 graph_consensus_net_us=12.67 graph_consensus_minus_union_us=+3.83
+FU8 lookup W=131072 bs=16 history=sparse eager_union_with_reset_us=81.55 graph_bypass_net_us=14.22 graph_armed_net_us=14.90 graph_union_net_us=15.36 graph_consensus_net_us=28.00 graph_consensus_minus_union_us=+11.58
+U8 lookup W=131072 bs=16 history=periodic eager_union_with_reset_us=81.59 graph_bypass_net_us=57.76 graph_armed_net_us=59.15 graph_union_net_us=60.98 graph_consensus_net_us=123.71 graph_consensus_minus_union_us=+62.73
+.U8 lookup W=131072 bs=32 history=sparse eager_union_with_reset_us=77.81 graph_bypass_net_us=24.25 graph_armed_net_us=24.16 graph_union_net_us=25.17 graph_consensus_net_us=47.99 graph_consensus_minus_union_us=+22.57
+U8 lookup W=131072 bs=32 history=periodic eager_union_with_reset_us=123.83 graph_bypass_net_us=112.17 graph_armed_net_us=112.75 graph_union_net_us=113.67 graph_consensus_net_us=294.37 graph_consensus_minus_union_us=+179.07
+..................................                       [100%]
+=================================== FAILURES ===================================
+_______________________ test_cuda_full_window_latency[4] _______________________
+
+bs = 4, capsys = <_pytest.capture.CaptureFixture object at 0x77cdbf68b500>
+
+    @pytest.mark.parametrize("bs", [1, 4, 16, 32])
+    def test_cuda_full_window_latency(bs, capsys):
+        import torch
+        from sglang.kernels.ops.speculative import dflash
+    
+        width = dflash.W
+        rng = np.random.default_rng(593)
+        pool = torch.empty((bs + 1, width), dtype=torch.int32, device="cuda")
+        rows = torch.arange(1, bs + 1, device="cuda")
+        positions = rows.new_full((bs, SLOTS + 1), width - 1)
+        best = pool.new_full((2, bs + 1), -1)
+        out = rows.new_empty((bs, SLOTS))
+        greedy = rows.new_ones(bs, dtype=torch.uint8)
+    
+        a = np.arange(bs) % SLOTS
+        host_scores = rng.normal(0, 0.25, (bs, SLOTS, 16, 16)).astype(np.float32)
+        host_scores[..., 0] += 12
+        host_scores[np.arange(0, bs, 2), a[::2]] = 0
+        scores = torch.from_numpy(host_scores).cuda()
+        staged_walk = torch.empty_like(out)
+    
+        def lookup(limit, fork_max, fork_agree, fork_split):
+            # A real step always has a fresh walk. Repeated replays must exercise the fork.
+            out.copy_(staged_walk)
+            dflash.substitute_lookup(
+                pool,
+                rows,
+                positions[:, 0],
+                best,
+                out,
+                greedy,
+                scores,
+                conf_max=limit,
+                fork_max=fork_max,
+                fork_agree=fork_agree,
+                fork_split=fork_split,
+            )
+    
+        replay_base = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(replay_base):
+            out.copy_(staged_walk)
+    
+        def measure(calls):
+            start, stop = [torch.cuda.Event(enable_timing=True) for _ in range(2)]
+            samples = {name: [] for name in calls}
+            for group in range(9):
+                for name in list(calls) if group % 2 == 0 else list(reversed(calls)):
+                    call = calls[name]
+                    start.record()
+                    for _ in range(12):
+                        call()
+                    stop.record()
+                    stop.synchronize()
+                    samples[name].append(start.elapsed_time(stop) * 1000 / 12)
+            return {name: np.array(values) for name, values in samples.items()}
+    
+        for distribution in ("sparse", "periodic"):
+            if distribution == "sparse":
+                rings = rng.integers(100, 32000, size=(bs + 1, width), dtype=np.int32)
+                rings[:, 300:316] = np.arange(16)  # unique, guaranteed 16-token match
+                rings[:, -16:] = rings[:, 300:316]
+                expected_copy = rings[1:, 316 : 316 + SLOTS]
+            else:
+                rings = np.tile(np.arange(width, dtype=np.int32) % 4, (bs + 1, 1))
+                expected_copy = rings[1:, :SLOTS]
+            pool.copy_(torch.from_numpy(rings))
+            walk = np.where(
+                np.arange(SLOTS) < a[:, None],
+                expected_copy,
+                rng.integers(40000, 50000, size=(bs, SLOTS)),
+            )
+            staged_walk.copy_(torch.from_numpy(walk))
+            calls = {"base": replay_base.replay}
+            for arm, limit, fork_max, fork_agree, fork_split in (
+                ("bypass", 1.0, 0.0, 0.0, 0.0),
+                ("armed", dflash.CONF_MAX, 0.0, 0.0, 0.0),
+                (
+                    "union",
+                    dflash.CONF_MAX,
+                    dflash.FORK_MAX,
+                    dflash.FORK_MAX,
+                    dflash.FORK_MAX,
+                ),
+                (
+                    "consensus",
+                    dflash.CONF_MAX,
+                    dflash.FORK_MAX,
+                    dflash.FORK_AGREE,
+                    dflash.FORK_SPLIT,
+                ),
+            ):
+                run = partial(lookup, limit, fork_max, fork_agree, fork_split)
+                run()
+                wanted = union_reference(
+                    np.full(bs, 16),
+                    expected_copy,
+                    walk,
+                    host_scores,
+                    conf_max=limit,
+                    fork_max=fork_max,
+                    fork_agree=fork_agree,
+                    fork_split=fork_split,
+                    second_m=np.full(bs, 16 if distribution == "periodic" else -1),
+                    second_chain=expected_copy,
+                )
+>               np.testing.assert_array_equal(out.cpu().numpy(), wanted)
+E               AssertionError: 
+E               Arrays are not equal
+E               
+E               Mismatched elements: 7 / 28 (25%)
+E               Max absolute difference among violations: 49385
+E               Max relative difference among violations: 49385.
+E                ACTUAL: array([[42630, 44403, 47400, 48726, 41423, 49386, 43480],
+E                      [    0, 40309, 42988, 45199, 48772, 40648, 41068],
+E                      [    0,     1,     2,     3,     0,     1,     2],
+E                      [    0,     1,     2, 41975, 43150, 44248, 40887]])
+E                DESIRED: array([[    0,     1,     2,     3,     0,     1,     2],
+E                      [    0, 40309, 42988, 45199, 48772, 40648, 41068],
+E                      [    0,     1,     2,     3,     0,     1,     2],
+E                      [    0,     1,     2, 41975, 43150, 44248, 40887]])
+
+ASTRA_NOTES/test_lookup.py:528: AssertionError
+=============================== warnings summary ===============================
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  /opt/sglang/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/blockscaled_contiguous_gather_grouped_gemm_act_fusion.py:3459: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    c_layout: utils.LayoutEnum,
+
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  /opt/sglang/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/moe_w4a16_kernel.py:2386: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    c_layout: utils.LayoutEnum,
+
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  /opt/sglang/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:29: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    a_layout: utils.LayoutEnum,
+
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  /opt/sglang/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:31: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    b_layout: utils.LayoutEnum,
+
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  /opt/sglang/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:34: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    c_layout: utils.LayoutEnum,
+
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  /opt/sglang/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/contiguous_grouped_gemm_finalize_fusion.py:968: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    a_layout: utils.LayoutEnum,
+
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  /opt/sglang/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/contiguous_grouped_gemm_finalize_fusion.py:970: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    b_layout: utils.LayoutEnum,
+
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  /opt/sglang/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:427: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    epi_layout: utils.LayoutEnum,
+
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  /opt/sglang/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:2391: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    c_layout: utils.LayoutEnum,
+
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  /opt/sglang/lib/python3.12/site-packages/flashinfer/gemm/kernels/cute_dsl/low_latency_blockscaled_gemm.py:102: DeprecationWarning: cutlass.utils.smem_allocator.get_smem_capacity_in_bytes is deprecated; use cutlass.memory.get_smem_capacity_in_bytes instead. It will be removed in a future release.
+    _SMEM_CAPACITY_BYTES = cutlass.utils.get_smem_capacity_in_bytes("sm_100")
+
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  /opt/sglang/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_rubin.py:218: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    c_layout: utils.LayoutEnum,
+
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  /opt/sglang/lib/python3.12/site-packages/flashinfer/gdn_kernels/blackwell/gated_delta_net_chunked.py:95: DeprecationWarning: cutlass.utils.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+    from cutlass.utils import TensorMapManager, TensorMapUpdateMode
+
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  /opt/sglang/lib/python3.12/site-packages/flashinfer/gdn_kernels/delta_rule_dsl/collective_store_tma.py:6: DeprecationWarning: cutlass.utils.tensormap_manager.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+    from cutlass.utils.tensormap_manager import TensorMapManager, TensorMapUpdateMode
+
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  /opt/sglang/lib/python3.12/site-packages/flashinfer/gdn_kernels/blackwell/gated_delta_net_cp_prefill.py:55: DeprecationWarning: cutlass.utils.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+    from cutlass.utils import TensorMapManager, TensorMapUpdateMode
+
+ASTRA_NOTES/test_lookup.py::test_cuda_seed_store_reuse
+  /opt/sglang/lib/python3.12/site-packages/flashinfer/cute_dsl/availability.py:136: DeprecationWarning: Arch from arch.py is deprecated. Use Arch from enums.py instead.
+    from cutlass.base_dsl.arch import Arch
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED ASTRA_NOTES/test_lookup.py::test_cuda_full_window_latency[4] - Asserti...
+1 failed, 49 passed, 19 warnings in 45.82s

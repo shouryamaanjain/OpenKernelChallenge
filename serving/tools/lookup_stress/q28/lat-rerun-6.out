@@ -1,0 +1,216 @@
+U8 lookup W=131072 bs=1 history=sparse eager_union_with_reset_us=75.53 graph_bypass_net_us=4.69 graph_armed_net_us=5.85 graph_union_net_us=6.97 graph_consensus_net_us=9.54 graph_consensus_minus_union_us=+2.76
+U8 lookup W=131072 bs=1 history=periodic eager_union_with_reset_us=76.92 graph_bypass_net_us=7.78 graph_armed_net_us=8.55 graph_union_net_us=9.46 graph_consensus_net_us=15.56 graph_consensus_minus_union_us=+6.02
+.U8 lookup W=131072 bs=4 history=sparse eager_union_with_reset_us=76.22 graph_bypass_net_us=5.05 graph_armed_net_us=7.03 graph_union_net_us=8.51 graph_consensus_net_us=11.87 graph_consensus_minus_union_us=+4.05
+F
+=================================== FAILURES ===================================
+_______________________ test_cuda_full_window_latency[4] _______________________
+
+bs = 4, capsys = <_pytest.capture.CaptureFixture object at 0x705979b7a810>
+
+    @pytest.mark.parametrize("bs", [1, 4, 16, 32])
+    def test_cuda_full_window_latency(bs, capsys):
+        import torch
+        from sglang.kernels.ops.speculative import dflash
+    
+        width = dflash.W
+        rng = np.random.default_rng(593)
+        pool = torch.empty((bs + 1, width), dtype=torch.int32, device="cuda")
+        rows = torch.arange(1, bs + 1, device="cuda")
+        positions = rows.new_full((bs, SLOTS + 1), width - 1)
+        best = pool.new_full((2, bs + 1), -1)
+        out = rows.new_empty((bs, SLOTS))
+        greedy = rows.new_ones(bs, dtype=torch.uint8)
+    
+        a = np.arange(bs) % SLOTS
+        host_scores = rng.normal(0, 0.25, (bs, SLOTS, 16, 16)).astype(np.float32)
+        host_scores[..., 0] += 12
+        host_scores[np.arange(0, bs, 2), a[::2]] = 0
+        scores = torch.from_numpy(host_scores).cuda()
+        staged_walk = torch.empty_like(out)
+    
+        def lookup(limit, fork_max, fork_agree, fork_split):
+            # A real step always has a fresh walk. Repeated replays must exercise the fork.
+            out.copy_(staged_walk)
+            dflash.substitute_lookup(
+                pool,
+                rows,
+                positions[:, 0],
+                best,
+                out,
+                greedy,
+                scores,
+                conf_max=limit,
+                fork_max=fork_max,
+                fork_agree=fork_agree,
+                fork_split=fork_split,
+            )
+    
+        replay_base = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(replay_base):
+            out.copy_(staged_walk)
+    
+        def measure(calls):
+            start, stop = [torch.cuda.Event(enable_timing=True) for _ in range(2)]
+            samples = {name: [] for name in calls}
+            for group in range(9):
+                for name in list(calls) if group % 2 == 0 else list(reversed(calls)):
+                    call = calls[name]
+                    start.record()
+                    for _ in range(12):
+                        call()
+                    stop.record()
+                    stop.synchronize()
+                    samples[name].append(start.elapsed_time(stop) * 1000 / 12)
+            return {name: np.array(values) for name, values in samples.items()}
+    
+        for distribution in ("sparse", "periodic"):
+            if distribution == "sparse":
+                rings = rng.integers(100, 32000, size=(bs + 1, width), dtype=np.int32)
+                rings[:, 300:316] = np.arange(16)  # unique, guaranteed 16-token match
+                rings[:, -16:] = rings[:, 300:316]
+                expected_copy = rings[1:, 316 : 316 + SLOTS]
+            else:
+                rings = np.tile(np.arange(width, dtype=np.int32) % 4, (bs + 1, 1))
+                expected_copy = rings[1:, :SLOTS]
+            pool.copy_(torch.from_numpy(rings))
+            walk = np.where(
+                np.arange(SLOTS) < a[:, None],
+                expected_copy,
+                rng.integers(40000, 50000, size=(bs, SLOTS)),
+            )
+            staged_walk.copy_(torch.from_numpy(walk))
+            calls = {"base": replay_base.replay}
+            for arm, limit, fork_max, fork_agree, fork_split in (
+                ("bypass", 1.0, 0.0, 0.0, 0.0),
+                ("armed", dflash.CONF_MAX, 0.0, 0.0, 0.0),
+                (
+                    "union",
+                    dflash.CONF_MAX,
+                    dflash.FORK_MAX,
+                    dflash.FORK_MAX,
+                    dflash.FORK_MAX,
+                ),
+                (
+                    "consensus",
+                    dflash.CONF_MAX,
+                    dflash.FORK_MAX,
+                    dflash.FORK_AGREE,
+                    dflash.FORK_SPLIT,
+                ),
+            ):
+                run = partial(lookup, limit, fork_max, fork_agree, fork_split)
+                run()
+                wanted = union_reference(
+                    np.full(bs, 16),
+                    expected_copy,
+                    walk,
+                    host_scores,
+                    conf_max=limit,
+                    fork_max=fork_max,
+                    fork_agree=fork_agree,
+                    fork_split=fork_split,
+                    second_m=np.full(bs, 16 if distribution == "periodic" else -1),
+                    second_chain=expected_copy,
+                )
+>               np.testing.assert_array_equal(out.cpu().numpy(), wanted)
+E               AssertionError: 
+E               Arrays are not equal
+E               
+E               Mismatched elements: 12 / 28 (42.9%)
+E               Max absolute difference among violations: 49906
+E               Max relative difference among violations: 49385.
+E                ACTUAL: array([[42630, 44403, 47400, 48726, 41423, 49386, 43480],
+E                      [    0, 40309, 42988, 45199, 48772, 40648, 41068],
+E                      [    0,     1, 43297, 47892, 47435, 49317, 49908],
+E                      [    0,     1,     2, 41975, 43150, 44248, 40887]])
+E                DESIRED: array([[    0,     1,     2,     3,     0,     1,     2],
+E                      [    0, 40309, 42988, 45199, 48772, 40648, 41068],
+E                      [    0,     1,     2,     3,     0,     1,     2],
+E                      [    0,     1,     2, 41975, 43150, 44248, 40887]])
+
+_          = 3
+a          = array([0, 1, 2, 3])
+arm        = 'consensus'
+armed      = array([11.29600033, 11.31466652, 12.14133327, 11.37333363, 11.30133371,
+       12.34666631, 11.31200045,  9.9946664 ,  9.98666696])
+base       = array([4.1039999 , 4.28533337, 4.08266671, 6.65866646, 5.01600001,
+       4.1226667 , 4.09600014, 4.33333342, 5.54666668])
+best       = tensor([[-1, -1, -1, -1, -1],
+        [-1, -1, -1, -1, -1]], device='cuda:0', dtype=torch.int32)
+bs         = 4
+bypass     = array([10.44533278,  9.60533321,  8.47199994, 10.49066707, 10.4293339 ,
+        8.46933325, 10.44533278,  9.38400005,  9.0640001 ])
+calls      = {'base': <bound method CUDAGraph.replay of <torch.cuda.graphs.CUDAGraph object at 0x705636ab0590>>, 'eager_bypass': fu...functools.partial(<function test_cuda_full_window_latency.<locals>.lookup at 0x70594fab1a80>, 0.7, 0.0, 0.0, 0.0), ...}
+capsys     = <_pytest.capture.CaptureFixture object at 0x705979b7a810>
+consensus  = array([14.86666625, 17.43200049, 16.82933296, 16.82133352, 16.89066614,
+       17.37066607, 16.93333313, 15.04266635, 15.52799965])
+dflash     = <module 'sglang.kernels.ops.speculative.dflash' from '/work/serving/research/b127/assembler/tree-cand27/python/sglang/kernels/ops/speculative/dflash.py'>
+distribution = 'periodic'
+expected_copy = array([[0, 1, 2, 3, 0, 1, 2],
+       [0, 1, 2, 3, 0, 1, 2],
+       [0, 1, 2, 3, 0, 1, 2],
+       [0, 1, 2, 3, 0, 1, 2]], dtype=int32)
+fork_agree = 0.999
+fork_max   = 0.95
+fork_split = 0.5
+graph      = <torch.cuda.graphs.CUDAGraph object at 0x7056369a2750>
+greedy     = tensor([1, 1, 1, 1], device='cuda:0', dtype=torch.uint8)
+host_scores = array([[[[ 0.00000000e+00,  0.00000000e+00,  0.00000000e+00, ...,
+           0.00000000e+00,  0.00000000e+00,  0.00000...6e-01, ...,
+           6.81653991e-02,  2.51586378e-01, -2.91701794e-01]]]],
+      shape=(4, 7, 16, 16), dtype=float32)
+limit      = 0.7
+lookup     = <function test_cuda_full_window_latency.<locals>.lookup at 0x70594fab1a80>
+measure    = <function test_cuda_full_window_latency.<locals>.measure at 0x70594fab16c0>
+out        = tensor([[42630, 44403, 47400, 48726, 41423, 49386, 43480],
+        [    0, 40309, 42988, 45199, 48772, 40648, 41068],
+...    1, 43297, 47892, 47435, 49317, 49908],
+        [    0,     1,     2, 41975, 43150, 44248, 40887]], device='cuda:0')
+pool       = tensor([[0, 1, 2,  ..., 1, 2, 3],
+        [0, 1, 2,  ..., 1, 2, 3],
+        [0, 1, 2,  ..., 1, 2, 3],
+        [0, 1, 2,  ..., 1, 2, 3],
+        [0, 1, 2,  ..., 1, 2, 3]], device='cuda:0', dtype=torch.int32)
+positions  = tensor([[131071, 131071, 131071, 131071, 131071, 131071, 131071, 131071],
+        [131071, 131071, 131071, 131071, 131...71, 131071, 131071],
+        [131071, 131071, 131071, 131071, 131071, 131071, 131071, 131071]],
+       device='cuda:0')
+replay_base = <torch.cuda.graphs.CUDAGraph object at 0x705636ab0590>
+rings      = array([[0, 1, 2, ..., 1, 2, 3],
+       [0, 1, 2, ..., 1, 2, 3],
+       [0, 1, 2, ..., 1, 2, 3],
+       [0, 1, 2, ..., 1, 2, 3],
+       [0, 1, 2, ..., 1, 2, 3]], shape=(5, 131072), dtype=int32)
+rng        = Generator(PCG64) at 0x7058CB38EB20
+rows       = tensor([1, 2, 3, 4], device='cuda:0')
+run        = functools.partial(<function test_cuda_full_window_latency.<locals>.lookup at 0x70594fab1a80>, 0.7, 0.95, 0.999, 0.5)
+scores     = tensor([[[[ 0.0000e+00,  0.0000e+00,  0.0000e+00,  ...,  0.0000e+00,
+            0.0000e+00,  0.0000e+00],
+          [...   [ 1.1504e+01, -3.2578e-01,  1.2489e-01,  ...,  6.8165e-02,
+            2.5159e-01, -2.9170e-01]]]], device='cuda:0')
+staged_walk = tensor([[42630, 44403, 47400, 48726, 41423, 49386, 43480],
+        [    0, 40309, 42988, 45199, 48772, 40648, 41068],
+...    1, 43297, 47892, 47435, 49317, 49908],
+        [    0,     1,     2, 41975, 43150, 44248, 40887]], device='cuda:0')
+times      = {'base': array([4.1039999 , 4.28533337, 4.08266671, 6.65866646, 5.01600001,
+       4.1226667 , 4.09600014, 4.33333342,...  50.68266888, 109.41333572,
+        79.79999979,  99.53600168,  57.89066851,  77.6853313 ,
+        72.99733162]), ...}
+torch      = <module 'torch' from '/opt/sglang/lib/python3.12/site-packages/torch/__init__.py'>
+union      = array([12.74933293, 12.79199993, 12.7759998 , 14.5253328 , 13.78133272,
+       11.84533288, 12.78933386, 11.1013328 , 11.46399975])
+walk       = array([[42630, 44403, 47400, 48726, 41423, 49386, 43480],
+       [    0, 40309, 42988, 45199, 48772, 40648, 41068],
+       [    0,     1, 43297, 47892, 47435, 49317, 49908],
+       [    0,     1,     2, 41975, 43150, 44248, 40887]])
+wanted     = array([[    0,     1,     2,     3,     0,     1,     2],
+       [    0, 40309, 42988, 45199, 48772, 40648, 41068],
+       [    0,     1,     2,     3,     0,     1,     2],
+       [    0,     1,     2, 41975, 43150, 44248, 40887]])
+width      = 131072
+
+ASTRA_NOTES/test_lookup.py:528: AssertionError
+=========================== short test summary info ============================
+FAILED ASTRA_NOTES/test_lookup.py::test_cuda_full_window_latency[4] - Asserti...
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 1 passed, 33 deselected in 11.39s
