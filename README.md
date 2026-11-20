@@ -96,8 +96,8 @@ an L2 flush, and the techniques that failed.
 - **Serving track: one lead agent with helpers.** A Claude Code lead agent ran the serving work with
   Opus subagents for experiments, audits and research, and GPT-6.2 Astra (through the Codex plugin)
   as a co-researcher. With no 8-GPU node available, it built a local rig on the H100: a judge twin
-  that runs one GPU's share of the model with recorded routing, and calibrated simulators of the
-  node. `serving/README.md` reports how well they predicted.
+  that runs one GPU's share of the model with recorded routing (the routing data itself is not
+  included), and calibrated simulators of the node. `serving/README.md` reports how well they predicted.
 - **Local and judge results differ.** The H100 has 3.35 TB/s of memory bandwidth and the H200 has
   4.8 TB/s, so memory-bound gains are larger on the judge, and some local wins lost there. Each
   folder's README records the local-to-judge correlation we measured.
@@ -152,10 +152,11 @@ flags and how to reproduce.
 ## Attribution
 
 Some of our files embed third-party open-source code: public kernels from other participants,
-under Apache-2.0 (alygg77/okc-muse-spark-kernels, vjeux/okc-2026, keell0renz/muse-open-kernel-challenge)
-and MIT (Nathen Fernandes's public muse_bf16_proj entry, used for comparison probes). Each folder's
-README names the source of everything we didn't write, and its `licenses/` folder holds the licences
-and notices.
+under Apache-2.0 (alygg77/okc-muse-spark-kernels, which builds on vjeux/okc-2026 and follows helper
+code posted by Matsvei; and keell0renz/muse-open-kernel-challenge) and MIT (Nathen Fernandes's public
+muse_bf16_proj entry, used for comparison probes). The serving patch is a modification of SGLang
+(Apache-2.0). Each folder's README names the source of everything we didn't write, and its
+`licenses/` folder holds the licences and notices.
 
 ## License
 
