@@ -1,4 +1,4 @@
-# openKernelChallenge
+# OpenKernelChallenge
 
 Our kernels, serving patches, experiments and research notes from the
 [Muse Spark Open Kernel Challenge](https://openkernelchallenge.dev) (Oct 22 – Nov 19, 2026).
