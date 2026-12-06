@@ -21,12 +21,12 @@ could trace, the research logs, and an archive of everything else we tried.
 
 ### Kernel track (final standings, after the organisers' review on Nov 11)
 
-| Problem | What it is | Our entry vs SGLang | Rank |
-|---|---|---|---|
-| [`muse_decode_layer`](muse_decode_layer/) | A whole decoder layer end to end: attention, routed MoE and dense projections. This board sets the overall rank. | 2.3329x ² | 72 / 1296 |
-| [`muse_moe_w4a16`](muse_moe_w4a16/) | Routed experts with 4-bit NVFP4 weights and BF16 activations | 2.5163x | 56 / 1422 |
-| [`muse_attention_decode`](muse_attention_decode/) | Gated attention decode over a paged KV cache, sliding and full windows | 2.8702x | 35 / 1379 |
-| [`muse_bf16_proj`](muse_bf16_proj/) | Dense BF16 projections at small batch (skinny GEMV / GEMM) and the router | 1.6052x | 49 / 1740 ¹ |
+| Problem | What it is | Our entry vs SGLang | Rerun median ³ | Rank |
+|---|---|---|---|---|
+| [`muse_decode_layer`](muse_decode_layer/) | A whole decoder layer end to end: attention, routed MoE and dense projections. This board sets the overall rank. | 2.3329x ² | 2.3165x | 72 / 1296 |
+| [`muse_moe_w4a16`](muse_moe_w4a16/) | Routed experts with 4-bit NVFP4 weights and BF16 activations | 2.5163x | 2.4812x | 56 / 1422 |
+| [`muse_attention_decode`](muse_attention_decode/) | Gated attention decode over a paged KV cache, sliding and full windows | 2.8702x | 2.8027x | 35 / 1379 |
+| [`muse_bf16_proj`](muse_bf16_proj/) | Dense BF16 projections at small batch (skinny GEMV / GEMM) and the router | 1.6052x | 1.5864x | 49 / 1740 ¹ |
 
 **Overall: #76 in the final top 100.** The overall board follows the `muse_decode_layer` board.
 
@@ -36,6 +36,11 @@ is 1.6052x.
 ² At the close our entry was 2.3575x. That run used a third-party attention shortcut that guesses the
 sequence length from the page table, so after a rules review we withdrew it on Nov 10. The SPEC-free
 2.3329x run is our entry.
+
+³ The organisers reran the top entries of each problem five times and published the results on Nov 28
+([`overall.csv` and `reruns/`](https://github.com/paradigmxyz/muse-spark-open-kernel-challenge/tree/kernels)).
+Our decode, MoE and attention entries passed all five reruns; the medians are 0.7–2.4% below the board
+scores.
 
 Where the run on the board differs from the code we finished with, `final/` holds both:
 
@@ -54,8 +59,12 @@ Where the run on the board differs from the code we finished with, `final/` hold
 
 Our scored runs, in order: 1.2605x, 1.5883x, 1.8649x, 2.2823x, a crashed run (a hang), 2.6070x
 (flagged by the judge for GPU memory over the limit, so we don't count it), 2.5524x, 2.7543x, 2.8166x.
-The serving leaderboard was private during the track, so no rank is known yet. The organisers rerun
-the top entries on held-out conversations before the final standings.
+On Nov 28 the organisers published every participant's best serving patch as a pull request whose
+title carries its score (ours is [PR #55](https://github.com/paradigmxyz/muse-spark-open-kernel-challenge/pull/55)).
+By those scores we are **#55 of 356**, provisionally: first place scored 4.494x, 10th 3.703x and 50th
+2.906x. The final standings come after the organisers' reruns on held-out conversations and their
+review, which was still open on Dec 6. Every scored run of both tracks is in their
+[Hugging Face dataset](https://huggingface.co/datasets/paradigmxyz/muse-spark-open-kernel-challenge).
 
 ## What made the difference
 
