@@ -4,6 +4,12 @@
 |---|---|---|---|
 | `patch-PL9q31.diff` + `flags.txt` | `39c62dbb47e042c8` (Nov 20 03:16:29 UTC) | **2.8166x** | The last scored run of the track and our best. Judge passed; every correctness gate normal; memory 6.8 GB under stock. |
 
+Published by the organisers as [PR #55](https://github.com/paradigmxyz/muse-spark-open-kernel-challenge/pull/55)
+("shouryamaanjain · score 2.817"), whose 38 files are byte-identical to this patch applied to the base, and in their
+[dataset of scored runs](https://huggingface.co/datasets/paradigmxyz/muse-spark-open-kernel-challenge) with the same
+score and per-load ratios. Provisional rank #55 of 356 by score; as of Dec 6, 2026 the organisers' review of the
+submissions is still open and final standings have not been announced.
+
 The patch applies to SGLang v0.5.23 (commit `297e54fd`). sha256
 `ae3519153e7e10f34846ec867eb69e53b4d5ef195734b26f04db7102f1886663`, 399,971 bytes (limit 400,000), 38 files (14 new),
 9,750 lines. `flags.txt` holds the launch flags as the judge resolved them. The submit line was:

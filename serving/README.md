@@ -28,8 +28,16 @@ or on eight ranks; section 7 describes what stood in for that and how well it pr
 
 **2.8166x** stock (job `39c62dbb47e042c8`, Nov 20 03:16:29 UTC), with `final/patch-PL9q31.diff` and the flags in
 `final/flags.txt`. Per load: 2.9228 / 2.7626 / 2.8311 / 2.7532 at 1 / 4 / 16 / 32 users. Judge passed, memory 6.8 GB
-under stock, agreement with stock 0.95 on first turns and 0.97 on later turns. Details in `final/FINAL.md`. The
-serving leaderboard was still private when this was written (Nov 20, 12:11 UTC), so our rank is not known here.
+under stock, agreement with stock 0.95 on first turns and 0.97 on later turns. Details in `final/FINAL.md`.
+
+After the track the organisers published each participant's best serving patch as a pull request, ours as
+[PR #55](https://github.com/paradigmxyz/muse-spark-open-kernel-challenge/pull/55) ("shouryamaanjain · score 2.817"),
+and every scored run of both tracks as a
+[Hugging Face dataset](https://huggingface.co/datasets/paradigmxyz/muse-spark-open-kernel-challenge). Sorted by
+score, that puts this entry **#55 of 356**. The rank is provisional: as of Dec 6, 2026 the organisers are still
+reviewing the submissions and have not announced final standings. The PR's 38 files are byte-identical to
+`final/patch-PL9q31.diff` applied to the base, and the dataset's rows for our eight scored runs with a score match
+`results/submissions.csv` (job ids, times, scores, per-load ratios and patch sha256).
 
 Every scored run, in order (38 judge runs in all: 10 scored, 28 checks; `results/submissions.csv`):
 
@@ -284,7 +292,8 @@ model, the simulators, the benches and the lookup's tests and stress harnesses. 
   13.5 GB over stock against the +2 GB rule; the same patch and flags had read +1.4 GB in a one-load check. The
   allocator's cache grew with the variety of pass sizes over the full ladder. We did not count that run as a best
   and built the next patch around a per-pass bound (-6.8 GB the next day). It is listed with the judge's own
-  verdict in `results/submissions.csv`.
+  verdict in `results/submissions.csv`. The organisers' published dataset also lists it among our scored runs, with
+  that score and no memory column; our best (2.8166, the run in PR #55) does not depend on it.
 - **Audits.** 28 read-only audits against the rules (26 written by fresh agents, two recorded only in the log),
   plus reviews by a second model before the last runs; none returned a blocker (`notes/audits/`,
   `notes/summary/integrity.md`). They missed the lookup race above. Their findings that still apply to the final

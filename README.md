@@ -61,8 +61,7 @@ Our scored runs, in order: 1.2605x, 1.5883x, 1.8649x, 2.2823x, a crashed run (a 
 (flagged by the judge for GPU memory over the limit, so we don't count it), 2.5524x, 2.7543x, 2.8166x.
 On Nov 28 the organisers published every participant's best serving patch as a pull request whose
 title carries its score (ours is [PR #55](https://github.com/paradigmxyz/muse-spark-open-kernel-challenge/pull/55)).
-By those scores we are **#55 of 356**, provisionally: first place scored 4.494x, 10th 3.703x and 50th
-2.906x. The final standings come after the organisers' reruns on held-out conversations and their
+By those scores we are **#55 of 356**, provisionally. The final standings come after the organisers' reruns on held-out conversations and their
 review, which was still open on Dec 6. Every scored run of both tracks is in their
 [Hugging Face dataset](https://huggingface.co/datasets/paradigmxyz/muse-spark-open-kernel-challenge).
 
