@@ -34,7 +34,7 @@ After the track the organisers published each participant's best serving patch a
 [PR #55](https://github.com/paradigmxyz/muse-spark-open-kernel-challenge/pull/55) ("shouryamaanjain · score 2.817"),
 and every scored run of both tracks as a
 [Hugging Face dataset](https://huggingface.co/datasets/paradigmxyz/muse-spark-open-kernel-challenge). Sorted by
-score, that puts this entry **#55 of 356**. The rank is provisional: as of Dec 6, 2026 the organisers are still
+score, that puts this entry at **#55**. The rank is provisional: as of Dec 6, 2026 the organisers are still
 reviewing the submissions and have not announced final standings. The PR's 38 files are byte-identical to
 `final/patch-PL9q31.diff` applied to the base, and the dataset's rows for our eight scored runs with a score match
 `results/submissions.csv` (job ids, times, scores, per-load ratios and patch sha256).

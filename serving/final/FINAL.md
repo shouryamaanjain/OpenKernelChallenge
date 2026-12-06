@@ -7,7 +7,7 @@
 Published by the organisers as [PR #55](https://github.com/paradigmxyz/muse-spark-open-kernel-challenge/pull/55)
 ("shouryamaanjain · score 2.817"), whose 38 files are byte-identical to this patch applied to the base, and in their
 [dataset of scored runs](https://huggingface.co/datasets/paradigmxyz/muse-spark-open-kernel-challenge) with the same
-score and per-load ratios. Provisional rank #55 of 356 by score; as of Dec 6, 2026 the organisers' review of the
+score and per-load ratios. Provisional rank #55 by score; as of Dec 6, 2026 the organisers' review of the
 submissions is still open and final standings have not been announced.
 
 The patch applies to SGLang v0.5.23 (commit `297e54fd`). sha256
