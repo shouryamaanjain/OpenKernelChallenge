@@ -8,8 +8,8 @@ research logs, and an archive of everything else I tried.
 
 | Track | Result | Rank |
 |---|---|---|
-| [Serving](serving/): make SGLang serve the full model faster on 8×H200 | **2.8166x** stock SGLang | **#55** (provisional) |
-| Kernels: four decode-path kernels against SGLang's own, on one H200 | **2.3329x** on the decode layer, the problem that sets the overall rank | **#76** overall (final) |
+| [Serving](serving/): make SGLang serve the full model faster on 8×H200 | **2.8166x** stock SGLang | **#55** |
+| Kernels: four decode-path kernels against SGLang's own, on one H200 | **2.3329x** on the decode layer, the problem that sets the overall rank | **#76** overall |
 
 ## Serving track (Nov 12 – Nov 19)
 
